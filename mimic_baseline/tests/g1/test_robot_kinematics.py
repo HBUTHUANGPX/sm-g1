@@ -1,0 +1,38 @@
+import pytest
+import torch
+from mimic_baseline.tasks.supermimic.contracts.robot import RobotSpec
+from mimic_baseline.tasks.supermimic.core.kinematics import URDFKinematics
+from mimic_baseline.tasks.supermimic.core.kinematics_execution import LeanKinematics, BoundedKinematics
+
+
+def fixture(tmp_path):
+    path=tmp_path/'tiny.urdf'
+    links=['root']+[f'l{i}' for i in range(5)]
+    text='<robot name="tiny">'+''.join(f'<link name="{n}"/>' for n in links)
+    for i in range(5):
+        text+=f'<joint name="j{i}" type="revolute"><parent link="{links[i]}"/><child link="{links[i+1]}"/><origin xyz="0.1 0 0"/><axis xyz="0 0 1"/><limit lower="-2" upper="2"/></joint>'
+    path.write_text(text+'</robot>')
+    spec=RobotSpec('tiny',tuple(f'j{i}' for i in (2,0,4,1,3)),('j1','j0'),'root',('l4','root','l1'))
+    return path,spec
+
+
+def test_generic_fk_permuted_coordinates_and_gradients(tmp_path):
+    path,spec=fixture(tmp_path)
+    reference=URDFKinematics(path,'cpu',spec=spec)
+    assert reference.action_indices==(3,1)
+    for cls in (LeanKinematics,BoundedKinematics):
+        candidate=cls(path,'cpu',spec=spec)
+        def run(kin):
+            p=torch.zeros(2,3,requires_grad=True);q=torch.arange(10.).reshape(2,5).mul(.03).requires_grad_()
+            state=(p,torch.eye(3).expand(2,3,3),p,p,q,q)
+            out=kin.forward(*state)
+            grad=torch.autograd.grad(sum(x.square().sum() for x in out),(p,q))
+            return out,grad
+        a,ga=run(reference);b,gb=run(candidate)
+        for x,y in zip(a+ga,b+gb): torch.testing.assert_close(x,y,atol=1e-5,rtol=1e-5)
+
+
+def test_unsupported_joint_fails_before_execution(tmp_path):
+    path,spec=fixture(tmp_path)
+    path.write_text(path.read_text().replace('revolute','prismatic',1))
+    with pytest.raises(ValueError,match='Unsupported'): URDFKinematics(path,'cpu',spec=spec)

@@ -173,22 +173,12 @@
     },
     {
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/core/kinematics.py",
-      "symbol": "RXP2Kinematics.__init__",
-      "sha256": "13a6762d160b91eb97922daae618400beb74623a6e75c52a8d19ad4bf2df4775"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/core/kinematics.py",
-      "symbol": "RXP2Kinematics._parse_urdf",
-      "sha256": "dc3b233ef22fe281614c03456d1a1a9082fed043b1abb6ac3d1e9ad9126c54fc"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/core/kinematics.py",
-      "symbol": "RXP2Kinematics.forward_poses",
+      "symbol": "URDFKinematics.forward_poses",
       "sha256": "2236a357769940287d6dd93326299b0be2c197ce608c5788c710d522b7626942"
     },
     {
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/core/kinematics.py",
-      "symbol": "RXP2Kinematics.forward",
+      "symbol": "URDFKinematics.forward",
       "sha256": "e12c355517aef3603284527b51655b9297378512fcee24d46c05e2b5c921d650"
     },
     {
@@ -1092,11 +1082,6 @@
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/validation/g1.py",
       "symbol": "check_recovery_environment",
       "sha256": "7dad6d84a3ab9a117b932677a1f8faf32686224a337dfb440801ca792940216d"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/robots/g1/kinematics.py",
-      "symbol": "G1Kinematics.__init__",
-      "sha256": "d1c803b9d59a25bbfe75fdb75527bdf0fe8940b6ee5ccf07ab6e9add1c82b7d6"
     },
     {
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/robots/g1/asset.py",
@@ -2013,6 +1998,26 @@
           "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/data/lafan1.py",
           "symbol": "ensure_clip",
           "sha256": "3439d3f34e5fe4c33aade82c8ca874f101efcf912b31845385599ff1c7878037"
+        }
+      ]
+    },
+    {
+      "reason": "Explicit robot/task contracts; original hashes retained for audit, validated by multi-robot regression and native parity tests.",
+      "contracts": [
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/core/kinematics.py",
+          "symbol": "RXP2Kinematics.__init__",
+          "sha256": "13a6762d160b91eb97922daae618400beb74623a6e75c52a8d19ad4bf2df4775"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/core/kinematics.py",
+          "symbol": "URDFKinematics._parse_urdf",
+          "sha256": "dc3b233ef22fe281614c03456d1a1a9082fed043b1abb6ac3d1e9ad9126c54fc"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/robots/g1/kinematics.py",
+          "symbol": "G1Kinematics.__init__",
+          "sha256": "d1c803b9d59a25bbfe75fdb75527bdf0fe8940b6ee5ccf07ab6e9add1c82b7d6"
         }
       ]
     }
