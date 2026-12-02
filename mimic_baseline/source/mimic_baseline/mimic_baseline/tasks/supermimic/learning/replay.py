@@ -12,6 +12,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 import torch
+
+from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
 import torch.distributed as dist
 
 from mimic_baseline.tasks.supermimic.core.mdp import ACT_DIM, OBS_DIM, STATE_DIM, XI_DIM
@@ -98,6 +100,7 @@ class ReplayBuffer:
         reference: object | None = None,
         pmg_fraction: float = 0.0,
         action_dim: int = ACT_DIM,
+        layout: TaskLayout | None = None,
     ):
         if steps <= 0 or num_envs <= 0:
             raise ValueError(
@@ -134,9 +137,12 @@ class ReplayBuffer:
 
         # This is the only replay allocation; insertion and sampling reuse it.
         schema = dict(FIELDS)
-        if action_dim not in (27, 29):
-            raise ValueError("Supported action dimensions are RX-P2 27 and G1 29")
+        self.layout = layout or TaskLayout(29, tuple(range(action_dim)), 14)
+        action_dim = self.layout.action_dim
         self.action_dim = action_dim
+        for name in ("s", "s1"):
+            schema[name] = ((self.layout.state_dim,), torch.float32)
+        schema["xi"] = ((self.layout.xi_dim,), torch.float32)
         for name in ("a", "a_prev"):
             schema[name] = ((action_dim,), torch.float32)
         if self.recovery_enabled:

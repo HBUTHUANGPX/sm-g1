@@ -265,8 +265,9 @@ class Trainer(
         self._start_time = time.monotonic()
         self._last_log_time = self._start_time
         self._last_log_iteration = 0
+        self.layout = self.mdp.layout
         self._floor = torch.tensor(
-            self.WM_ERROR_FLOOR, dtype=torch.float32, device=self.device
+            self.layout.wm_error_floor, dtype=torch.float32, device=self.device
         )
         if cfg.perception and not self.recurrent:
             self._floor = torch.cat(
@@ -281,7 +282,7 @@ class Trainer(
                 )
             )
         action_dim = getattr(self.motion, "action_dim", 27)
-        per_frame = 2 * action_dim + (6 if cfg.goal_mode == "state_relative" else 15)
+        per_frame = self.layout.goal_width(cfg.goal_mode)
         goal_dim = per_frame * cfg.goal_frames
         if (
             getattr(self.policy, "goal_norm", None) is not None

@@ -6,6 +6,8 @@ from dataclasses import dataclass
 
 import torch
 
+from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
+
 from mimic_baseline.tasks.supermimic.core.kinematics import RXP2Kinematics
 from mimic_baseline.tasks.supermimic.data.motion import CONTROL_DT, MotionLib
 from mimic_baseline.tasks.supermimic.data.reference import ReferenceBatch, ensure_static_reference
@@ -71,18 +73,18 @@ def flatten_state(
 
 
 def unflatten_state(
-    packed: torch.Tensor,
+    packed: torch.Tensor, *, layout: TaskLayout = TaskLayout(),
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
     """Unpack a 73-D state into pose, world velocity, and 29 joint tensors."""
-    if packed.shape[-1] != STATE_DIM:
-        raise ValueError(f"Expected packed state width {STATE_DIM}, got {packed.shape[-1]}.")
+    if packed.shape[-1] != layout.state_dim:
+        raise ValueError(f"Expected packed state width {layout.state_dim}, got {packed.shape[-1]}.")
     return (
         packed[..., 0:3],
         rot6d_to_mat(packed[..., 3:9]),
         packed[..., 9:12],
         packed[..., 12:15],
-        packed[..., 15:44],
-        packed[..., 44:73],
+        packed[..., layout.joint_pos],
+        packed[..., layout.joint_vel],
     )
 
 
@@ -113,15 +115,15 @@ def relative_root_orientation(actual: torch.Tensor, reference: torch.Tensor) -> 
     return mat_to_6d(actual.transpose(-1, -2) @ reference)
 
 
-def normalize_xi(xi: torch.Tensor) -> torch.Tensor:
+def normalize_xi(xi: torch.Tensor, *, layout: TaskLayout = TaskLayout()) -> torch.Tensor:
     """Normalize Table A.3 domain-randomization parameters."""
-    if xi.shape[-1] != XI_DIM:
-        raise ValueError(f"Expected xi width {XI_DIM}, got {xi.shape[-1]}.")
+    if xi.shape[-1] != layout.xi_dim:
+        raise ValueError(f"Expected xi width {layout.xi_dim}, got {xi.shape[-1]}.")
     return torch.cat(
         (
             (xi[..., :1] - 0.75) / 0.45,
-            xi[..., 1:30] / 0.01,
-            xi[..., 30:33] / 0.05,
+            xi[..., layout.calibration] / 0.01,
+            xi[..., layout.com] / 0.05,
         ),
         dim=-1,
     )
@@ -140,11 +142,12 @@ class MDP:
         recovery_enabled: bool = False,
         reference=None,
     ) -> None:
-        if default_q.shape[-1] != NUM_J:
-            raise ValueError(f"default_q must end in {NUM_J}, got {tuple(default_q.shape)}.")
+        self.layout = TaskLayout.from_kinematics(kin)
+        if default_q.shape[-1] != self.layout.num_joints:
+            raise ValueError(f"default_q must end in {self.layout.num_joints}, got {tuple(default_q.shape)}.")
         self.kin = kin
-        self.action_dim = getattr(kin, "action_dim", ACT_DIM)
-        self.obs_dim = 64 + self.action_dim
+        self.action_dim = self.layout.action_dim
+        self.obs_dim = self.layout.obs_dim
         self.reference = reference if reference is not None else ensure_static_reference(motion)
         self.motion = self.reference.catalog
         self.default_q = default_q
@@ -154,8 +157,10 @@ class MDP:
         half_range = (kin.q_hi - kin.q_lo) * 0.5
         self.soft_lo = midpoint - half_range * cfg.soft_limit_factor
         self.soft_hi = midpoint + half_range * cfg.soft_limit_factor
-        self.obs_noise = torch.cat((OBS_NOISE[:64].to(default_q.device),
-                                    torch.zeros(self.action_dim, device=default_q.device, dtype=OBS_NOISE.dtype)))
+        self.obs_noise = torch.tensor(
+            [0.01]*self.layout.num_joints + [0.5]*self.layout.num_joints
+            + [0.2]*3 + [0.05]*3 + [0.0]*self.action_dim,
+            device=default_q.device, dtype=torch.float32)
 
     def obs(
         self,
@@ -171,7 +176,7 @@ class MDP:
         ).squeeze(-1)
         observation = torch.cat(
             (
-                joint_pos - self.default_q - xi[..., 1:30],
+                joint_pos - self.default_q - xi[..., self.layout.calibration],
                 joint_vel,
                 angular_velocity_body,
                 gravity_body,
@@ -383,10 +388,10 @@ class MDP:
             ),
             dim=-1,
         )
-        if features.shape[-1] != INV_DIM + CRITIC_EXTRA:
+        if features.shape[-1] != self.layout.critic_dim:
             raise RuntimeError(
                 f"Internal critic width {features.shape[-1]} != "
-                f"{INV_DIM + CRITIC_EXTRA}."
+                f"{self.layout.critic_dim}."
             )
         if self.recovery_enabled:
             if remaining is None or remaining.shape != reference.now.p.shape[:-1]:

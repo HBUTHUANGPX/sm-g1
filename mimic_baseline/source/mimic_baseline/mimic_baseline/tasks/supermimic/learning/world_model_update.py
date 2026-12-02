@@ -523,8 +523,8 @@ class WorldModelUpdateMixin:
                         "root_rot": slice(3, 9),
                         "root_linvel": slice(9, 12),
                         "root_angvel": slice(12, 15),
-                        "joint_pos": slice(15, 44),
-                        "joint_vel": slice(44, 73),
+                        "joint_pos": self.layout.joint_pos,
+                        "joint_vel": self.layout.joint_vel,
                     }
                     for name, group in groups.items():
                         metrics[f"Model/physical_{name}_rmse_{step + 1}"] = torch.sqrt(
