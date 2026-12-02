@@ -220,7 +220,7 @@ The iteration-12 smoke checkpoint was evaluated across all 40 LAFAN1 clips: 0/40
 Export a release from a committed revision on the development machine:
 
 ```bash
-python mimic_baseline/scripts/supermimic/export_g1_release.py --output g1-release.tar
+python scripts/export_g1_release.py --output g1-release.tar
 ```
 
 Extract it into a new deployment directory on the training machine. The archive
@@ -228,7 +228,7 @@ contains only committed publication-allowlisted files and `release-manifest.json
 Use the printed full source revision with the Isaac Lab Python interpreter:
 
 ```bash
-python mimic_baseline/scripts/supermimic/run_g1_experiment.py --data-root DATA_ROOT --run-dir NEW_RUN_DIRECTORY --num-envs VALIDATED_ENV_COUNT --iterations 3000 --source-revision FULL_SOURCE_SHA
+python scripts/run_g1_experiment.py --data-root DATA_ROOT --run-dir NEW_RUN_DIRECTORY --num-envs VALIDATED_ENV_COUNT --iterations 3000 --source-revision FULL_SOURCE_SHA
 ```
 
 The runner refuses an existing run directory, verifies deployed source hashes
