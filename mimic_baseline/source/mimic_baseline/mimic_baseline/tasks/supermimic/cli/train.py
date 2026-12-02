@@ -274,10 +274,12 @@ def main(argv=None):
         try:
             env.reset()
             if args.mode == "check":
-                from mimic_baseline.tasks.supermimic.validation.g1 import (
-                    check_environment,
-                    check_recovery_environment,
-                )
+                from importlib import import_module
+                profile = get_robot(cfg.robot_name).validation_profile
+                module = "g1" if profile == "g1" else "native"
+                checks = import_module("mimic_baseline.tasks.supermimic.validation." + module)
+                check_environment = checks.check_environment
+                check_recovery_environment = checks.check_recovery_environment
 
                 result = (
                     check_recovery_environment(env)

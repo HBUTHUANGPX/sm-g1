@@ -21,8 +21,9 @@ def validate_results(payload, expected_names, *, profile="strict", expected_step
     if profile not in PROFILES:
         raise ValueError(f"Unknown evaluation profile: {profile}")
     rows = payload["clips"]
-    if len(rows) != 40 or {r["name"] for r in rows} != set(expected_names):
-        raise ValueError("Evaluation must contain exactly all 40 source clips")
+    if (not expected_names or len(set(expected_names)) != len(expected_names)
+            or len(rows) != len(expected_names) or {r["name"] for r in rows} != set(expected_names)):
+        raise ValueError("Evaluation must contain exactly every source clip once")
     for row in rows:
         if any(
             isinstance(v, (int, float)) and not math.isfinite(v) for v in row.values()
@@ -120,6 +121,40 @@ def preflight_inputs(saved, data_root):
     return expected_steps
 
 
+def preflight_normalized(saved, data_root, *, robot, motion_file, robot_urdf, robot_usd):
+    """Validate arbitrary registered morphology without changing rollout protocol."""
+    from types import SimpleNamespace
+    import torch
+    from ..learning.config import TrainingConfig
+    from ..learning.models import Policy
+    from ..data.motion import MotionLib
+    from ..robots.registry import get_robot
+    from ..runtime.configuration import restore_run_config, resolve_backend, validate_robot_contract, validate_prepared_inputs
+    if not all((motion_file, robot_urdf, robot_usd)):
+        raise ValueError("Generic evaluation requires normalized motion, URDF and USD")
+    values, small = restore_run_config(saved, {"device": "cpu"})
+    cfg=TrainingConfig(**values); cfg.validate()
+    if cfg.robot_name != robot:
+        raise ValueError("Requested robot differs from checkpoint")
+    resolve_backend(None,saved)
+    args=SimpleNamespace(**{**vars(cfg),"robot":robot,"motion_file":motion_file})
+    validate_prepared_inputs(args,[Path(motion_file)],robot_urdf,robot_usd)
+    ground=Path(data_root)/"ground/default_ground_plane.usda"
+    if not ground.is_file() or not ground.stat().st_size:
+        raise ValueError("Missing or empty ground asset")
+    kin=get_robot(robot).kinematics(robot_urdf,"cpu",cfg=cfg)
+    motion=MotionLib.from_yaml(motion_file,kin,"cpu")
+    if len(set(motion.names)) != len(motion.names):
+        raise ValueError("Evaluation clip names must be unique")
+    validate_robot_contract(saved,kin.spec,motion.layout)
+    with torch.random.fork_rng(devices=[]):
+        kwargs={"hidden":(64,64)} if small else {}
+        policy=Policy(motion.layout.obs_dim,motion.layout.goal_width(cfg.goal_mode)*cfg.goal_frames,
+            hist=cfg.hist,layout=motion.layout,actor_relative_orientation=cfg.actor_relative_orientation,**kwargs)
+        policy.load_state_dict(saved["policy"],strict=True)
+    return dict(zip(motion.names,(motion.original_clip_len-1).tolist()))
+
+
 def evaluate(
     checkpoint,
     data_root,
@@ -130,9 +165,12 @@ def evaluate(
     execution="reference",
     scheduling="sequential",
     kinematics_execution="reference",
+    robot="g1", motion_file=None, robot_urdf=None, robot_usd=None,
 ):
     if kinematics_execution not in ("reference", "batched"):
         raise ValueError("Unknown kinematics execution mode")
+    generic = robot != "g1" or motion_file is not None
+    inputs = dict(robot=robot, motion_file=motion_file, robot_urdf=robot_urdf, robot_usd=robot_usd)
     started = time.perf_counter()
     if scheduling not in ("sequential", "parallel"):
         raise ValueError("Unknown evaluation scheduling mode")
@@ -159,6 +197,7 @@ def evaluate(
                 execution=execution,
                 scheduling=scheduling,
                 kinematics_execution=kinematics_execution,
+                **inputs,
             )
 
         if scheduling == "parallel":
@@ -183,14 +222,14 @@ def evaluate(
             "elapsed_seconds": time.perf_counter() - started,
         }
     names = sorted(p.stem for p in (data_root / "lafan1_g1").glob("*.csv"))
-    if len(names) != 40:
+    if not generic and len(names) != 40:
         raise ValueError("Expected exactly 40 LAFAN1 source clips")
     saved = torch.load(checkpoint, map_location="cpu", weights_only=False)
     if (
-        saved.get("format") != "supermimic-g1-v1"
-        or saved["config"].get("robot_name") != "g1"
+        saved.get("format") != "supermimic-" + robot.replace("_", "-") + "-v1"
+        or saved["config"].get("robot_name") != robot
     ):
-        raise ValueError("Expected an original ManagerBased G1 checkpoint")
+        raise ValueError("Expected an original ManagerBased checkpoint for the requested robot")
     if not saved.get("policy") or not all(
         torch.isfinite(v).all() for v in saved["policy"].values()
     ):
@@ -202,8 +241,12 @@ def evaluate(
     # Policy construction temporarily forks CPU RNG state; serialize this small
     # preflight section, while simulator subprocesses remain independent.
     with _PREFLIGHT_LOCK:
-        expected_steps = preflight_inputs(saved, data_root)
+        expected_steps = (preflight_normalized(saved, data_root, **inputs) if generic
+                          else preflight_inputs(saved, data_root))
+    if generic:
+        names = sorted(expected_steps)
     metadata = {
+        "robot": robot,
         "checkpoint": checkpoint.name,
         "checkpoint_iteration": saved["iteration"],
         "checkpoint_sha256": hashlib.sha256(checkpoint.read_bytes()).hexdigest(),
@@ -249,6 +292,9 @@ def evaluate(
         "--evaluation-profile",
         profile,
     ]
+    if generic:
+        command.extend(["--robot", robot, "--motion-file", str(motion_file),
+                        "--robot-urdf", str(robot_urdf), "--robot-usd", str(robot_usd)])
     if dry_run:
         return {"preflight_passed": True, "command": command, **metadata}
     output.mkdir(parents=True, exist_ok=False)

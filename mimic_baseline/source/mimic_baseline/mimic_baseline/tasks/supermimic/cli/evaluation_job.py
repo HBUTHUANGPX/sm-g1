@@ -96,7 +96,7 @@ def run_job(
 
     config_path = Path(config).expanduser().resolve()
     settings = json.loads(config_path.read_text())
-    unknown = set(settings) - {"data_root", "checkpoint_root", "output_root"}
+    unknown = set(settings) - {"data_root", "checkpoint_root", "output_root", "robot", "motion_file", "robot_urdf", "robot_usd"}
     if unknown:
         raise ValueError(
             f"Unknown config keys: {sorted(unknown)}; use the active Python interpreter"
@@ -110,6 +110,13 @@ def run_job(
             else path.resolve()
         )
 
+    inputs = {}
+    if "robot" in settings or "motion_file" in settings:
+        inputs["robot"] = settings.get("robot", "g1")
+        for name in ("motion_file", "robot_urdf", "robot_usd"):
+            if name in settings:
+                inputs[name] = str(resolve(settings[name]))
+
     selected = select_checkpoint(
         checkpoint,
         resolve(settings["checkpoint_root"])
@@ -118,6 +125,7 @@ def run_job(
     )
     source = source_identity(project_root())
     identity = {
+        "robot": inputs.get("robot", "G1"),
         "checkpoint": selected.name,
         "checkpoint_sha256": sha256(selected),
         "source": source,
@@ -160,6 +168,7 @@ def run_job(
             execution=execution,
             scheduling=scheduling,
             kinematics_execution=kinematics_execution,
+            **inputs,
         )
         if (
             sha256(selected) != identity["checkpoint_sha256"]

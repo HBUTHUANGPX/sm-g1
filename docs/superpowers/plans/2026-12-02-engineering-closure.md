@@ -63,3 +63,5 @@ Create PR, await CI, merge, fetch and verify final remote synchronization.
 - Task 1 complete: 9 failing preparation tests then 26 relevant passes; commit 9c1e813.
 - Task 2 complete: config import regression then 19 relevant passes; commit 452f96e.
 - Task 3 native check: 4 environments, 5 states/4 actions/20 observations; FK position 0, rotation 1.49e-8, reward error 1.49e-8; partial reset and native terminal preservation pass. Original Trainer 2 iterations finite. Initial warmup4 experiment failed the existing 8-transition WM window requirement; use warmup16/buffer32 integration preset, no algorithm modification.
+- Task 3 complete: native training 2→3 restored optimizer counters 6→9; no Trainer/Replay robot branch. Commit b8b049f.
+- Task 4: common native validation additionally proves clean observations and action/servo targets exactly equal; original G1 self-contact and armature assertions remain in its preset. Full suite 258 passed. Generic evaluation validates actual catalog and preserves G1 all40 default.

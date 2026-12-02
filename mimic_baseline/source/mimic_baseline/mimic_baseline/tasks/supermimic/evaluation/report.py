@@ -105,7 +105,7 @@ def build_report(results, payloads, identity):
         "profiles": profiles,
     }
     lines = [
-        "# G1 evaluation",
+        f"# {identity.get('robot', 'G1')} evaluation",
         "",
         f"Checkpoint SHA256: `{identity['checkpoint_sha256']}`",
         f"Source revision: `{identity['source']['source_revision']}`",
