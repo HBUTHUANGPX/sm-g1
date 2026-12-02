@@ -46,7 +46,7 @@ def robot_contract(spec, layout, *, config=None, control=None):
     return result
 
 
-def validate_robot_contract(checkpoint, spec, layout, *, config=None, control=None, allow_unbound_control=False):
+def validate_robot_contract(checkpoint, spec, layout, *, config=None, control=None, allow_unbound_control=False, evaluation_profile=None):
     expected = robot_contract(spec, layout)
     saved = checkpoint.get('robot_contract')
     if saved is not None:
@@ -64,6 +64,13 @@ def validate_robot_contract(checkpoint, spec, layout, *, config=None, control=No
             if saved_control is not None:
                 if control is None and not allow_unbound_control:
                     raise ValueError('Control contract requires native binding')
+                if evaluation_profile == "full_clean":
+                    from copy import deepcopy
+                    saved_control = deepcopy(saved_control)
+                    for row in saved_control.get("joint_controller_parameters", []):
+                        for key in ("min_delay", "max_delay"):
+                            if row.get(key) is not None:
+                                row[key] = 0
                 if control is not None and saved_control != control:
                     raise ValueError('Control contract differs from checkpoint')
         return
@@ -193,7 +200,16 @@ def control_signature(env):
     """Nominal controller ABI, resolved by joint name outside every hot path."""
     import re
     spec=env.mdp.kin.spec
-    fields=("stiffness","damping","armature","effort_limit_sim","velocity_limit_sim")
+    aliases = {
+        "stiffness": ("stiffness",), "damping": ("damping",), "armature": ("armature",),
+        "actuator_effort_limit": ("actuator_effort_limit", "effort_limit"),
+        "actuator_velocity_limit": ("actuator_velocity_limit", "velocity_limit"),
+        "joint_effort_limit": ("joint_effort_limit", "effort_limit_sim"),
+        "joint_velocity_limit": ("joint_velocity_limit", "velocity_limit_sim"),
+        "static_friction": ("static_friction", "friction"),
+        "dynamic_friction": ("dynamic_friction",), "viscous_friction": ("viscous_friction",),
+        "min_delay": ("min_delay",), "max_delay": ("max_delay",),
+    }
     rows=[]
     for name in spec.joint_names:
         matches=[a for a in env.cfg.scene.robot.actuators.values()
@@ -201,8 +217,14 @@ def control_signature(env):
         if len(matches)!=1:
             raise ValueError(f"Expected one controller for {name}")
         values={}
-        for key in fields:
-            value=getattr(matches[0],key,None)
+        cls = getattr(matches[0], "class_type", None)
+        kind = f"{cls.__module__}.{cls.__qualname__}" if isinstance(cls, type) else str(cls)
+        if kind.endswith(".GroupedDelayedPD"):
+            kind = "mimic_baseline.tasks.supermimic.envs.actuators.G1DelayedPDActuator"
+        values["controller"] = kind
+        for key, alternatives in aliases.items():
+            value = next((getattr(matches[0], name) for name in alternatives
+                          if getattr(matches[0], name, None) is not None), None)
             if isinstance(value,dict):
                 candidates=[v for pattern,v in value.items() if re.fullmatch(pattern,name)]
                 if len(candidates)!=1:

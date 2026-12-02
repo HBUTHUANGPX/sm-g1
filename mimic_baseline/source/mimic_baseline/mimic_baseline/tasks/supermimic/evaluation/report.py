@@ -72,6 +72,8 @@ def build_report(results, payloads, identity):
             raise ValueError("Invalid report protocol")
         if summary.get("checkpoint_sha256") != identity["checkpoint_sha256"]:
             raise ValueError("Checkpoint hash changed during evaluation")
+        if identity.get("input_manifest") is not None and summary.get("input_manifest") != identity["input_manifest"]:
+            raise ValueError("Evaluation input identity differs across profiles")
         payload = payloads[profile]
         if summary.get("kinematics_execution", "reference") != requested_kinematics:
             raise ValueError("Summary kinematics differs from requested execution")

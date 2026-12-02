@@ -155,6 +155,50 @@ def preflight_normalized(saved, data_root, *, robot, motion_file, robot_urdf, ro
     return dict(zip(motion.names,(motion.original_clip_len-1).tolist()))
 
 
+def evaluation_input_manifest(data_root, *, robot="g1", motion_file=None, robot_urdf=None, robot_usd=None):
+    """Identify the consumed catalog/assets independently of training provenance."""
+    from ..data.motion import _select_motion_paths
+    import yaml
+    files=set()
+    def add(path):
+        path=Path(path).expanduser().resolve()
+        if not path.is_file():
+            raise ValueError(f"Missing evaluation input: {path}")
+        files.add(path)
+    def tree(directory):
+        directory=Path(directory)
+        if directory.is_dir():
+            for path in directory.rglob("*"):
+                if path.is_file(): files.add(path.resolve())
+    data_root=Path(data_root)
+    if motion_file is not None:
+        catalog=Path(motion_file).expanduser().resolve()
+        add(catalog)
+        if catalog.suffix.lower()!=".npz":
+            for path in _select_motion_paths(yaml.safe_load(catalog.read_text()) or {},catalog):
+                add(path)
+        if not robot_urdf or not robot_usd:
+            raise ValueError("Explicit evaluation data requires URDF and USD")
+        add(robot_urdf);add(robot_usd)
+        # Include referenced USD layers/meshes, not just the tiny root layer.
+        tree(Path(robot_usd).parent)
+        for mesh in __import__("xml.etree.ElementTree",fromlist=["parse"]).parse(robot_urdf).getroot().iter("mesh"):
+            name=mesh.get("filename","")
+            if name and not name.startswith("package://"):
+                add(Path(robot_urdf).parent/name)
+    else:
+        for path in (data_root/"lafan1_g1").glob("*.csv"): add(path)
+        tree(data_root/"g1_description");tree(data_root/"g1_usd")
+    tree(data_root/"ground")
+    hashes={}
+    for path in sorted(files):
+        digest=hashlib.sha256()
+        with path.open("rb") as stream:
+            for block in iter(lambda:stream.read(1024*1024),b""): digest.update(block)
+        hashes[str(path)]=digest.hexdigest()
+    return {"files":hashes,"sha256":hashlib.sha256(json.dumps(hashes,sort_keys=True).encode()).hexdigest()}
+
+
 def evaluate(
     checkpoint,
     data_root,
@@ -185,6 +229,7 @@ def evaluate(
         raise ValueError(f"Unknown evaluation profile: {profile}")
     if output.exists():
         raise FileExistsError(f"Refusing to reuse evaluation output: {output}")
+    input_identity = evaluation_input_manifest(data_root, **inputs)
     if profile == "both":
 
         def run_profile(selected):
@@ -214,7 +259,10 @@ def evaluate(
                 }
         else:
             results = {selected: run_profile(selected) for selected in PROFILES}
+        if evaluation_input_manifest(data_root, **inputs) != input_identity:
+            raise ValueError("Evaluation inputs changed across profiles")
         return {
+            "input_manifest": input_identity,
             "profile": "both",
             "scheduling": scheduling,
             "protocol_version": PROTOCOL_VERSION,
@@ -246,6 +294,7 @@ def evaluate(
     if generic:
         names = sorted(expected_steps)
     metadata = {
+        "input_manifest": input_identity,
         "robot": robot,
         "checkpoint": checkpoint.name,
         "checkpoint_iteration": saved["iteration"],
@@ -332,6 +381,8 @@ def evaluate(
         finally:
             stop.set()
             watcher.join()
+        if evaluation_input_manifest(data_root, **inputs) != input_identity:
+            raise ValueError("Evaluation inputs changed during rollout")
         summary = validate_results(
             json.loads((output / "perclip.json").read_text(encoding="utf-8")),
             names,

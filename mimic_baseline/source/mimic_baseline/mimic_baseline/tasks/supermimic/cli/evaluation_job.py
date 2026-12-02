@@ -175,6 +175,7 @@ def run_job(
             or source_identity(project_root()) != source
         ):
             raise ValueError("Checkpoint or source changed during evaluation")
+        identity["input_manifest"] = result.get("input_manifest")
         results = result["profiles"] if profile == "both" else {profile: result}
         identity["evaluation_wall_seconds"] = time.monotonic() - start
         identity["profile_elapsed_seconds"] = {

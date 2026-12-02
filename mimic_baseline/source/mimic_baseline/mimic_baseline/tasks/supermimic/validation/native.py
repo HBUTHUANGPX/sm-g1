@@ -163,7 +163,7 @@ def check_recovery_environment(env, *, require_self_contacts=False, expected_arm
         p, rotation, v, w, q, qd = env.state()
         count += int(role.sum())
         if delayed:
-            observed_lags.update(actuator.positions_delay_buffer.time_lags.tolist())
+            observed_lags.update(actuator.positions_delay_buffer.time_lags.reshape(-1).tolist())
         if role.any():
             corners = command._recovery_placement.corners(p[role], rotation[role], q[role])
             error = (corners[..., 2].amin(dim=(-1, -2)) - .15).abs().max().item()
@@ -180,14 +180,15 @@ def check_recovery_environment(env, *, require_self_contacts=False, expected_arm
     before = flatten_state(env.state()).clone()
     role_before = managed.recovery_role.clone()
     if delayed:
-        lengths = actuator.positions_delay_buffer._lengths.clone()
-        head = actuator.positions_delay_buffer._head
+        buffer = getattr(actuator.positions_delay_buffer, "buffer", actuator.positions_delay_buffer)
+        lengths = buffer._lengths.view(env.N, -1).clone()
+        head = buffer._head
     env.reset(torch.tensor([0], device=env.device))
     assert torch.equal(flatten_state(env.state())[1:], before[1:])
     assert torch.equal(managed.recovery_role[1:], role_before[1:])
     if delayed:
-        assert head == actuator.positions_delay_buffer._head
-        assert torch.equal(lengths[1:], actuator.positions_delay_buffer._lengths[1:])
+        assert head == buffer._head
+        assert torch.equal(lengths[1:], buffer._lengths.view(env.N, -1)[1:])
 
     manager = managed.termination_manager
     # Controlled manager inputs isolate acceptance/protection from motion errors.
@@ -238,13 +239,13 @@ def check_recovery_environment(env, *, require_self_contacts=False, expected_arm
         if delayed and expected_armature is not None:
             assert abs(armature - expected_armature).max() < 1e-6
     for step in range(205):
-        heads = [a.positions_delay_buffer._head for a in actuators] if delayed else []
+        heads = [getattr(a.positions_delay_buffer, "buffer", a.positions_delay_buffer)._head for a in actuators] if delayed else []
         tr = env.step(torch.zeros(env.N, env.mdp.layout.action_dim, device=env.device))
         assert torch.isfinite(tr["s1"]).all() and torch.isfinite(tr["r"]).all(), {"step":step, "bad_state_rows": (~torch.isfinite(tr["s1"]).all(-1)).nonzero().tolist(), "reward_finite":bool(torch.isfinite(tr["r"]).all()), "max_finite_state":tr["s1"][torch.isfinite(tr["s1"])].abs().max().item()}
         assert tr["recovery_role"].dtype == torch.bool
         transitions += int(tr["done"].sum())
         for a, previous in zip(actuators, heads):
-            buf = a.positions_delay_buffer
+            buf = getattr(a.positions_delay_buffer, "buffer", a.positions_delay_buffer)
             assert buf._head == (previous + managed.cfg.decimation) % buf._capacity
         if manager_newton is not None:
             n = int(wp.to_torch(solver.mjw_data.nacon)[0])

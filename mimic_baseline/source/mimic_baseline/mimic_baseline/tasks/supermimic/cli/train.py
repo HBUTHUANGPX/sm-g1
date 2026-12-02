@@ -307,7 +307,7 @@ def main(argv=None):
                     args.resume, map_location=cfg.device, weights_only=False
                 )
                 from ..runtime.configuration import control_signature
-                validate_robot_contract(ck, kin.spec, mdp.layout, config=cfg, control=control_signature(managed))
+                validate_robot_contract(ck, kin.spec, mdp.layout, config=cfg, control=control_signature(managed), evaluation_profile=args.evaluation_profile)
                 policy.load_state_dict(ck["policy"])
                 policy.eval()
                 from mimic_baseline.tasks.supermimic.evaluation import (
