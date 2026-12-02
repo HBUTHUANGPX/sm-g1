@@ -21,7 +21,6 @@
   "g1_robot": "robots.g1.asset",
   "g1_env": "envs.configs.g1",
   "robot": "robots.rxp2.asset",
-  "env": "envs.legacy",
   "env_managed": "envs.manager_based",
   "actuators": "envs.actuators",
   "randomization": "envs.randomization",

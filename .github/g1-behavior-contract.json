@@ -1234,76 +1234,6 @@
       "sha256": "624a68209881edb5cd67842d8c1ec2ff84fb8f9020ec93d3808adc29c7d1476d"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/legacy.py",
-      "symbol": "_make_scene_cfg",
-      "sha256": "b06ca83c3dc9e14eee4de3fd5d6a755deada7bba53bc364ca2cb72ebf1109f42"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/legacy.py",
-      "symbol": "TrackingSim.__init__",
-      "sha256": "9f53e25b30451ce9690b71f11dd823ba4c6c714d0d534a70ffb14d8da27bd6e5"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/legacy.py",
-      "symbol": "TrackingSim.state",
-      "sha256": "281da6e77f513d6420b58d057b1c26a600e94319ccee31ee71b0ed22b98f3f80"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/legacy.py",
-      "symbol": "TrackingSim.reference_address",
-      "sha256": "83ebc15e3ac83689805422ed8155fa3a4b82bb765577fcb4a80b9b62d58584c1"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/legacy.py",
-      "symbol": "TrackingSim.reference_batch",
-      "sha256": "67d0b0b9de0fc8c762e2fc255c615ac8a1a4a21dbb8958bdc9cb81d52fabac94"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/legacy.py",
-      "symbol": "TrackingSim._advance_bin_history",
-      "sha256": "ae814f62806f187ec120b0e41ab55b9a8aa6300e635fa79aef21c32dd3f1f7c6"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/legacy.py",
-      "symbol": "TrackingSim._reset_probabilities",
-      "sha256": "25b8c88da05a5d071106442bf13bcb9acf9d592976b485b906c3df3cacee8cc5"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/legacy.py",
-      "symbol": "TrackingSim.sample_frames",
-      "sha256": "e6034fcf13297d5e6964a7d296ebf086b8f387246e4b1678c637bd204f6619ad"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/legacy.py",
-      "symbol": "TrackingSim._update_bin_returns",
-      "sha256": "13d47392577a0905ad0fa15606ce950a3b90d645ca7d4c4ca6cbf41abbec5fa1"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/legacy.py",
-      "symbol": "TrackingSim.reset",
-      "sha256": "612d57192ea9fa766f840218ab0eceb76fe78be24297f8143ed43c9c98bba14b"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/legacy.py",
-      "symbol": "TrackingSim.refresh",
-      "sha256": "09c15563ee410ec85dd82a36c611146a0b8349bc627b10ebc04c32dc24189ad4"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/legacy.py",
-      "symbol": "TrackingSim.perception",
-      "sha256": "6a3c18219e84df59893c50012acf34a739c11d2b8458c2f2103b2bdb187e6f08"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/legacy.py",
-      "symbol": "TrackingSim.write_root_link_velocity",
-      "sha256": "3aff025e767f9b3cb7b947a01f70369cd7f62524eca5e0425ccbecea17bc44eb"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/legacy.py",
-      "symbol": "TrackingSim.step",
-      "sha256": "0699d671c4c6f923b28e0be5b533a25a521e3a91269792236a0a7db7c8f07032"
-    },
-    {
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/configs/base.py",
       "symbol": "SuperMimicEnvCfg.__post_init__",
       "sha256": "3b0f514dd466edb57baa62de7d2f1c61f3dc0053d578faf363e6a666259de31f"
@@ -1995,6 +1925,82 @@
           "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/perception.py",
           "symbol": "SuperMimicErpRLEnv._reset_sensors",
           "sha256": "c11b7946c98071a2211bd4c4aa62223982fab0d1a31c4ad9ec12082b7b3b49ab"
+        }
+      ]
+    },
+    {
+      "reason": "Retire TrackingSim and its env alias after checking current production callers. Original ManagerBased path and env_managed alias retained.",
+      "source_revision": "4db3dfc5be379c256def9e3098fd11a6305e6797",
+      "contracts": [
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/legacy.py",
+          "symbol": "_make_scene_cfg",
+          "sha256": "b06ca83c3dc9e14eee4de3fd5d6a755deada7bba53bc364ca2cb72ebf1109f42"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/legacy.py",
+          "symbol": "TrackingSim.__init__",
+          "sha256": "9f53e25b30451ce9690b71f11dd823ba4c6c714d0d534a70ffb14d8da27bd6e5"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/legacy.py",
+          "symbol": "TrackingSim.state",
+          "sha256": "281da6e77f513d6420b58d057b1c26a600e94319ccee31ee71b0ed22b98f3f80"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/legacy.py",
+          "symbol": "TrackingSim.reference_address",
+          "sha256": "83ebc15e3ac83689805422ed8155fa3a4b82bb765577fcb4a80b9b62d58584c1"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/legacy.py",
+          "symbol": "TrackingSim.reference_batch",
+          "sha256": "67d0b0b9de0fc8c762e2fc255c615ac8a1a4a21dbb8958bdc9cb81d52fabac94"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/legacy.py",
+          "symbol": "TrackingSim._advance_bin_history",
+          "sha256": "ae814f62806f187ec120b0e41ab55b9a8aa6300e635fa79aef21c32dd3f1f7c6"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/legacy.py",
+          "symbol": "TrackingSim._reset_probabilities",
+          "sha256": "25b8c88da05a5d071106442bf13bcb9acf9d592976b485b906c3df3cacee8cc5"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/legacy.py",
+          "symbol": "TrackingSim.sample_frames",
+          "sha256": "e6034fcf13297d5e6964a7d296ebf086b8f387246e4b1678c637bd204f6619ad"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/legacy.py",
+          "symbol": "TrackingSim._update_bin_returns",
+          "sha256": "13d47392577a0905ad0fa15606ce950a3b90d645ca7d4c4ca6cbf41abbec5fa1"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/legacy.py",
+          "symbol": "TrackingSim.reset",
+          "sha256": "612d57192ea9fa766f840218ab0eceb76fe78be24297f8143ed43c9c98bba14b"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/legacy.py",
+          "symbol": "TrackingSim.refresh",
+          "sha256": "09c15563ee410ec85dd82a36c611146a0b8349bc627b10ebc04c32dc24189ad4"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/legacy.py",
+          "symbol": "TrackingSim.perception",
+          "sha256": "6a3c18219e84df59893c50012acf34a739c11d2b8458c2f2103b2bdb187e6f08"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/legacy.py",
+          "symbol": "TrackingSim.write_root_link_velocity",
+          "sha256": "3aff025e767f9b3cb7b947a01f70369cd7f62524eca5e0425ccbecea17bc44eb"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/legacy.py",
+          "symbol": "TrackingSim.step",
+          "sha256": "0699d671c4c6f923b28e0be5b533a25a521e3a91269792236a0a7db7c8f07032"
         }
       ]
     }

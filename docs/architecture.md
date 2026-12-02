@@ -37,8 +37,9 @@ core math. Simulator APIs belong to robot assets and environment modules. Keep
 package initializer only registers explicit Gym entry points. The incomplete ERP environment has been retired from the public tree. Shared
 learning configuration and optional perception math remain for compatibility;
 see [supported scope](supported-scope.md).
-`envs/legacy.py` is a historical implementation; the standalone `supermimic_g1/` is now retained only in Git history at `4727620`;
-ManagerBased G1 does not delegate its physics loop to them.
+The old `TrackingSim` implementation and its `env` import are retired and retained
+in Git history at `4db3dfc`; the standalone `supermimic_g1/` remains in Git history
+at `4727620`. ManagerBased G1 does not delegate its physics loop to either.
 
 ## Commands and compatibility
 

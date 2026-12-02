@@ -73,3 +73,11 @@ def test_incomplete_erp_environment_is_not_advertised():
     for task in ('SuperMimic-Flat-G1-v0', 'SuperMimic-Recovery-G1-v0',
                  'SuperMimic-Evaluation-G1-v0', 'SuperMimic-Flat-RXP2-v0'):
         assert task in gymnasium.registry
+
+
+def test_retired_tracking_sim_is_not_a_public_environment():
+    import importlib.util
+    assert importlib.util.find_spec(PREFIX + '.env') is None
+    assert importlib.util.find_spec(PREFIX + '.envs.legacy') is None
+    assert importlib.util.find_spec(PREFIX + '.env_managed') is not None
+    assert importlib.util.find_spec(PREFIX + '.envs.manager_based') is not None
