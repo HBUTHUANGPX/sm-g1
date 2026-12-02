@@ -119,9 +119,9 @@ def build_report(results, payloads, identity):
     ]
     for profile, summary in profiles.items():
         rate = (
-            f"{summary['completed']}/40 completed"
+            f"{summary['completed']}/{summary['clips']} completed"
             if profile == "strict"
-            else f"{summary['covered_clips']}/40 covered; tracking success not measured"
+            else f"{summary['covered_clips']}/{summary['clips']} covered; tracking success not measured"
         )
         lines += [
             f"## {profile}",
