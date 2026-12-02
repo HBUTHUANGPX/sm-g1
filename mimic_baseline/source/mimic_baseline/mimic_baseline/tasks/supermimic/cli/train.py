@@ -221,6 +221,7 @@ def main():
 
         env_cfg_type = TrackingEvaluationEnvCfg
     env_cfg = env_cfg_type(
+        goal_mode=cfg.goal_mode,
         robot_name=cfg.robot_name,
         goal_joint_names=cfg.goal_joint_names,
         tracked_body_names=cfg.tracked_body_names,
@@ -312,6 +313,7 @@ def main():
                     mdp,
                     policy,
                     goal_frames=cfg.goal_frames,
+                    goal_mode=cfg.goal_mode,
                     hist=cfg.hist,
                     use_original_lengths=True,
                     no_termination=args.evaluation_profile == "full_clean",
