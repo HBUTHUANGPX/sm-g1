@@ -120,7 +120,6 @@ mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/wo
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/adapter.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/configs/base.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/managers.py
-mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/perception.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/simulation.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/evaluation/__init__.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/evaluation/constants.py

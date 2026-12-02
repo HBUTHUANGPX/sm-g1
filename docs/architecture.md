@@ -34,8 +34,9 @@ imported on CPU without importing Isaac Lab or starting simulation.
 Dependency direction is CLI → runtime composition → environment/learning/data →
 core math. Simulator APIs belong to robot assets and environment modules. Keep
 `core`, data math and model construction importable without Isaac Lab. The
-package initializer only registers explicit Gym entry points. Optional perception
-implementation remains separate and is outside the supported G1 entry point.
+package initializer only registers explicit Gym entry points. The incomplete ERP environment has been retired from the public tree. Shared
+learning configuration and optional perception math remain for compatibility;
+see [supported scope](supported-scope.md).
 `envs/legacy.py` is a historical implementation; the standalone `supermimic_g1/` is now retained only in Git history at `4727620`;
 ManagerBased G1 does not delegate its physics loop to them.
 
