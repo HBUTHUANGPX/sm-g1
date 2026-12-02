@@ -164,3 +164,5 @@ docs/results/2026-12-02-multi-robot.json
 mimic_baseline/tests/g1/test_preparation_validation.py
 scripts/supermimic.py
 mimic_baseline/tests/g1/test_task_configuration.py
+mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/robots/synthetic.py
+mimic_baseline/tests/g1/test_synthetic_robot.py

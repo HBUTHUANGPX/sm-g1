@@ -59,3 +59,7 @@ Create PR, await CI, merge, fetch and verify final remote synchronization.
 - Resource audit: current public RX-P2 factory imports absent rx_p2 and rx_p2_head modules; private task roots searched without a matching asset/data bundle.
 - Mature checkpoint: historical report/hash found; model_6600.pt not found in inspected project roots.
 - Interface preflight: prepared catalog binds RobotSpec/layout; task2 config feeds existing runtime; task3 uses registry; task4 consumes catalog/endpoints; task5 validates same resolved runtime contract.
+
+- Task 1 complete: 9 failing preparation tests then 26 relevant passes; commit 9c1e813.
+- Task 2 complete: config import regression then 19 relevant passes; commit 452f96e.
+- Task 3 native check: 4 environments, 5 states/4 actions/20 observations; FK position 0, rotation 1.49e-8, reward error 1.49e-8; partial reset and native terminal preservation pass. Original Trainer 2 iterations finite. Initial warmup4 experiment failed the existing 8-transition WM window requirement; use warmup16/buffer32 integration preset, no algorithm modification.
