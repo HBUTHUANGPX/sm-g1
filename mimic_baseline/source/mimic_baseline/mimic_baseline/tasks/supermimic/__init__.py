@@ -1,7 +1,7 @@
 """Original ManagerBased SuperMimic with G1 proprioceptive tracking.
 
 G1 flat, recovery and evaluation tasks use the original environment and Trainer.
-The RX-P2 flat task and old module paths remain for compatibility. The incomplete
+The RX-P2 flat task and env_managed import remain for compatibility. The incomplete
 ERP environment is not distributed; see docs/supported-scope.md.
 """
 
