@@ -244,7 +244,7 @@ def evaluate_tracking(
 
             # Record rollout state if requested
             if record_rollouts and rollout_data_raw is not None:
-                current_state = unflatten_state(executed["s1"])
+                current_state = unflatten_state(executed["s1"], **({"layout": mdp.layout} if hasattr(mdp, "layout") else {}))
                 root_pos, root_R, root_v, root_w, q, qd = current_state
                 # Stay on device; a single batched copy happens after the rollout.
                 rollout_data_raw["root_pos"].append(root_pos)
@@ -258,6 +258,7 @@ def evaluate_tracking(
                 executed,
                 reference,
                 executed.get("terms", {}),
+                layout=getattr(mdp, "layout", None),
             )
             for key in METRIC_KEYS:
                 metric_sums[key].add_(torch.where(was_active, metrics[key], 0.0))
@@ -273,7 +274,7 @@ def evaluate_tracking(
                 )
             else:
                 boundary = steps >= max_recovery_steps
-                actual = unflatten_state(executed["s1"])
+                actual = unflatten_state(executed["s1"], **({"layout": mdp.layout} if hasattr(mdp, "layout") else {}))
                 upright = actual[1][..., 2, 2] >= PUSH_UPRIGHT_THRESHOLD
                 height_ok = (
                     actual[0][..., 2] - reference.now.p[..., 2]

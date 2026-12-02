@@ -96,3 +96,18 @@ def ensure_clip(source, destination):
     convert_clip(source, destination)
     with np.load(destination, allow_pickle=False) as cache:
         return str(cache["source_sha256"])
+
+
+def prepare_inputs(args):
+    """Pinned G1 source adapter used by the generic training composition root."""
+    data = args.data_root.resolve()
+    sources = sorted((data / 'lafan1_g1').glob('*.csv'))
+    if args.clip_limit: sources = sources[:args.clip_limit]
+    if not sources: raise ValueError('No LAFAN1 G1 CSV files')
+    output = data / 'lafan1_manager_npz'
+    paths = []
+    for source in sources:
+        target = output / (source.stem + '.npz')
+        (convert_clip if args.mode == 'prepare' else ensure_clip)(source, target)
+        paths.append(target)
+    return paths, data / 'g1_description/g1_29dof_rev_1_0.urdf', data / 'g1_usd/g1_29dof/g1_29dof.usda'

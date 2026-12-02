@@ -22,6 +22,10 @@ def main():
         "--evaluation-execution", choices=["reference", "grouped"], default="reference"
     )
     p.add_argument("--data-root", type=Path, required=True)
+    p.add_argument("--robot", default="g1")
+    p.add_argument("--motion-file", type=Path)
+    p.add_argument("--robot-urdf", type=Path)
+    p.add_argument("--robot-usd", type=Path)
     p.add_argument(
         "--mode", choices=["prepare", "check", "train", "evaluate"], default="check"
     )
@@ -70,32 +74,19 @@ def main():
     if args.fk_chunk_size <= 0:
         p.error("--fk-chunk-size must be positive")
     import torch
-    from mimic_baseline.tasks.supermimic.data.lafan1 import convert_clip, ensure_clip
+    from mimic_baseline.tasks.supermimic.runtime.configuration import resolve_inputs
+    from mimic_baseline.tasks.supermimic.robots.registry import get_robot
+    from functools import partial
 
     data = args.data_root.resolve()
     args.log_dir.mkdir(parents=True, exist_ok=True)
-    csvs = sorted((data / "lafan1_g1").glob("*.csv"))
-    if args.clip_limit:
-        csvs = csvs[: args.clip_limit]
-    if not csvs:
-        raise ValueError("No LAFAN1 G1 CSV files")
-    output = data / "lafan1_manager_npz"
-    paths = []
-    for source in csvs:
-        target = output / (source.stem + ".npz")
-        if args.mode == "prepare":
-            convert_clip(source, target)
-        else:
-            ensure_clip(source, target)
-        paths.append(target)
+    paths, urdf, usd = resolve_inputs(args)
+    output = paths[0] if args.motion_file else paths[0].parent
     if args.mode == "prepare":
         print(json.dumps({"converted_clips": len(paths)}))
         return
     from isaaclab.app import launch_simulation
-    from mimic_baseline.tasks.supermimic.robots.g1.kinematics import (
-        G1Kinematics, G1BatchedKinematics, G1TrainingKinematics, G1LeanKinematics,
-    )
-    from mimic_baseline.tasks.supermimic.envs.configs.g1 import G1SuperMimicEnvCfg
+    from mimic_baseline.tasks.supermimic.envs.configs.tracking import TrackingEnvCfg
     from mimic_baseline.tasks.supermimic.envs.manager_based import (
         SuperMimicRLEnv,
         SuperMimicTrainingEnv,
@@ -118,8 +109,6 @@ def main():
     from mimic_baseline.tasks.supermimic.learning.config import TrainingConfig
     from mimic_baseline.tasks.supermimic.learning.instrumentation import JsonlLogger
 
-    urdf = data / "g1_description/g1_29dof_rev_1_0.urdf"
-    usd = data / "g1_usd/g1_29dof/g1_29dof.usda"
     settings = (
         "recovery_enabled",
         "actuator_type",
@@ -167,6 +156,8 @@ def main():
             raise ValueError(
                 "Resume requires --iterations greater than the saved iteration"
             )
+        if cfg.robot_name != args.robot:
+            raise ValueError("Requested robot differs from checkpoint")
         del saved
     else:
         from mimic_baseline.tasks.supermimic.runtime.configuration import (
@@ -175,7 +166,7 @@ def main():
 
         args.backend = resolve_backend(args.backend, None)
         cfg = TrainingConfig(
-            robot_name="g1",
+            robot_name=args.robot,
             num_envs=args.num_envs or 64,
             iterations=args.iterations or 10,
             perception=False,
@@ -208,25 +199,27 @@ def main():
         )
     cfg.validate()
     torch.manual_seed(cfg.seed)
-    kin_type = {"reference": G1Kinematics, "batched": G1BatchedKinematics,
-                "lean": G1LeanKinematics, "bounded": G1TrainingKinematics}[args.kinematics_execution]
-    kin = (G1TrainingKinematics(urdf, cfg.device, chunk_size=args.fk_chunk_size)
-           if args.kinematics_execution == "bounded" else kin_type(urdf, cfg.device))
-    motion = MotionLib(paths, kin, cfg.device)
+    kin = get_robot(cfg.robot_name).kinematics(urdf, cfg.device, cfg=cfg,
+        execution=args.kinematics_execution, chunk_size=args.fk_chunk_size)
+    motion = (MotionLib.from_yaml(paths[0], kin, cfg.device) if args.motion_file
+              else MotionLib(paths, kin, cfg.device))
     if args.mode == "evaluate":
-        cfg.num_envs = len(paths)
+        cfg.num_envs = len(motion.names)
     mdp = MDP(
         kin,
         motion,
-        torch.zeros(29, device=cfg.device),
+        torch.zeros(len(kin.joint_names), device=cfg.device),
         recovery_enabled=cfg.recovery_enabled,
     )
-    env_cfg_type = G1SuperMimicEnvCfg
+    env_cfg_type = TrackingEnvCfg
     if args.mode == "evaluate":
-        from mimic_baseline.tasks.supermimic.envs.evaluation import G1EvaluationEnvCfg
+        from mimic_baseline.tasks.supermimic.envs.evaluation import TrackingEvaluationEnvCfg
 
-        env_cfg_type = G1EvaluationEnvCfg
+        env_cfg_type = TrackingEvaluationEnvCfg
     env_cfg = env_cfg_type(
+        robot_name=cfg.robot_name,
+        torso_body_name=kin.spec.recovery_anchor or kin.spec.root_body_name,
+        min_delay=0,
         backend=args.backend,
         self_collisions=cfg.self_collisions,
         recovery_enabled=cfg.recovery_enabled,
@@ -256,16 +249,9 @@ def main():
         from mimic_baseline.tasks.supermimic.envs.grouped_actuators import group_g1_actuators
         group_g1_actuators(env_cfg)
     with launch_simulation(env_cfg.sim, {"viz": "none", "device": cfg.device}):
-        import gymnasium as gym
-
-        task = (
-            "SuperMimic-Recovery-G1-v0"
-            if cfg.recovery_enabled
-            else "SuperMimic-Flat-G1-v0"
-        )
-        if args.mode == "evaluate":
-            task = "SuperMimic-Evaluation-G1-v0"
-        managed = gym.make(task, cfg=env_cfg, motion=motion, mdp=mdp).unwrapped
+        from mimic_baseline.tasks.supermimic.envs.evaluation import TrackingEvaluationEnv
+        env_type = TrackingEvaluationEnv if args.mode == "evaluate" else SuperMimicRLEnv
+        managed = env_type(cfg=env_cfg, motion=motion, mdp=mdp)
         env = SuperMimicTrainingEnv(managed)
         try:
             env.reset()
@@ -286,18 +272,18 @@ def main():
                 print(json.dumps(result))
                 return
             from mimic_baseline.tasks.supermimic.runtime.configuration import (
-                build_g1_models,
+                build_models,
+                validate_robot_contract,
             )
 
-            wm, policy, critic = build_g1_models(cfg, small_model=args.small_model)
+            wm, policy, critic = build_models(cfg, layout=mdp.layout, small_model=args.small_model)
             if args.mode == "evaluate":
                 if not args.resume:
                     raise ValueError("Evaluation requires --resume")
                 ck = torch.load(
                     args.resume, map_location=cfg.device, weights_only=False
                 )
-                if ck.get("format") != "supermimic-g1-v1":
-                    raise ValueError("Expected ManagerBased G1 checkpoint")
+                validate_robot_contract(ck, kin.spec, mdp.layout)
                 policy.load_state_dict(ck["policy"])
                 policy.eval()
                 from mimic_baseline.tasks.supermimic.evaluation import (
@@ -342,7 +328,7 @@ def main():
                     records,
                     metadata={
                         "evaluation": audit,
-                        "robot": "g1",
+                        "robot": cfg.robot_name,
                         "environment": "SuperMimicRLEnv",
                         "backend": args.backend,
                         "kinematics_execution": args.kinematics_execution,
@@ -365,7 +351,7 @@ def main():
                 cfg.buffer_steps,
                 cfg.num_envs,
                 cfg.device,
-                action_dim=29,
+                layout=mdp.layout,
                 recovery_enabled=cfg.recovery_enabled,
             )
             trainer = Trainer(
@@ -376,13 +362,13 @@ def main():
                 wm,
                 policy,
                 critic,
-                unflatten_state,
-                normalize_xi,
+                partial(unflatten_state, layout=mdp.layout),
+                partial(normalize_xi, layout=mdp.layout),
                 cfg,
                 logger=JsonlLogger(args.log_dir / "train.jsonl"),
                 provenance={
                     "environment": "original SuperMimicRLEnv",
-                    "robot": "g1",
+                    "robot": cfg.robot_name,
                     "small_model": args.small_model,
                     "backend": args.backend,
                     "kinematics_execution": args.kinematics_execution,

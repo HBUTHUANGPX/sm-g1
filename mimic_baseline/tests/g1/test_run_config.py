@@ -23,7 +23,7 @@ def test_resume_rejects_incompatible_model_and_implicit_training_changes():
         restore_run_config(checkpoint(), {"horizon": 32})
     wrong = checkpoint()
     wrong["format"] = "supermimic-rx-p2-v1"
-    with pytest.raises(ValueError, match="G1"):
+    with pytest.raises(ValueError, match="ManagerBased"):
         restore_run_config(wrong, {})
 
 

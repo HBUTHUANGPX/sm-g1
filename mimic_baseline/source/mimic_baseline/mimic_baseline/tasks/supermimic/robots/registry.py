@@ -16,6 +16,7 @@ def _resolve(path):
 class RobotPreset:
     spec_factory: str
     asset_factory: str
+    data_factory: str | None = None
 
     def specification(self, cfg=None):
         return _resolve(self.spec_factory)(cfg)
@@ -41,6 +42,8 @@ _PRESETS = {
                       _PREFIX + name + '.asset:configured_asset')
     for name in ('g1', 'rxp2')
 }
+_PRESETS['g1'] = RobotPreset(_PRESETS['g1'].spec_factory, _PRESETS['g1'].asset_factory,
+    'mimic_baseline.tasks.supermimic.data.lafan1:prepare_inputs')
 _PRESETS['rx_p2'] = _PRESETS['rxp2']
 
 

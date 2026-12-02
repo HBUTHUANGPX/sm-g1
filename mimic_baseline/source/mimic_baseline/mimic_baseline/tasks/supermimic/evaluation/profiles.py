@@ -29,13 +29,13 @@ def runtime_profile(env, profile):
     """Check realized managers and reset state, not merely requested CLI flags."""
     import torch
 
-    from ..robots.g1.kinematics import G1Kinematics
-    from ..core.kinematics import RXP2Kinematics
+    from ..core.kinematics_execution import FastKinematics
+    from ..core.kinematics import URDFKinematics
 
     method = getattr(env.mdp.kin.forward, "__func__", None)
-    if method is G1Kinematics.forward_fast:
+    if method is FastKinematics.forward_fast:
         kinematics_execution = "batched"
-    elif method is RXP2Kinematics.forward:
+    elif method is URDFKinematics.forward:
         kinematics_execution = "reference"
     else:
         raise RuntimeError("Unknown realized kinematics implementation")

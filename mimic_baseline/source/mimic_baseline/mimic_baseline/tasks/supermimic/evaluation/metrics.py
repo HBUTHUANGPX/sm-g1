@@ -39,9 +39,10 @@ def _step_metrics(
     executed: dict[str, torch.Tensor],
     reference: ReferenceBatch,
     terms: dict[str, torch.Tensor],
+    *, layout=None,
 ) -> dict[str, torch.Tensor]:
     """Compute per-environment squared errors on the simulator device."""
-    actual = unflatten_state(executed["s1"])
+    actual = unflatten_state(executed["s1"], **({"layout": layout} if layout is not None else {}))
     root_error = actual[0] - reference.now.p
     relative_rotation = actual[1].transpose(-1, -2) @ reference.now.R
     cosine = ((relative_rotation.diagonal(dim1=-2, dim2=-1).sum(-1) - 1.0) * 0.5).clamp(

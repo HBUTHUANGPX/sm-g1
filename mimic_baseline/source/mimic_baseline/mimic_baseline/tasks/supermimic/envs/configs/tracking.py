@@ -29,4 +29,3 @@ class TrackingEnvCfg(SuperMimicEnvCfg):
             self.scene.env_spacing = 0.0
         else:
             raise ValueError(f"Unknown backend: {self.backend}")
-

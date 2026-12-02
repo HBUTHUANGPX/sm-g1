@@ -247,7 +247,8 @@ class Trainer(
             cfg.recovery_enabled,
             cfg.term_height,
             cfg.term_tilt,
-            action_dim=getattr(self.motion, "action_dim", 27),
+            action_dim=self.mdp.layout.action_dim,
+            layout=self.mdp.layout,
         )
         self.iteration = 0
         self.sim_steps = 0
