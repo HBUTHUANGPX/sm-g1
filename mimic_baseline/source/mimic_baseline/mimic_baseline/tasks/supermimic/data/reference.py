@@ -158,7 +158,7 @@ class StaticReference:
             future = self._state(future_frames)
         return ReferenceBatch(
             action_dim=getattr(self.catalog, "action_dim", 27),
-            goal_indices=getattr(self.catalog, "goal_indices", None),
+            goal_indices=getattr(self.catalog, "goal_selector", None),
             now=now,
             future=future,
             valid=(offsets >= 0) & (offsets < last),
@@ -220,7 +220,7 @@ class FixedReference:
             )
         return ReferenceBatch(
             action_dim=getattr(self.catalog, "action_dim", 27),
-            goal_indices=getattr(self.catalog, "goal_indices", None),
+            goal_indices=getattr(self.catalog, "goal_selector", None),
             now=now,
             future=future,
             valid=torch.ones_like(offsets, dtype=torch.bool),

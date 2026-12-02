@@ -61,6 +61,33 @@ class TaskLayout:
 
     @classmethod
     def from_kinematics(cls, kin):
+        if hasattr(kin, "layout"):
+            return kin.layout
         n = len(kin.joint_names) if hasattr(kin, 'joint_names') else len(kin.q_lo)
         actions = tuple(getattr(kin, 'action_indices', range(getattr(kin, 'action_dim', 27))))
         return cls(n, actions, len(getattr(kin, 'tracked_body_names', range(14))))
+
+
+@dataclass(frozen=True)
+class TrackingTaskSpec:
+    """Task selections; morphology and action ordering stay unchanged."""
+    goal_joint_names: tuple[str, ...] | None = None
+    tracked_body_names: tuple[str, ...] | None = None
+
+    def bind(self, robot):
+        from dataclasses import replace
+        from .robot import named_indices
+        selected = robot if self.tracked_body_names is None else replace(
+            robot, tracked_body_names=tuple(self.tracked_body_names))
+        goals = selected.action_joint_names if self.goal_joint_names is None else tuple(self.goal_joint_names)
+        return selected, TaskLayout(len(selected.joint_names), selected.action_indices,
+            len(selected.tracked_body_names), named_indices(selected.joint_names, goals))
+
+
+def joint_selector(indices, device):
+    """Cache a view for prefix selections and a device index for other orders."""
+    indices = tuple(indices)
+    if indices == tuple(range(len(indices))):
+        return slice(0, len(indices))
+    import torch
+    return torch.tensor(indices, dtype=torch.long, device=device)

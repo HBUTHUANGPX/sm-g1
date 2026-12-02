@@ -129,7 +129,7 @@ def _scalar(data: np.lib.npyio.NpzFile, key: str) -> str:
 
 
 from mimic_baseline.tasks.supermimic.contracts.robot import named_indices
-from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
+from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout, joint_selector
 
 
 class MotionLib:
@@ -149,6 +149,7 @@ class MotionLib:
         self.action_dim = self.layout.action_dim
         self.action_indices = self.layout.action_indices
         self.goal_indices = self.layout.goal_indices
+        self.goal_selector = joint_selector(self.goal_indices, self.device)
         self.spec = getattr(kin, "spec", None)
         self.robot_id = self.spec.robot_id if self.spec else kin.robot_id
         self.root_body_name = getattr(kin, "root_body_name", "base_link")
@@ -432,8 +433,8 @@ class MotionLib:
                 mat_to_6d(heading_transpose @ self.root_R[future]),
                 self.root_v_local[future],
                 self.root_w_local[future],
-                self.q[future][..., getattr(self, "goal_indices", tuple(range(self.action_dim)))],
-                self.qd[future][..., getattr(self, "goal_indices", tuple(range(self.action_dim)))] * 0.1,
+                self.q[future][..., getattr(self, "goal_selector", slice(None, self.action_dim))],
+                self.qd[future][..., getattr(self, "goal_selector", slice(None, self.action_dim))] * 0.1,
             ),
             dim=-1,
         )
@@ -453,8 +454,8 @@ class MotionLib:
         )
         features = torch.cat(
             (
-                self.q[future][..., getattr(self, "goal_indices", tuple(range(self.action_dim)))],
-                self.qd[future][..., getattr(self, "goal_indices", tuple(range(self.action_dim)))] * 0.1,
+                self.q[future][..., getattr(self, "goal_selector", slice(None, self.action_dim))],
+                self.qd[future][..., getattr(self, "goal_selector", slice(None, self.action_dim))] * 0.1,
                 mat_to_6d(relative_rotation),
             ),
             dim=-1,

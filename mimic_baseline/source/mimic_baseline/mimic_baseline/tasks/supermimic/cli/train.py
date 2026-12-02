@@ -23,6 +23,8 @@ def main():
     )
     p.add_argument("--data-root", type=Path, required=True)
     p.add_argument("--robot", default="g1")
+    p.add_argument("--goal-joints", nargs="+", dest="goal_joint_names")
+    p.add_argument("--tracked-bodies", nargs="+", dest="tracked_body_names")
     p.add_argument("--motion-file", type=Path)
     p.add_argument("--robot-urdf", type=Path)
     p.add_argument("--robot-usd", type=Path)
@@ -110,6 +112,8 @@ def main():
     from mimic_baseline.tasks.supermimic.learning.instrumentation import JsonlLogger
 
     settings = (
+        "goal_joint_names",
+        "tracked_body_names",
         "recovery_enabled",
         "actuator_type",
         "max_delay",

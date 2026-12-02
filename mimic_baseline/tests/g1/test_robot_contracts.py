@@ -39,3 +39,12 @@ def test_invalid_specs_and_layouts():
 def test_historical_loss_floor():
     from mimic_baseline.tasks.supermimic.learning.trainer import Trainer
     assert TaskLayout().wm_error_floor == Trainer.WM_ERROR_FLOOR
+
+
+def test_task_selections_are_independent_of_robot_actions():
+    from mimic_baseline.tasks.supermimic.contracts.layouts import TrackingTaskSpec
+    spec=small_robot()
+    bound,layout=TrackingTaskSpec(goal_joint_names=('e','b'),tracked_body_names=('root',)).bind(spec)
+    assert spec.tracked_body_names==('root','tip') and bound.tracked_body_names==('root',)
+    assert layout.action_indices==(3,0) and layout.goal_indices==(4,1) and layout.num_bodies==1
+    with pytest.raises(ValueError): TrackingTaskSpec(goal_joint_names=('missing',)).bind(spec)

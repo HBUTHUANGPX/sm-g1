@@ -255,6 +255,8 @@ class SuperMimicEnvCfg(ManagerBasedRLEnvCfg):
     height_scan_size: tuple[float, float] = HEIGHT_SCAN_SIZE
     height_scan_resolution: float = HEIGHT_SCAN_RESOLUTION
     robot_name: str = "rx_p2"
+    goal_joint_names: tuple[str, ...] | None = None
+    tracked_body_names: tuple[str, ...] | None = None
     action_dim: int = ACT_DIM
     torso_body_name: str = "waist_pitch_link"
     robot_urdf: str | None = None

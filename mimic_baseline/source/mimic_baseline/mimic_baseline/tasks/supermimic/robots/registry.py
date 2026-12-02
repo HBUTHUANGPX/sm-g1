@@ -31,9 +31,14 @@ class RobotPreset:
                      lean=LeanKinematics, bounded=BoundedKinematics)
         if execution not in types:
             raise ValueError(f'Unknown kinematics execution: {execution}')
-        kwargs = dict(spec=self.specification(cfg))
+        from ..contracts.layouts import TrackingTaskSpec
+        spec, layout = TrackingTaskSpec(getattr(cfg, 'goal_joint_names', None),
+            getattr(cfg, 'tracked_body_names', None)).bind(self.specification(cfg))
+        kwargs = dict(spec=spec)
         if execution == 'bounded': kwargs['chunk_size'] = chunk_size
-        return types[execution](urdf, device, **kwargs)
+        kin = types[execution](urdf, device, **kwargs)
+        kin.layout = layout
+        return kin
 
 
 _PREFIX = 'mimic_baseline.tasks.supermimic.robots.'

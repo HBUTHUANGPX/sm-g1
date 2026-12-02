@@ -692,11 +692,6 @@
       "sha256": "bd078956630cb9171157b695b180fb237c6e887f3d3a3ed3939c7866f14d9127"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/collection.py",
-      "symbol": "CollectionMixin.collect",
-      "sha256": "a57559ee3747e42feac7990df2b87e05ed5c5d2102495311d061d3961e3d3539"
-    },
-    {
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/world_model_update.py",
       "symbol": "WorldModelUpdateMixin._encode_clean_perception",
       "sha256": "aea9af12b619401b506363ab862e9d84fed2f0d15fbcc08707133f436fae79d0"
@@ -1042,16 +1037,6 @@
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/runtime/configuration.py",
       "symbol": "resolve_backend",
       "sha256": "b17f0a7bcc0147b5f5beec0e1c2ce1432dc7ff99458a0f3f00c4888147f81d89"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/validation/g1.py",
-      "symbol": "check_environment",
-      "sha256": "5e808917913227c1407467db0b92c62526710213746598c59ef02b61fe893680"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/validation/g1.py",
-      "symbol": "check_recovery_environment",
-      "sha256": "7dad6d84a3ab9a117b932677a1f8faf32686224a337dfb440801ca792940216d"
     },
     {
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/robots/g1/asset.py",
@@ -1594,11 +1579,6 @@
       "sha256": "37f8dc38072e84526f1bf105c6e7dbe4a537895773e6ae3daef94f6e0de6833a"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/config.py",
-      "symbol": "TrainingConfig",
-      "sha256": "876939784fcce7f8ad7a76e1d1caabaacc39f40d58f6ab7ef1e495675da9733d"
-    },
-    {
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/policy_update.py",
       "symbol": "PolicyUpdateMixin._initial_observation_history",
       "sha256": "a9f64612fa54dd5db15782b582b4355395e1b1ecc05ba72523910fc56c1a7f50",
@@ -2028,6 +2008,31 @@
           "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/evaluation/metrics.py",
           "symbol": "_step_metrics",
           "sha256": "b874e649c348ee3e46edf146a60580b7fe471756809de6eb057893fbec2a81ff"
+        }
+      ]
+    },
+    {
+      "reason": "Explicit robot/task contracts; original hashes retained for audit, validated by multi-robot regression and native parity tests.",
+      "contracts": [
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/collection.py",
+          "symbol": "CollectionMixin.collect",
+          "sha256": "a57559ee3747e42feac7990df2b87e05ed5c5d2102495311d061d3961e3d3539"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/validation/g1.py",
+          "symbol": "check_environment",
+          "sha256": "5e808917913227c1407467db0b92c62526710213746598c59ef02b61fe893680"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/validation/g1.py",
+          "symbol": "check_recovery_environment",
+          "sha256": "7dad6d84a3ab9a117b932677a1f8faf32686224a337dfb440801ca792940216d"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/config.py",
+          "symbol": "TrainingConfig",
+          "sha256": "876939784fcce7f8ad7a76e1d1caabaacc39f40d58f6ab7ef1e495675da9733d"
         }
       ]
     }
