@@ -2,7 +2,7 @@
 
 from isaaclab.actuators import IdealPDActuator
 from .actuators import G1DelayedPDActuator
-from ..evaluation.joint_delay import JointDelayBuffer, sample_joint_delays
+from .joint_delay import JointDelayBuffer, sample_joint_delays
 
 
 class GroupedG1DelayedPD(G1DelayedPDActuator):

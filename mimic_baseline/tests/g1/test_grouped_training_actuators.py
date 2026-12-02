@@ -24,9 +24,8 @@ def grouped_module(monkeypatch):
     path = Path(__file__).parents[2] / 'source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/grouped_actuators.py'
     assert path.exists(), 'Shared training actuator implementation is missing'
     # Real delay implementation is independent of the simulation runtime.
-    from mimic_baseline.tasks.supermimic.evaluation import joint_delay
-    monkeypatch.setitem(sys.modules, '_grouped_contract.evaluation', ModuleType('_grouped_contract.evaluation'))
-    monkeypatch.setitem(sys.modules, '_grouped_contract.evaluation.joint_delay', joint_delay)
+    from mimic_baseline.tasks.supermimic.envs import joint_delay
+    monkeypatch.setitem(sys.modules, '_grouped_contract.envs.joint_delay', joint_delay)
     spec = importlib.util.spec_from_file_location(package + '.grouped_actuators', path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
