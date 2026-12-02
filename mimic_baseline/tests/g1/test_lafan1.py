@@ -80,3 +80,31 @@ def test_corrupt_cache_is_rebuilt(tmp_path,corruption):
         del values['joint_pos'];np.savez_compressed(target,**values)
     ensure_clip(source,target)
     with np.load(target) as cache: assert cache['joint_pos'].shape==(6,29)
+
+
+@pytest.mark.parametrize('corruption', ['quaternion_order', 'body_names', 'scalar', 'one_frame'])
+def test_inconsistent_converted_cache_is_rebuilt(tmp_path, corruption):
+    from mimic_baseline.tasks.supermimic.data.lafan1 import ensure_clip
+    source = tmp_path / 'walk.csv'
+    target = source.with_suffix('.npz')
+    raw = np.zeros((4, 36)); raw[:, 6] = 1
+    np.savetxt(source, raw, delimiter=',')
+    ensure_clip(source, target)
+    with np.load(target) as cache:
+        expected = dict(cache)
+        values = {k: v.copy() for k, v in expected.items()}
+    if corruption == 'quaternion_order':
+        values['quaternion_order'] = np.asarray('xyzw')
+    elif corruption == 'body_names':
+        values['body_names'] = np.asarray(['wrong_root'])
+    elif corruption == 'scalar':
+        values['joint_pos'] = np.asarray(0.)
+    else:
+        for key in ('joint_pos', 'joint_vel', 'body_pos_w', 'body_quat_w',
+                    'body_lin_vel_w', 'body_ang_vel_w'):
+            values[key] = values[key][:1]
+    np.savez_compressed(target, **values)
+    ensure_clip(source, target)
+    with np.load(target) as cache:
+        for key, value in expected.items():
+            np.testing.assert_array_equal(cache[key], value)

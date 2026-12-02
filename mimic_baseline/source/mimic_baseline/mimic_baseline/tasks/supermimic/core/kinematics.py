@@ -114,6 +114,7 @@ class URDFKinematics:
         present_joints: set[str] = set()
         lower = torch.full((len(self.joint_names),), -math.inf)
         upper = torch.full((len(self.joint_names),), math.inf)
+        continuous = torch.zeros(len(self.joint_names), dtype=torch.bool)
 
         for link_name in ordered_links:
             if link_name == self.root_body_name:
@@ -160,6 +161,9 @@ class URDFKinematics:
             if not math.isfinite(length) or length < 1e-12:
                 raise ValueError(f"Joint {joint_name!r} has an invalid axis")
             axes.append(tuple(value / length for value in direction))
+            if joint.attrib["type"] == "continuous":
+                continuous[index] = True
+                continue
             limit = joint.find("limit")
             if limit is not None and "lower" in limit.attrib:
                 lower[index] = float(limit.attrib["lower"])
@@ -188,8 +192,9 @@ class URDFKinematics:
         )
         if torch.any(self.q_lo > self.q_hi):
             raise ValueError("Joint limits must have lower <= upper")
-        if not torch.isfinite(self.q_lo).all() or not torch.isfinite(self.q_hi).all():
-            raise ValueError("Every canonical joint must declare finite limits.")
+        bounded = ~continuous.to(self.device)
+        if not torch.isfinite(self.q_lo[bounded]).all() or not torch.isfinite(self.q_hi[bounded]).all():
+            raise ValueError("Every revolute joint must declare finite limits.")
 
     def forward_poses(self, p: torch.Tensor, R: torch.Tensor, q: torch.Tensor):
         """Return all link-origin positions/rotations in ``body_names`` order.

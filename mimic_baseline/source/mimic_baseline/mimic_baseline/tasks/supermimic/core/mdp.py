@@ -153,10 +153,15 @@ class MDP:
         self.default_q = default_q
         self.cfg = cfg
         self.recovery_enabled = bool(recovery_enabled)
-        midpoint = (kin.q_lo + kin.q_hi) * 0.5
-        half_range = (kin.q_hi - kin.q_lo) * 0.5
+        bounded = torch.isfinite(kin.q_lo) & torch.isfinite(kin.q_hi)
+        lower = torch.where(bounded, kin.q_lo, 0.0)
+        upper = torch.where(bounded, kin.q_hi, 0.0)
+        midpoint = (lower + upper) * 0.5
+        half_range = (upper - lower) * 0.5
         self.soft_lo = midpoint - half_range * cfg.soft_limit_factor
         self.soft_hi = midpoint + half_range * cfg.soft_limit_factor
+        self.soft_lo = torch.where(bounded, self.soft_lo, -torch.inf)
+        self.soft_hi = torch.where(bounded, self.soft_hi, torch.inf)
         self.obs_noise = torch.tensor(
             [0.01]*self.layout.num_joints + [0.5]*self.layout.num_joints
             + [0.2]*3 + [0.05]*3 + [0.0]*self.action_dim,

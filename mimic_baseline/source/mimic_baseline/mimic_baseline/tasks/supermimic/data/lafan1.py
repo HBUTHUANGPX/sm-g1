@@ -90,6 +90,10 @@ def ensure_clip(source, destination):
                 and str(cache["robot_name"]) == "unitree_g1"
                 and str(cache["conversion_contract"]) == _cache_contract()
                 and tuple(cache["joint_names"]) == G1_JOINT_NAMES
+                and str(cache["quaternion_order"]) == "wxyz"
+                and tuple(cache["body_names"]) == ("pelvis",)
+                and cache["joint_pos"].ndim == 2
+                and cache["joint_pos"].shape[0] >= 2
             ):
                 from .motion import MotionLib
                 MotionLib._validate_fields(cache, str(destination), robot_name="unitree_g1")

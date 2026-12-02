@@ -56,3 +56,21 @@ def test_registry_is_explicit_and_robot_specs_are_separate():
     assert len(g1.action_indices)==29 and len(rx.action_indices)==27
     assert rx.fixed_joint_positions==(('neck_yaw_joint',0.0),('neck_pitch_joint',0.0))
     with pytest.raises(ValueError,match='Unknown robot'): get_robot('pelvis')
+
+
+def test_injected_mdp_rejects_same_width_different_joint_or_goal_order():
+    import pytest
+    from dataclasses import replace
+    from mimic_baseline.tasks.supermimic.contracts.robot import RobotSpec
+    from mimic_baseline.tasks.supermimic.runtime import configuration
+    spec = RobotSpec('tiny', ('a', 'b'), ('a', 'b'), 'root', ('root',))
+    layout = TaskLayout(2, (0, 1), 1)
+    motion = SimpleNamespace(kin=SimpleNamespace(spec=spec), layout=layout)
+    mdp = SimpleNamespace(kin=SimpleNamespace(spec=spec), layout=layout)
+    configuration.validate_mdp_contract(mdp, motion)
+    for changed in (
+        SimpleNamespace(kin=SimpleNamespace(spec=replace(spec, joint_names=('b', 'a'))), layout=layout),
+        SimpleNamespace(kin=SimpleNamespace(spec=spec), layout=TaskLayout(2, (0, 1), 1, (1, 0))),
+    ):
+        with pytest.raises(ValueError, match='contract'):
+            configuration.validate_mdp_contract(changed, motion)

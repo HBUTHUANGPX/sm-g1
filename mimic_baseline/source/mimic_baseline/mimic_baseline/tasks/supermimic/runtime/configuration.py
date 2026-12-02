@@ -85,3 +85,9 @@ def resolve_inputs(args):
     if preset.data_factory is None:
         raise ValueError('This robot requires explicit normalized NPZ/YAML motions and asset paths')
     return _resolve(preset.data_factory)(args)
+
+
+def validate_mdp_contract(mdp, motion):
+    """An injected analytic model must use the catalog's ordered coordinates."""
+    if mdp.kin.spec != motion.kin.spec or mdp.layout != motion.layout:
+        raise ValueError("Injected MDP robot/task contract differs from motion")

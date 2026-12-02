@@ -60,3 +60,26 @@ def test_reversed_joint_limits_rejected(tmp_path):
     path,spec=fixture(tmp_path)
     path.write_text(path.read_text().replace('lower="-2" upper="2"','lower="2" upper="-2"',1))
     with pytest.raises(ValueError,match='limits'): URDFKinematics(path,'cpu',spec=spec)
+
+
+def test_continuous_joint_without_position_limits_has_finite_reward(tmp_path):
+    from types import SimpleNamespace
+    from mimic_baseline.tasks.supermimic.core.mdp import MDP
+    path, spec = fixture(tmp_path)
+    path.write_text(path.read_text().replace('type="revolute"', 'type="continuous"', 1)
+                    .replace('<limit lower="-2" upper="2"/>',
+                             '<limit effort="10" velocity="5"/>', 1))
+    kin = URDFKinematics(path, 'cpu', spec=spec)
+    index = spec.joint_names.index('j0')
+    assert torch.isneginf(kin.q_lo[index]) and torch.isposinf(kin.q_hi[index])
+    mdp = MDP(kin, SimpleNamespace(kin=kin), torch.zeros(5))
+    q = torch.zeros(1, 5, requires_grad=True)
+    shifted = q + torch.nn.functional.one_hot(torch.tensor(index), 5) * 100.
+    penalty = (torch.relu(mdp.soft_lo - shifted) +
+               torch.relu(shifted - mdp.soft_hi)).square().sum()
+    assert torch.isfinite(penalty) and penalty == 0
+    penalty.backward()
+    assert torch.isfinite(q.grad).all()
+    p = torch.zeros(1, 3); R = torch.eye(3)[None]
+    result = kin.forward(p, R, p, p, shifted.detach(), torch.ones_like(q))
+    assert all(torch.isfinite(x).all() for x in result)

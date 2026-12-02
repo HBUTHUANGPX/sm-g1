@@ -718,11 +718,6 @@
     },
     {
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/world_model_update.py",
-      "symbol": "WorldModelUpdateMixin._world_model_rollout",
-      "sha256": "8166d5886c6da01f8aa6e25d10689b98467da127a1588b1db7b99a36d6258fd3"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/world_model_update.py",
       "symbol": "WorldModelUpdateMixin._latent_at",
       "sha256": "86bee6a703b4d13a9bd2f74420db8f36f218c80e584b8765efbdc8cac152ed3b"
     },
@@ -2033,6 +2028,16 @@
           "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/config.py",
           "symbol": "TrainingConfig",
           "sha256": "876939784fcce7f8ad7a76e1d1caabaacc39f40d58f6ab7ef1e495675da9733d"
+        }
+      ]
+    },
+    {
+      "reason": "Use the ordered task state width in rollout loss; preserve the historical hash and verify G1 numerical parity plus tail-joint gradients.",
+      "contracts": [
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/world_model_update.py",
+          "symbol": "WorldModelUpdateMixin._world_model_rollout",
+          "sha256": "8166d5886c6da01f8aa6e25d10689b98467da127a1588b1db7b99a36d6258fd3"
         }
       ]
     }

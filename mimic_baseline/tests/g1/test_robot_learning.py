@@ -65,3 +65,49 @@ def test_small_robot_critic_and_history_noise():
     trainer=SimpleNamespace(_as_state=lambda x:x,_obs=lambda s,a,xi:s,mdp=mdp)
     result=PolicyUpdateMixin._initial_observation_history(trainer,history)
     assert result.shape==(2,3,18) and torch.equal(result[:,0],result[:,2])
+
+def _tail_error_training_case(num_joints):
+    from mimic_baseline.tasks.supermimic.learning.trainer import Trainer
+    layout = TaskLayout(num_joints, (num_joints - 1, 0), 2)
+    trainer = Trainer.__new__(Trainer)
+    trainer.layout = layout
+    from functools import partial
+    trainer.unflatten = partial(unflatten_state, layout=layout)
+    trainer.normalize_xi = partial(normalize_xi, layout=layout)
+    trainer.wm = WorldModel(hidden=(16,), layout=layout)
+    trainer.perception = None
+    trainer.recurrent = False
+    trainer.cfg = SimpleNamespace(buffer_steps=1, wm_batch=1)
+    trainer._floor = torch.tensor(layout.wm_error_floor)
+    p = torch.zeros(1, 3)
+    q = torch.zeros(1, num_joints)
+    state = (p, torch.eye(3)[None], p, p, q, q)
+    packed = flatten_state(state)
+    target = packed.clone()
+    target[:, -1] = 1.0
+    sample = dict(s=packed[:, None], s1=target[:, None],
+                  a=torch.zeros(1, 1, 2), a_prev=torch.zeros(1, 1, 2),
+                  xi=torch.zeros(1, 1, layout.xi_dim), mask=torch.ones(1, 1))
+    trainer.buffer = SimpleNamespace(size=1, sample_windows=lambda *args: sample)
+    return trainer, sample
+
+
+def test_world_model_tail_state_error_trains_every_joint():
+    # A fixed 73-column slice silently drops these errors for larger robots.
+    for joints in (5, 29, 30, 37):
+        trainer, sample = _tail_error_training_case(joints)
+        rollout = trainer._world_model_rollout(sample, 1)
+        loss = torch.stack(rollout['losses']).sum()
+        torch.testing.assert_close(loss, torch.tensor(1.0))
+        loss.backward()
+        assert trainer.wm.net[-1].bias.grad[-1].abs() > 0
+        torch.testing.assert_close(rollout['physical_errors'][0],
+                                   torch.tensor(1 / (15 + 2 * joints)))
+
+
+def test_world_model_tail_state_error_is_in_diagnostics():
+    trainer, _ = _tail_error_training_case(30)
+    metrics = trainer.world_model_diagnostics((1,))
+    torch.testing.assert_close(metrics['Model/physical_rmse_1'],
+                               torch.tensor((1 / 75) ** .5))
+    assert metrics['Model/running_std_normalized_rmse_1'] > 0
