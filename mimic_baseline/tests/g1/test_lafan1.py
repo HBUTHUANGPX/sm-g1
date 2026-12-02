@@ -1,6 +1,6 @@
 import numpy as np
 import torch
-from mimic_baseline.tasks.supermimic.lafan1 import convert_clip
+from mimic_baseline.tasks.supermimic.data.lafan1 import convert_clip
 
 
 def test_lafan1_resampling_units_and_last_wrist(tmp_path):
@@ -24,9 +24,9 @@ def test_lafan1_resampling_units_and_last_wrist(tmp_path):
 
 def test_original_motion_library_loads_g1_without_neck_padding(tmp_path):
     from test_kinematics import make_urdf
-    from mimic_baseline.tasks.supermimic.g1 import G1Kinematics
-    from mimic_baseline.tasks.supermimic.motion import MotionLib
-    from mimic_baseline.tasks.supermimic.reference import StaticReference
+    from mimic_baseline.tasks.supermimic.robots.g1.kinematics import G1Kinematics
+    from mimic_baseline.tasks.supermimic.data.motion import MotionLib
+    from mimic_baseline.tasks.supermimic.data.reference import StaticReference
 
     raw = np.zeros((4, 36))
     raw[:, 6] = 1.0
@@ -46,7 +46,7 @@ def test_original_motion_library_loads_g1_without_neck_padding(tmp_path):
 
 def test_changed_source_rebuilds_cache_and_invalid_source_preserves_old_file(tmp_path):
     import pytest
-    from mimic_baseline.tasks.supermimic.lafan1 import ensure_clip
+    from mimic_baseline.tasks.supermimic.data.lafan1 import ensure_clip
 
     source = tmp_path / "walk.csv"
     target = tmp_path / "walk.npz"

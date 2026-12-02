@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 import torch
-from mimic_baseline.tasks.supermimic.recovery import RecoveryPlacement
+from mimic_baseline.tasks.supermimic.core.recovery import RecoveryPlacement
 
 
 def test_g1_placement_requires_g1_bodies_and_uses_perturbed_pose(monkeypatch):
@@ -20,7 +20,7 @@ def test_g1_placement_requires_g1_bodies_and_uses_perturbed_pose(monkeypatch):
 
 
 def test_recovery_errors_follow_named_body_mapping():
-    from mimic_baseline.tasks.supermimic.recovery import tracking_errors
+    from mimic_baseline.tasks.supermimic.core.recovery import tracking_errors
     p = torch.zeros(1,3); R = torch.eye(3)[None]
     ref = SimpleNamespace(p=p,R=R,body_p=torch.zeros(1,5,3),body_R=R[:,None].repeat(1,5,1,1))
     ref.detach = lambda: ref

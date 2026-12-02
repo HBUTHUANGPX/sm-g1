@@ -1,6 +1,6 @@
 import pytest
 import torch
-from mimic_baseline.tasks.supermimic.motion import MotionLib
+from mimic_baseline.tasks.supermimic.data.motion import MotionLib
 
 
 @pytest.mark.parametrize('actions', [27, 29])

@@ -30,10 +30,10 @@ def test_original_algorithm_bodies_are_preserved():
         assert digest==item['sha256'], (file,item['symbol'])
 
 
-def test_old_cpu_imports_are_identical_to_canonical_modules():
-    for old,new in MAP.items():
-        if new.startswith(('core.','data.','learning.','runtime.')):
-            assert importlib.import_module(PREFIX+'.'+old) is importlib.import_module(PREFIX+'.'+new)
+def test_canonical_cpu_modules_import_without_simulator():
+    for canonical in MAP.values():
+        if canonical.startswith(('core.', 'data.', 'learning.', 'runtime.')):
+            assert importlib.import_module(PREFIX + '.' + canonical) is not None
 
 
 def test_real_package_import_does_not_load_simulator():
@@ -81,3 +81,9 @@ def test_retired_tracking_sim_is_not_a_public_environment():
     assert importlib.util.find_spec(PREFIX + '.envs.legacy') is None
     assert importlib.util.find_spec(PREFIX + '.env_managed') is not None
     assert importlib.util.find_spec(PREFIX + '.envs.manager_based') is not None
+
+
+def test_task_root_contains_only_registration_and_required_manager_alias():
+    package = ROOT / 'mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic'
+    assert {p.name for p in package.glob('*.py')} == {'__init__.py', 'env_managed.py'}
+    assert not (package / 'mdp').exists()

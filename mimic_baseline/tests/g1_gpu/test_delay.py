@@ -2,7 +2,7 @@ import pytest
 import torch
 from isaaclab.actuators import DelayedPDActuator
 from isaaclab.utils.types import ArticulationActions
-from mimic_baseline.tasks.supermimic.actuators import G1DelayedPDActuator, G1DelayedPDActuatorCfg
+from mimic_baseline.tasks.supermimic.envs.actuators import G1DelayedPDActuator, G1DelayedPDActuatorCfg
 
 
 @pytest.mark.parametrize("lag", [0, 2, 4])
@@ -50,8 +50,8 @@ def test_delayed_pd_matches_native_and_reset_writes_do_not_advance(lag):
 
 
 def test_g1_factory_selects_delayed_pd_without_tn(tmp_path):
-    from mimic_baseline.tasks.supermimic.g1 import G1_JOINT_NAMES
-    from mimic_baseline.tasks.supermimic.g1_robot import make_g1_robot_cfg
+    from mimic_baseline.tasks.supermimic.robots.g1.kinematics import G1_JOINT_NAMES
+    from mimic_baseline.tasks.supermimic.robots.g1.asset import make_g1_robot_cfg
 
     urdf = tmp_path / "robot.urdf"
     urdf.write_text(

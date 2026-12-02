@@ -18,7 +18,7 @@ def test_original_action_term_preserves_active_and_fixed_joints(width, monkeypat
     stub = ModuleType("isaaclab.managers.action_manager")
     stub.ActionTerm = ActionTerm
     monkeypatch.setitem(sys.modules, "isaaclab.managers.action_manager", stub)
-    path = Path(__file__).resolve().parents[2] / "source/mimic_baseline/mimic_baseline/tasks/supermimic/mdp/actions.py"
+    path = Path(__file__).resolve().parents[2] / "source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/mdp/actions.py"
     spec = importlib.util.spec_from_file_location("_action_test", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
