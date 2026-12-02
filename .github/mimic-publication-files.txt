@@ -171,3 +171,4 @@ mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/validation/
 mimic_baseline/tests/g1/test_execution_contract.py
 mimic_baseline/tests/g1/test_source_identity.py
 mimic_baseline/tests/g1/test_review_contracts.py
+mimic_baseline/tests/native_robot_gpu/test_synthetic_integration.py
