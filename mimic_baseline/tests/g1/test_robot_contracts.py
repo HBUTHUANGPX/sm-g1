@@ -1,0 +1,41 @@
+import pytest
+from mimic_baseline.tasks.supermimic.contracts.robot import RobotSpec, named_indices
+from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
+
+
+def small_robot():
+    return RobotSpec('test', ('a', 'b', 'c', 'd', 'e'), ('d', 'a'), 'root', ('root', 'tip'))
+
+
+def test_nonprefix_binding_and_layout():
+    robot = small_robot()
+    assert robot.action_indices == (3, 0)
+    assert named_indices(('c', 'a', 'e', 'd', 'b'), robot.joint_names) == (1, 4, 0, 3, 2)
+    layout = TaskLayout(5, (3, 0), 2)
+    assert (layout.state_dim, layout.obs_dim, layout.xi_dim, layout.goal_dim) == (25, 18, 9, 19)
+    assert layout.joint_pos == slice(15, 20) and layout.joint_vel == slice(20, 25)
+    assert layout.critic_dim == 23 + 5 + 6 + 9 + 9
+    assert layout.signature() != TaskLayout(5, (0, 3), 2).signature()
+
+
+@pytest.mark.parametrize('source,selected', [(('a','a'),('a',)), (('a',),('x',)), (('a',),('a','a'))])
+def test_names_reject_ambiguous_binding(source, selected):
+    with pytest.raises(ValueError): named_indices(source, selected)
+
+
+@pytest.mark.parametrize('actions,obs,goal', [(27,91,69),(29,93,73)])
+def test_historical_layouts(actions, obs, goal):
+    layout = TaskLayout(29, tuple(range(actions)), 14)
+    assert (layout.state_dim, layout.obs_dim, layout.goal_dim, layout.xi_dim) == (73,obs,goal,33)
+    assert layout.invariant_dim == 71 and layout.critic_dim == 184
+
+
+def test_invalid_specs_and_layouts():
+    with pytest.raises(ValueError): RobotSpec('test', ('a',), ('a',), 'root', ('tip',))
+    for args in [(0,(0,),1),(3,(3,),1),(3,(0,0),1),(3,(),1)]:
+        with pytest.raises(ValueError): TaskLayout(*args)
+
+
+def test_historical_loss_floor():
+    from mimic_baseline.tasks.supermimic.learning.trainer import Trainer
+    assert TaskLayout().wm_error_floor == Trainer.WM_ERROR_FLOOR

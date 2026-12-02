@@ -143,3 +143,7 @@ mimic_baseline/tests/g1/test_reset_history_noise.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/joint_delay.py
 mimic_baseline/tests/g1/test_shared_joint_delay.py
 mimic_baseline/tests/g1/test_runtime_paths.py
+mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/contracts/__init__.py
+mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/contracts/robot.py
+mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/contracts/layouts.py
+mimic_baseline/tests/g1/test_robot_contracts.py
