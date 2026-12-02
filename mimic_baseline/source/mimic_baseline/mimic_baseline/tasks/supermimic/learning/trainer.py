@@ -1,56 +1,26 @@
 """Original Trainer composition, initialization and iteration lifecycle."""
 
 from __future__ import annotations
-import contextlib
-
-
-import json
-
 
 import math
 
-
 import os
-
-
-import random
-
 
 import time
 
-
-from dataclasses import asdict, dataclass
-
-
-from functools import partial
-
-
 from pathlib import Path
 
-
-from typing import Any, Callable, Iterator
-
+from typing import Any, Callable
 
 import torch
 
-
 import torch.nn as nn
-
 
 from torch.utils.checkpoint import checkpoint
 
+from mimic_baseline.tasks.supermimic.core.action_bounds import ACTION_LIMIT as _COLLECTION_ACTION_LIMIT
 
-from mimic_baseline.tasks.supermimic.core.action_bounds import (
-    ACTION_LIMIT as _COLLECTION_ACTION_LIMIT,
-    clip_action,
-)
-
-
-from mimic_baseline.tasks.supermimic.learning.distributed import (
-    DistributedContext,
-    default_lr_scale,
-)
-
+from mimic_baseline.tasks.supermimic.learning.distributed import DistributedContext
 
 from mimic_baseline.tasks.supermimic.core.mdp import (
     MAX_STEP_REWARD,
@@ -58,47 +28,17 @@ from mimic_baseline.tasks.supermimic.core.mdp import (
     relative_root_orientation,
 )
 
+from mimic_baseline.tasks.supermimic.learning.perception import DEPTH_SHAPE, HEIGHT_SCAN_DIM, HEIGHT_SCAN_RESOLUTION, HEIGHT_SCAN_SIZE
 
-from mimic_baseline.tasks.supermimic.data.motion import (
-    GOAL_PER_FRAME,
-    GOAL_PER_FRAME_LEGACY,
-)
-
-
-from mimic_baseline.tasks.supermimic.learning.models import WM_OUT
-
-
-from mimic_baseline.tasks.supermimic.learning.perception import (
-    CLEAN_DEPTH_CLIP_M,
-    DEPTH_SHAPE,
-    HEIGHT_SCAN_DIM,
-    HEIGHT_SCAN_RESOLUTION,
-    HEIGHT_SCAN_SIZE,
-    height_scan_orientation,
-    height_scan_shape,
-)
-
-
-from mimic_baseline.tasks.supermimic.learning.perception_loss import (
-    cap_decoder_physics_gradients,
-)
-
-
-from mimic_baseline.tasks.supermimic.core.recovery import (
-    recovery_provenance,
-    remaining_protection,
-)
-
+from mimic_baseline.tasks.supermimic.core.recovery import recovery_provenance
 
 from mimic_baseline.tasks.supermimic.data.reference import ReferenceBatch
 
-
 from mimic_baseline.tasks.supermimic.runtime.safety import PeriodicCudaCache
-
 
 from .config import TrainingConfig
 from .instrumentation import Profiler, JsonlLogger
-from .common import _valid_depth, _as_modules
+from .common import _as_modules
 from .world_model_update import WorldModelUpdateMixin
 from .policy_update import PolicyUpdateMixin
 from .collection import CollectionMixin
@@ -106,7 +46,6 @@ from .checkpoint import CheckpointMixin
 
 _PAPER = "SuperMimic, arXiv:2610.28480"
 _SOURCE_COMMIT = "27126bddd74381d164118ef83ee78edb58484a6b"
-
 
 class Trainer(
     WorldModelUpdateMixin, PolicyUpdateMixin, CollectionMixin, CheckpointMixin
