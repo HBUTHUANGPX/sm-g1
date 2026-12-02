@@ -54,9 +54,9 @@ class CheckpointMixin:
             legacy_rng = local_rng
         else:
             legacy_rng = rank_rng_states[0]
-        from ..runtime.configuration import robot_contract
+        from ..runtime.configuration import robot_contract, control_signature
         checkpoint = {
-            "robot_contract": robot_contract(self.mdp.kin.spec, self.layout),
+            "robot_contract": robot_contract(self.mdp.kin.spec, self.layout, config=self.cfg, control=control_signature(self.env)),
             "format": ("supermimic-" + self.cfg.robot_name.replace("_", "-") + "-v1"),
             "policy": self.policy.state_dict(),
             "wm": self.wm.state_dict(),
@@ -160,8 +160,8 @@ class CheckpointMixin:
         buffers accompany the weights. Replay, RNG, samplers and clocks stay new.
         """
         checkpoint = torch.load(path, map_location=self.device, weights_only=False)
-        from ..runtime.configuration import validate_robot_contract
-        validate_robot_contract(checkpoint, self.mdp.kin.spec, self.layout)
+        from ..runtime.configuration import validate_robot_contract, control_signature
+        validate_robot_contract(checkpoint, self.mdp.kin.spec, self.layout, config=self.cfg, control=control_signature(self.env))
         if checkpoint.get("format") != (
             "supermimic-" + self.cfg.robot_name.replace("_", "-") + "-v1"
         ):
@@ -202,8 +202,8 @@ class CheckpointMixin:
         self, path: str | os.PathLike[str], *, restore_rng: bool = True
     ) -> dict[str, Any]:
         checkpoint = torch.load(path, map_location=self.device, weights_only=False)
-        from ..runtime.configuration import validate_robot_contract
-        validate_robot_contract(checkpoint, self.mdp.kin.spec, self.layout)
+        from ..runtime.configuration import validate_robot_contract, control_signature
+        validate_robot_contract(checkpoint, self.mdp.kin.spec, self.layout, config=self.cfg, control=control_signature(self.env))
         if checkpoint.get("format") != (
             "supermimic-" + self.cfg.robot_name.replace("_", "-") + "-v1"
         ):
@@ -367,6 +367,8 @@ class CheckpointMixin:
                 self.distributed.restore_checkpoint_rng(checkpoint)
             elif checkpoint.get("rng"):
                 torch.set_rng_state(checkpoint["rng"]["torch"].cpu())
+                if "python" in checkpoint["rng"]:
+                    random.setstate(checkpoint["rng"]["python"])
                 if (
                     self.device.type == "cuda"
                     and checkpoint["rng"].get("cuda") is not None

@@ -17,6 +17,7 @@ class RobotPreset:
     spec_factory: str
     asset_factory: str
     data_factory: str | None = None
+    validation_profile: str = "generic"
 
     def specification(self, cfg=None):
         return _resolve(self.spec_factory)(cfg)
@@ -48,8 +49,10 @@ _PRESETS = {
     for name in ('g1', 'rxp2')
 }
 _PRESETS['g1'] = RobotPreset(_PRESETS['g1'].spec_factory, _PRESETS['g1'].asset_factory,
-    'mimic_baseline.tasks.supermimic.data.lafan1:prepare_inputs')
+    'mimic_baseline.tasks.supermimic.data.lafan1:prepare_inputs', validation_profile='g1')
 _PRESETS['rx_p2'] = _PRESETS['rxp2']
+_PRESETS['synthetic'] = RobotPreset(_PREFIX + 'synthetic:configured_spec',
+    _PREFIX + 'synthetic:configured_asset', _PREFIX + 'synthetic:prepare_inputs')
 
 
 def register_robot(name, preset):

@@ -40,3 +40,7 @@ a stopped experiment. For a Docker-capable host, the official
 `nvcr.io/nvidia/isaac-lab:3.0.0-kitless` image is an alternative; host driver
 compatibility must still be verified. See the
 [official installation guide](https://docs.nvidia.com/isaaclab/3.0/isaac-lab/installation).
+
+## Fresh installation and fixed dependency snapshot
+
+The [engineering acceptance record](results/2026-12-02-engineering.md#fresh-directory-environment-recipe) provides an empty-venv recipe, the final fixed package list, dependency corrections and actual native test results. It distinguishes verified download-cache installation from a cold-network download. Keep all environment/cache paths in your authorized persistent private workspace.

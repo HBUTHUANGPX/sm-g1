@@ -1,0 +1,310 @@
+{
+  "date": "2026-12-02",
+  "baseline_revision": "753e191bb7deefe651c73c2ff5ae07c1bc4240a7",
+  "native_test_revision": "6ca855867b29bb8a4aa7473aca59d3d58f6686ff",
+  "implementation": "original ManagerBased, managers, Trainer and Replay",
+  "tests": {
+    "source_contract_passed": 282,
+    "native_synthetic_passed": 4,
+    "native_g1_passed": 6
+  },
+  "numerical_gradient_rng_comparison": {
+    "obs": {
+      "bitwise_equal": true,
+      "max_abs": 0.0
+    },
+    "noise": {
+      "bitwise_equal": true,
+      "max_abs": 0.0
+    },
+    "goal": {
+      "bitwise_equal": true,
+      "max_abs": 0.0
+    },
+    "state": {
+      "bitwise_equal": true,
+      "max_abs": 0.0
+    },
+    "next_state": {
+      "bitwise_equal": true,
+      "max_abs": 0.0
+    },
+    "critic_features": {
+      "bitwise_equal": true,
+      "max_abs": 0.0
+    },
+    "reward": {
+      "bitwise_equal": true,
+      "max_abs": 0.0
+    },
+    "wm_target": {
+      "bitwise_equal": true,
+      "max_abs": 0.0
+    },
+    "gradient_0": {
+      "bitwise_equal": true,
+      "max_abs": 0.0
+    },
+    "gradient_1": {
+      "bitwise_equal": true,
+      "max_abs": 0.0
+    },
+    "gradient_2": {
+      "bitwise_equal": true,
+      "max_abs": 0.0
+    },
+    "gradient_3": {
+      "bitwise_equal": true,
+      "max_abs": 0.0
+    },
+    "gradient_4": {
+      "bitwise_equal": true,
+      "max_abs": 0.0
+    },
+    "gradient_5": {
+      "bitwise_equal": true,
+      "max_abs": 0.0
+    },
+    "gradient_6": {
+      "bitwise_equal": true,
+      "max_abs": 0.0
+    },
+    "rng": {
+      "bitwise_equal": true,
+      "max_abs": 0.0
+    }
+  },
+  "synthetic": {
+    "state_joints": 5,
+    "actions": 4,
+    "action_indices": [
+      3,
+      0,
+      4,
+      1
+    ],
+    "fixed_servo": {
+      "mast_joint": 0.2
+    },
+    "goal_modes": [
+      "reference",
+      "state_relative"
+    ],
+    "native_check": {
+      "environment": "SuperMimicRLEnv",
+      "managerbased": true,
+      "backend": "newton",
+      "control_dt": 0.02,
+      "actual_control_dt": 0.02000000000000001,
+      "newton_self_collision_values": [
+        true
+      ],
+      "solver_excluded_body_pairs": 5,
+      "solver_friction_max_error": 0.0,
+      "torso_com_max_error": 0.0,
+      "friction_max_error": 0.0,
+      "num_envs": 4,
+      "action_dim": 4,
+      "observation_dim": 20,
+      "native_analytic_observation_max_error": 0.0,
+      "action_target_max_error": 0.0,
+      "canonical_joint_names": [
+        "br_joint",
+        "fl_joint",
+        "mast_joint",
+        "fr_joint",
+        "bl_joint"
+      ],
+      "simulator_joint_names": [
+        "bl_joint",
+        "br_joint",
+        "fl_joint",
+        "fr_joint",
+        "mast_joint"
+      ],
+      "fk_position_max_m": 0.0,
+      "fk_rotation_max": 1.4901161193847656e-08,
+      "partial_reset_max_error": 0.0,
+      "real_imagined_reward_max_error": 1.4901161193847656e-08,
+      "terminal_transitions": 8,
+      "terminal_state_preserved": true
+    },
+    "grouped_recovery": {
+      "backend": "newton",
+      "num_envs": 64,
+      "recovery_reset_fraction": 0.1640625,
+      "upside_down_resets": 46,
+      "clearance_max_error_m": 5.960464477539063e-08,
+      "observed_delay_ticks": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "manager_group_acceptance_rates": [
+        0.006171874701976776,
+        0.006640624720603228,
+        0.04257812350988388,
+        0.03890625014901161
+      ],
+      "protected_boundary_passed": true,
+      "deterministic_eval_passed": true,
+      "partial_reset_passed": true,
+      "finite_rollout_steps": 205,
+      "simulated_seconds": 4.099999999999935,
+      "terminal_transitions": 329,
+      "self_contact_samples": 0,
+      "timeouts_bypass_protection": true
+    },
+    "train_iterations": 2,
+    "resume_iteration": 3,
+    "optimizer_steps": [
+      6,
+      9
+    ],
+    "weights_only_iteration": 1,
+    "weights_only_optimizer_steps": 3,
+    "full_clean_original_steps": [
+      50,
+      75
+    ],
+    "quality_claim": false
+  },
+  "g1_smoke_comparison": {
+    "baseline": {
+      "kind": "clean_git",
+      "source_revision": "753e191bb7deefe651c73c2ff5ae07c1bc4240a7"
+    },
+    "candidate": {
+      "kind": "clean_git",
+      "source_revision": "aa3e40425acf067621045bd184c3626905477eb0"
+    },
+    "checkpoint_sha256": "b624db0253a59e8b82ea18da6c380e71e1c187c0082d67b3b04a8bad8dd16c9e",
+    "tolerances": {
+      "normalized_return": 1e-05,
+      "root_xy_rmse": 0.001,
+      "root_z_rmse": 0.001,
+      "joint_rmse": 0.001,
+      "body_position_rmse": 0.001,
+      "root_rotation_rmse_rad": 0.002,
+      "body_orientation_rmse_rad": 0.002
+    },
+    "profiles": {
+      "strict": {
+        "clips": 40,
+        "exact_differences": [],
+        "max_absolute_difference": {
+          "normalized_return": 2.4316516302694963e-11,
+          "root_xy_rmse": 5.581824250207312e-09,
+          "root_z_rmse": 4.9755828258717105e-08,
+          "joint_rmse": 3.86170510568995e-08,
+          "body_position_rmse": 2.6329778732292475e-08,
+          "root_rotation_rmse_rad": 4.977344431611463e-07,
+          "body_orientation_rmse_rad": 7.261879986231179e-08
+        },
+        "within_tolerance": true,
+        "mean_return": [
+          0.0002088023981174338,
+          0.0002088023988451965
+        ],
+        "covered": [
+          0,
+          0
+        ]
+      },
+      "full_clean": {
+        "clips": 40,
+        "exact_differences": [],
+        "max_absolute_difference": {
+          "normalized_return": 8.939605455893229e-08,
+          "root_xy_rmse": 0.00012589359178072357,
+          "root_z_rmse": 8.484233038341671e-08,
+          "joint_rmse": 6.056140123833487e-07,
+          "body_position_rmse": 2.0045982074279323e-07,
+          "root_rotation_rmse_rad": 0.0002250443201745611,
+          "body_orientation_rmse_rad": 1.4305106048606575e-06
+        },
+        "within_tolerance": true,
+        "mean_return": [
+          0.2200224446915804,
+          0.2200224528058981
+        ],
+        "covered": [
+          40,
+          40
+        ]
+      }
+    },
+    "mature_policy": false,
+    "passed": true
+  },
+  "mature_g1": {
+    "completed": false,
+    "reason": "Actual mature checkpoint unavailable in inspected task resources",
+    "historical_6600_sha256": "c4d4c8188f91c4683464e64bf7ccb5c4c99047386f906950e5e7e4253705cf51"
+  },
+  "rxp2": {
+    "native_acceptance_complete": false,
+    "missing": [
+      "native rx_p2 and rx_p2_head asset implementations",
+      "legal matching URDF/USD and control calibration",
+      "matching motion data"
+    ]
+  },
+  "source": {
+    "dataset": "lvhaidong/LAFAN1_Retargeting_Dataset",
+    "revision": "ce1572906efe6157840e8474d5a0d7aa87481e74",
+    "verified_csvs": 40,
+    "verification": "remote Git blob identity and byte size",
+    "manifest_sha256": "e0c278ed10bf183b4bb34f97b8c3dc0ec2e1ff770f59ed59398007ac3e5a5efb"
+  },
+  "environment": {
+    "fresh_empty_venv": true,
+    "copied_installed_venv": false,
+    "initial_download_cache_RECORD_verified_packages": 223,
+    "cold_network_install_demonstrated": false,
+    "pinned_wheels": 223,
+    "editable_packages": 12,
+    "dependency_check_packages": 235,
+    "dependency_check": "all compatible",
+    "python": "3.12.16",
+    "isaaclab_source": "e3f7d9ff1f5d7f8280de3ece9000b7117f66bcf4",
+    "driver": "570.153.02",
+    "driver_modified": false,
+    "packages": {
+      "warp-lang": "1.17.0",
+      "mujoco": "3.12.0",
+      "usd-optimize": "1.1.0",
+      "usd-exchange": "2.3.0",
+      "torch": "2.11.0+cu128",
+      "packaging": "23.2",
+      "pytest": "8.4.2",
+      "isaaclab_newton": "9.1.4",
+      "newton": "1.6.1",
+      "isaaclab": "28.0.0",
+      "torchvision": "0.26.0+cu128",
+      "numpy": "2.3.5"
+    },
+    "fresh_generated_native_assets": true
+  },
+  "independent_review": {
+    "important_findings": 3,
+    "critical_findings": 0,
+    "minor_findings": 0,
+    "important_fixed": 3,
+    "fix_revision": "aa3e40425acf067621045bd184c3626905477eb0"
+  },
+  "evidence_log_sha256": {
+    "final-clean-cpu-suite.log": "c84685a5417293bdc283b3c505b6961b0ad93d2e5da178248abebb79fbfa9945",
+    "final-clean-native-suite.log": "a1807d4e4cc997937a514f643fd267f6125237b8e709cd2f14a433d9df9fb98d",
+    "final-clean-g1-gpu.log": "9fce73c39e17809de71748f43fa2609effbdbc9ba7ae8b929dfbea318bcee211"
+  },
+  "limits": [
+    "No second real robot native acceptance",
+    "No mature policy regression",
+    "No formal training or convergence claim",
+    "No stable performance claim",
+    "No shared cross-robot policy"
+  ]
+}

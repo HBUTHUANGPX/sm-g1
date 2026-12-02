@@ -37,16 +37,42 @@ def build_g1_models(cfg, *, small_model=False):
     return build_models(cfg, layout=TaskLayout(29, tuple(range(29)), 14), small_model=small_model)
 
 
-def robot_contract(spec, layout):
-    return {'version': 1, 'robot': spec.signature(), 'layout': layout.signature()}
+def robot_contract(spec, layout, *, config=None, control=None):
+    result = {'version': 1, 'robot': spec.signature(), 'layout': layout.signature()}
+    if config is not None:
+        result['execution'] = execution_contract(config)
+        if control is not None:
+            result['execution']['control'] = control
+    return result
 
 
-def validate_robot_contract(checkpoint, spec, layout):
+def validate_robot_contract(checkpoint, spec, layout, *, config=None, control=None, allow_unbound_control=False, evaluation_profile=None):
     expected = robot_contract(spec, layout)
     saved = checkpoint.get('robot_contract')
     if saved is not None:
+        saved = dict(saved)
+        execution = saved.pop('execution', None)
         if saved != expected:
             raise ValueError('Robot/task contract differs from checkpoint (identity, order or layout)')
+        if execution is not None:
+            if config is None:
+                raise ValueError('Execution contract requires resolved configuration')
+            stored = dict(execution)
+            saved_control = stored.pop('control', None)
+            if stored != execution_contract(config):
+                raise ValueError('Execution contract differs from checkpoint')
+            if saved_control is not None:
+                if control is None and not allow_unbound_control:
+                    raise ValueError('Control contract requires native binding')
+                if evaluation_profile == "full_clean":
+                    from copy import deepcopy
+                    saved_control = deepcopy(saved_control)
+                    for row in saved_control.get("joint_controller_parameters", []):
+                        for key in ("min_delay", "max_delay"):
+                            if row.get(key) is not None:
+                                row[key] = 0
+                if control is not None and saved_control != control:
+                    raise ValueError('Control contract differs from checkpoint')
         return
     # Historical formats have a known schema; never infer identity from width.
     from types import SimpleNamespace
@@ -91,3 +117,157 @@ def validate_mdp_contract(mdp, motion):
     """An injected analytic model must use the catalog's ordered coordinates."""
     if mdp.kin.spec != motion.kin.spec or mdp.layout != motion.layout:
         raise ValueError("Injected MDP robot/task contract differs from motion")
+
+def validate_prepared_inputs(args, paths, urdf, usd):
+    """Validate normalized data with the same FK/schema as execution, on CPU.
+
+    Asset existence is a preflight; native asset loading remains the simulator's
+    responsibility. Explicit normalized input is never called a conversion.
+    """
+    from pathlib import Path
+    from xml.etree.ElementTree import ParseError
+    from ..data.motion import MotionLib
+    from ..robots.registry import get_robot
+    for value in (urdf, usd):
+        path = Path(value)
+        if not path.is_file() or path.stat().st_size == 0:
+            raise ValueError(f"Missing or empty robot asset: {path}")
+    if args.motion_file and Path(args.motion_file).suffix.lower() not in (".npz", ".yaml", ".yml"):
+        raise ValueError("Explicit motion must be normalized NPZ or motion-group YAML")
+    try:
+        kin = get_robot(args.robot).kinematics(urdf, "cpu", cfg=args)
+    except ParseError as error:
+        raise ValueError(f"Invalid robot URDF: {urdf}") from error
+    motion = (MotionLib.from_yaml(paths[0], kin, "cpu") if args.motion_file
+              else MotionLib(paths, kin, "cpu"))
+    return {"operation": "validated" if args.motion_file else "converted",
+            "validated_clips": len(motion.paths),
+            "converted_clips": 0 if args.motion_file else len(motion.paths)}
+
+# Sections constrain responsibility without introducing another config framework.
+_TASK_CONFIG_FIELDS = {
+    "robot": {"robot", "robot_urdf", "robot_usd", "actuator_type", "max_delay"},
+    "data": {"data_root", "motion_file", "clip_limit"},
+    "task": {"goal_joint_names", "tracked_body_names", "recovery_enabled", "goal_mode"},
+    "algorithm": {"buffer_steps", "wm_batch", "wm_batches", "policy_batch", "horizon",
+                  "warmup_steps", "critic_epochs", "critic_minibatches"},
+    "execution": {"mode", "backend", "num_envs", "iterations", "log_dir", "resume",
+                  "small_model", "init_weights", "save_every", "log_every", "kinematics_execution",
+                  "training_execution", "fk_chunk_size"},
+    "evaluation": {"evaluation_profile", "evaluation_execution"},
+}
+
+
+def task_config_arguments(path):
+    """Translate sectioned JSON to the existing CLI; explicit CLI flags win."""
+    import json
+    from pathlib import Path
+    payload = json.loads(Path(path).read_text())
+    if not isinstance(payload, dict) or set(payload) - set(_TASK_CONFIG_FIELDS):
+        raise ValueError("Unknown task configuration section")
+    result = []
+    aliases = {"recovery_enabled": "recovery", "goal_joint_names": "goal-joints",
+               "tracked_body_names": "tracked-bodies"}
+    for section, values in payload.items():
+        if not isinstance(values, dict) or set(values) - _TASK_CONFIG_FIELDS[section]:
+            raise ValueError(f"Unknown or misplaced fields in {section}")
+        for key, value in values.items():
+            flag = aliases.get(key, key.replace("_", "-"))
+            if key in ("recovery_enabled", "small_model"):
+                if not isinstance(value, bool):
+                    raise ValueError(f"{key} must be a JSON boolean")
+                result.append("--" + ("" if value else "no-") + flag)
+            else:
+                if value is None or isinstance(value, (dict, bool)):
+                    raise ValueError(f"Invalid value for {key}")
+                items = value if isinstance(value, list) else [value]
+                if not items or any(isinstance(x, (list, dict, bool)) or x is None for x in items):
+                    raise ValueError(f"Invalid value for {key}")
+                result.extend(["--" + flag, *(str(x) for x in items)])
+    return result
+
+_EXECUTION_FIELDS = ("hist", "goal_frames", "goal_mode", "wm_target_mode",
+    "actor_relative_orientation", "recovery_enabled", "actuator_type", "max_delay",
+    "self_collisions", "perception")
+
+def execution_contract(config):
+    return {"task_version": 1, "control_version": 1,
+            "physics_dt": .005, "control_dt": .02,
+            "action_semantics": "default_q + calibration + action_scale * action; fixed servos override calibration",
+            "settings": {key: getattr(config, key) for key in _EXECUTION_FIELDS}}
+
+def control_signature(env):
+    """Nominal controller ABI, resolved by joint name outside every hot path."""
+    import re
+    spec=env.mdp.kin.spec
+    aliases = {
+        "stiffness": ("stiffness",), "damping": ("damping",), "armature": ("armature",),
+        "actuator_effort_limit": ("actuator_effort_limit", "effort_limit"),
+        "actuator_velocity_limit": ("actuator_velocity_limit", "velocity_limit"),
+        "joint_effort_limit": ("joint_effort_limit", "effort_limit_sim"),
+        "joint_velocity_limit": ("joint_velocity_limit", "velocity_limit_sim"),
+        "static_friction": ("static_friction", "friction"),
+        "dynamic_friction": ("dynamic_friction",), "viscous_friction": ("viscous_friction",),
+        "min_delay": ("min_delay",), "max_delay": ("max_delay",),
+    }
+    rows=[]
+    for name in spec.joint_names:
+        matches=[a for a in env.cfg.scene.robot.actuators.values()
+                 if any(re.fullmatch(pattern,name) for pattern in a.joint_names_expr)]
+        if len(matches)!=1:
+            raise ValueError(f"Expected one controller for {name}")
+        values={}
+        cls = getattr(matches[0], "class_type", None)
+        kind = f"{cls.__module__}.{cls.__qualname__}" if isinstance(cls, type) else str(cls)
+        if kind.endswith(".GroupedDelayedPD"):
+            kind = "mimic_baseline.tasks.supermimic.envs.actuators.G1DelayedPDActuator"
+        values["controller"] = kind
+        for key, alternatives in aliases.items():
+            value = next((getattr(matches[0], name) for name in alternatives
+                          if getattr(matches[0], name, None) is not None), None)
+            if isinstance(value,dict):
+                candidates=[v for pattern,v in value.items() if re.fullmatch(pattern,name)]
+                if len(candidates)!=1:
+                    raise ValueError(f"Ambiguous {key} for {name}")
+                value=candidates[0]
+            values[key]=value
+        rows.append(values)
+    return {"default_q":env.default_q.detach().cpu().tolist(),
+            "action_scale":env.action_scale.detach().cpu().tolist(),
+            "joint_controller_parameters":rows}
+
+def input_provenance(motion, urdf, usd):
+    """Content identity is evidence, separate from checkpoint compatibility."""
+    import hashlib
+    import json
+    import subprocess
+    from pathlib import Path
+    import numpy as np
+    def digest(path):
+        h=hashlib.sha256()
+        with Path(path).open("rb") as stream:
+            for block in iter(lambda: stream.read(1024*1024),b""): h.update(block)
+        return h.hexdigest()
+    motions=[]
+    for i,path in enumerate(motion.paths):
+        with np.load(path,allow_pickle=False) as data:
+            row={"name":motion.names[i],"sha256":digest(path),
+                 "normalized_fps":50,"original_frames":int(motion.original_clip_len[i]),
+                 "training_frames":int(motion.clip_len[i]),
+                 "original_endpoint_seconds":(int(motion.original_clip_len[i])-1)*.02,
+                 "joint_names":data["joint_names"].tolist(),"body_names":data["body_names"].tolist(),
+                 "quaternion_order":str(data["quaternion_order"]) if "quaternion_order" in data else "wxyz (legacy default)"}
+            for key in ("source_sha256","conversion_contract","source_fps","coordinate_convention"):
+                if key in data: row[key]=str(data[key])
+        motions.append(row)
+    package=Path(__file__).resolve().parents[1]
+    code={str(p.relative_to(package)):digest(p) for p in sorted(package.rglob("*.py"))}
+    assets={"urdf":digest(urdf),"usd":digest(usd)}
+    for path in sorted(Path(usd).parent.rglob("*")):
+        if path.is_file() and path.suffix.lower() in (".usd",".usda",".usdc",".png",".jpg"):
+            assets[str(path.relative_to(Path(usd).parent))]=digest(path)
+    return {"format":"normalized_npz_v1","coordinates":"world +Z up, +X forward; metres/radians/seconds",
+        "resampling":"adapter-defined; normalized samples 50 Hz",
+        "padding":"repeat final pose to 25-transition bins; padding velocities zero; evaluation uses original endpoints",
+        "motions":motions,"assets_sha256":assets,"execution_code_sha256":hashlib.sha256(json.dumps(code,sort_keys=True).encode()).hexdigest(),
+        "converter_sha256":code.get("data/lafan1.py")}

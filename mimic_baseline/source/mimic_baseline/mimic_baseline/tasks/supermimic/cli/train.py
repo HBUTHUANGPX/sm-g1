@@ -1,4 +1,4 @@
-"""G1 entry point using the ORIGINAL ManagerBased environment and Trainer.
+"""Robot-neutral entry point using the ORIGINAL ManagerBased environment and Trainer.
 
 This file only prepares inputs, composes existing components and invokes them.
 It contains no substitute simulator loop or learning algorithm.
@@ -10,8 +10,17 @@ import json
 import sys
 
 
-def main():
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    bootstrap = argparse.ArgumentParser(add_help=False)
+    bootstrap.add_argument("--config", type=Path)
+    selected, _ = bootstrap.parse_known_args(argv)
+    if selected.config:
+        from ..runtime.configuration import task_config_arguments
+        argv = task_config_arguments(selected.config) + argv
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--config", type=Path)
+    p.add_argument("--goal-mode", choices=("reference", "state_relative"), default=None)
     p.add_argument("--kinematics-execution", choices=("reference", "batched", "bounded", "lean"), default="reference")
     p.add_argument("--training-execution", choices=("reference", "grouped"), default="reference")
     p.add_argument("--fk-chunk-size", type=int, default=4096)
@@ -44,6 +53,7 @@ def main():
     p.add_argument("--iterations", type=int, default=None)
     p.add_argument("--log-dir", type=Path, required=True)
     p.add_argument("--resume", type=Path)
+    p.add_argument("--init-weights", type=Path)
     p.add_argument(
         "--small-model",
         action=argparse.BooleanOptionalAction,
@@ -64,7 +74,9 @@ def main():
         "log_every",
     ):
         p.add_argument("--" + name.replace("_", "-"), type=int, default=None)
-    args = p.parse_args()
+    args = p.parse_args(argv)
+    if args.init_weights and (args.resume or args.mode != "train"):
+        p.error("--init-weights requires a new training run and cannot combine with --resume")
     if args.kinematics_execution == "batched" and args.mode != "evaluate":
         p.error("Batched kinematics is supported only in evaluate mode")
     if args.mode != "evaluate" and args.evaluation_profile != "strict":
@@ -85,7 +97,8 @@ def main():
     paths, urdf, usd = resolve_inputs(args)
     output = paths[0] if args.motion_file else paths[0].parent
     if args.mode == "prepare":
-        print(json.dumps({"converted_clips": len(paths)}))
+        from mimic_baseline.tasks.supermimic.runtime.configuration import validate_prepared_inputs
+        print(json.dumps(validate_prepared_inputs(args, paths, urdf, usd)))
         return
     from isaaclab.app import launch_simulation
     from mimic_baseline.tasks.supermimic.envs.configs.tracking import TrackingEnvCfg
@@ -112,6 +125,7 @@ def main():
     from mimic_baseline.tasks.supermimic.learning.instrumentation import JsonlLogger
 
     settings = (
+        "goal_mode",
         "goal_joint_names",
         "tracked_body_names",
         "recovery_enabled",
@@ -263,10 +277,12 @@ def main():
         try:
             env.reset()
             if args.mode == "check":
-                from mimic_baseline.tasks.supermimic.validation.g1 import (
-                    check_environment,
-                    check_recovery_environment,
-                )
+                from importlib import import_module
+                profile = get_robot(cfg.robot_name).validation_profile
+                module = "g1" if profile == "g1" else "native"
+                checks = import_module("mimic_baseline.tasks.supermimic.validation." + module)
+                check_environment = checks.check_environment
+                check_recovery_environment = checks.check_recovery_environment
 
                 result = (
                     check_recovery_environment(env)
@@ -290,7 +306,8 @@ def main():
                 ck = torch.load(
                     args.resume, map_location=cfg.device, weights_only=False
                 )
-                validate_robot_contract(ck, kin.spec, mdp.layout)
+                from ..runtime.configuration import control_signature
+                validate_robot_contract(ck, kin.spec, mdp.layout, config=cfg, control=control_signature(managed), evaluation_profile=args.evaluation_profile)
                 policy.load_state_dict(ck["policy"])
                 policy.eval()
                 from mimic_baseline.tasks.supermimic.evaluation import (
@@ -362,6 +379,8 @@ def main():
                 layout=mdp.layout,
                 recovery_enabled=cfg.recovery_enabled,
             )
+            from ..runtime.configuration import input_provenance
+            inputs_identity = input_provenance(motion, urdf, usd)
             trainer = Trainer(
                 env,
                 replay,
@@ -375,6 +394,7 @@ def main():
                 cfg,
                 logger=JsonlLogger(args.log_dir / "train.jsonl"),
                 provenance={
+                    "inputs": inputs_identity,
                     "environment": "original SuperMimicRLEnv",
                     "robot": cfg.robot_name,
                     "small_model": args.small_model,
@@ -386,6 +406,8 @@ def main():
             )
             if args.resume:
                 trainer.load_checkpoint(args.resume)
+            if args.init_weights:
+                trainer.load_weights(args.init_weights)
             trainer.train()
             assert trainer.iteration == cfg.iterations
             for model in (wm, policy, critic):

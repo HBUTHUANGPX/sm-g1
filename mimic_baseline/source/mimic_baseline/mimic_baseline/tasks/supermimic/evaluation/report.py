@@ -72,6 +72,8 @@ def build_report(results, payloads, identity):
             raise ValueError("Invalid report protocol")
         if summary.get("checkpoint_sha256") != identity["checkpoint_sha256"]:
             raise ValueError("Checkpoint hash changed during evaluation")
+        if identity.get("input_manifest") is not None and summary.get("input_manifest") != identity["input_manifest"]:
+            raise ValueError("Evaluation input identity differs across profiles")
         payload = payloads[profile]
         if summary.get("kinematics_execution", "reference") != requested_kinematics:
             raise ValueError("Summary kinematics differs from requested execution")
@@ -105,7 +107,7 @@ def build_report(results, payloads, identity):
         "profiles": profiles,
     }
     lines = [
-        "# G1 evaluation",
+        f"# {identity.get('robot', 'G1')} evaluation",
         "",
         f"Checkpoint SHA256: `{identity['checkpoint_sha256']}`",
         f"Source revision: `{identity['source']['source_revision']}`",
@@ -119,9 +121,9 @@ def build_report(results, payloads, identity):
     ]
     for profile, summary in profiles.items():
         rate = (
-            f"{summary['completed']}/40 completed"
+            f"{summary['completed']}/{summary['clips']} completed"
             if profile == "strict"
-            else f"{summary['covered_clips']}/40 covered; tracking success not measured"
+            else f"{summary['covered_clips']}/{summary['clips']} covered; tracking success not measured"
         )
         lines += [
             f"## {profile}",

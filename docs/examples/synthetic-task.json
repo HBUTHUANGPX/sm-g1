@@ -1,0 +1,1 @@
+{"robot":{"robot":"synthetic"},"task":{"recovery_enabled":false,"goal_mode":"reference"},"algorithm":{"buffer_steps":32,"warmup_steps":16,"wm_batch":4,"policy_batch":4,"horizon":2},"execution":{"backend":"newton","num_envs":4,"iterations":2,"small_model":true}}

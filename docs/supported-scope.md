@@ -1,9 +1,10 @@
 # Supported execution and retained compatibility
 
-The supported deployment is the original ManagerBased G1 environment and Trainer,
-with proprioception and all 40 LAFAN1 clips. Training and fixed evaluation commands
-remain unchanged. This cleanup changes neither the learning algorithm nor the
-checkpoint format, recovery settings or execution defaults.
+The supported real-robot morphology is G1 through the original ManagerBased
+environment and Trainer, with proprioception and all 40 LAFAN1 clips. Existing
+G1 commands, learning algorithm, recovery settings and execution defaults remain
+unchanged. Checkpoints retain their format and add ordered execution/control
+metadata; see [robot onboarding](robot-onboarding.md).
 
 ## Retired incomplete environment
 
@@ -76,3 +77,22 @@ imports; remaining CPU/GPU test imports and the action test's file loader have
 been migrated. Supported checkpoints store tensor state dictionaries and plain
 configuration, not pickled environment/Trainer instances. Arbitrary external
 pickles of retired module objects are not promised compatible.
+
+## Native integration support (2026-12-02)
+
+| Preset | Evidence | Limit |
+|---|---|---|
+| G1 | Existing native ManagerBased, both goals, delay/collision checks, all40 strict/full_clean regression | This phase only has iteration2 smoke weights; mature6600 regression is missing |
+| synthetic | Public five-state/four-action native asset; preparation, FK/observations/actions, short train, resume, both goals/profiles, recovery reference/grouped | Procedural integration fixture; no physical robot or convergence claim |
+| RX-P2 | Ordered description and compatibility interfaces | Missing native rx_p2/rx_p2_head implementations, legal asset bundle and matching motion data; native acceptance incomplete |
+
+Adding a preset requires a description, asset factory, necessary data adapter
+and task preset, not changes to shared training algorithms. Different robots
+train separate policies. Generic evaluation derives its clip count from the
+validated catalog and shares the G1 rollout/report lifecycle.
+
+Not implemented or not established: heterogeneous robots in one batch, a shared
+cross-robot policy, passive-joint control, TN, new simulator backends, perception,
+DDP, formal convergence, or stable performance gains. More-than-29-joint and
+continuous/fixed-joint coverage is contract/FK testing, not an additional native
+robot acceptance. See [phase-two evidence](results/2026-12-02-engineering.md).

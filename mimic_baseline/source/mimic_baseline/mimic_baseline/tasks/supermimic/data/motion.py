@@ -344,6 +344,11 @@ class MotionLib:
 
     @staticmethod
     def _validate_fields(data: np.lib.npyio.NpzFile, path: str, robot_name: str = "mondo_rx_p2") -> None:
+        if "schema_version" in data and _scalar(data, "schema_version") != "1":
+            raise ValueError(f"Unsupported motion schema_version in {path}")
+        if ("coordinate_convention" in data and
+                _scalar(data, "coordinate_convention") != "world_z_up_x_forward_m_rad_s"):
+            raise ValueError(f"Unsupported motion coordinate convention in {path}")
         required = {
             "fps",
             "robot_name",
