@@ -30,6 +30,13 @@ class RobotSpec:
     version: int = 1
 
     def __post_init__(self):
+        import math
+        for field in ('joint_names', 'action_joint_names', 'tracked_body_names',
+                      'recovery_feet', 'recovery_hands', 'recovery_required_bodies'):
+            object.__setattr__(self, field, tuple(getattr(self, field)))
+        object.__setattr__(self, 'fixed_joint_positions', tuple(tuple(x) for x in self.fixed_joint_positions))
+        if any(not math.isfinite(value) for _, value in self.fixed_joint_positions):
+            raise ValueError('Fixed servo positions must be finite')
         if not self.robot_id or not self.joint_names or not self.action_joint_names:
             raise ValueError('Robot identity, joints and actions must be nonempty')
         named_indices(self.joint_names, self.action_joint_names)

@@ -14,6 +14,9 @@ class TaskLayout:
     goal_indices: tuple[int, ...] | None = None
 
     def __post_init__(self):
+        object.__setattr__(self, 'action_indices', tuple(self.action_indices))
+        if self.goal_indices is not None:
+            object.__setattr__(self, 'goal_indices', tuple(self.goal_indices))
         if self.num_joints <= 0 or self.num_bodies <= 0:
             raise ValueError('Joint and tracked body counts must be positive')
         if self.goal_indices is None:

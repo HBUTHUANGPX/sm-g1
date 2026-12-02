@@ -70,6 +70,10 @@ class SuperMimicMotionCommand(CommandTerm):
             )
         self.joint_ids = torch.tensor(joint_ids, dtype=torch.int32, device=self.device)
         self.default_q = self.robot.data.default_joint_pos.torch[0, self.joint_ids].clone()
+        for name, value in self.mdp.kin.spec.fixed_joint_positions:
+            actual = self.default_q[self.mdp.kin.joint_names.index(name)]
+            if not torch.isclose(actual, actual.new_tensor(value), atol=1e-6, rtol=0):
+                raise ValueError(f"Asset fixed servo default differs from robot specification: {name}")
         self.mdp.default_q = self.default_q
         # Reset events own randomization; the command only reads that same context.
         self.xi = env.xi

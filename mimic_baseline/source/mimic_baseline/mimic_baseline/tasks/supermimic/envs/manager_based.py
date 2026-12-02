@@ -94,6 +94,12 @@ class SuperMimicRLEnv(ManagerBasedRLEnv):
         self.motion = motion
         self.reference = reference
         spec = motion.kin.spec
+        from mimic_baseline.tasks.supermimic.robots.registry import get_robot
+        from mimic_baseline.tasks.supermimic.contracts.layouts import TrackingTaskSpec
+        expected_spec, expected_layout = TrackingTaskSpec(
+            cfg.goal_joint_names, cfg.tracked_body_names).bind(get_robot(cfg.robot_name).specification(cfg))
+        if spec != expected_spec or motion.layout != expected_layout:
+            raise ValueError("Injected motion robot/task contract differs from environment configuration")
         inactive = set(spec.joint_names) - set(spec.action_joint_names)
         if inactive != {name for name, _ in spec.fixed_joint_positions}:
             raise ValueError("Residual position control requires explicit fixed servo targets for every non-policy joint; passive control is unsupported")

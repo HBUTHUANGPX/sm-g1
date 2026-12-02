@@ -48,3 +48,13 @@ def test_task_selections_are_independent_of_robot_actions():
     assert spec.tracked_body_names==('root','tip') and bound.tracked_body_names==('root',)
     assert layout.action_indices==(3,0) and layout.goal_indices==(4,1) and layout.num_bodies==1
     with pytest.raises(ValueError): TrackingTaskSpec(goal_joint_names=('missing',)).bind(spec)
+
+
+def test_contracts_freeze_inputs_and_reject_nonfinite_fixed_pose():
+    joints=['a','b']; actions=['b']
+    spec=RobotSpec('tiny',joints,actions,'root',['root'],fixed_joint_positions=[('a',.2)])
+    joints.append('c');actions[0]='a'
+    assert spec.joint_names==('a','b') and spec.action_indices==(1,)
+    indices=[1];layout=TaskLayout(2,indices,1);indices[0]=0
+    assert layout.action_indices==(1,)
+    with pytest.raises(ValueError): RobotSpec('tiny',('a','b'),('b',),'root',('root',),fixed_joint_positions=(('a',float('nan')),))

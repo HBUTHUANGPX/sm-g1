@@ -1249,16 +1249,6 @@
       "sha256": "bf4a8f7ed87e4360a718049b1b93f9e46725def3b10e2e07951af9bebf4d6ed5"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/actuators.py",
-      "symbol": "G1DelayedPDActuator.__init__",
-      "sha256": "2070b4d629d5cbd27f5d78dcebd7f0e8b4aa6e1e40f87849a5bc6feec39080e1"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/actuators.py",
-      "symbol": "G1DelayedPDActuator.compute",
-      "sha256": "8fa0eec69472c1ddf3c17ad096038d41599bf049eed063044feebbd4aa0d37bf"
-    },
-    {
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/randomization.py",
       "symbol": "_to_torch",
       "sha256": "fabfd607e2e8d4e9d15a1c21eaa23a33b384577d351b0bc7447395c89ad914ea"
@@ -1583,6 +1573,16 @@
       "symbol": "PolicyUpdateMixin._initial_observation_history",
       "sha256": "a9f64612fa54dd5db15782b582b4355395e1b1ecc05ba72523910fc56c1a7f50",
       "change_reason": "2026-11-12 user-authorized reset-history noise fix: share padded observations, preserve nonpadding draws and RNG budget; regression test_reset_history_noise.py."
+    },
+    {
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/actuators.py",
+      "symbol": "ResetSafeDelayedPDActuator.__init__",
+      "sha256": "2070b4d629d5cbd27f5d78dcebd7f0e8b4aa6e1e40f87849a5bc6feec39080e1"
+    },
+    {
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/actuators.py",
+      "symbol": "ResetSafeDelayedPDActuator.compute",
+      "sha256": "8fa0eec69472c1ddf3c17ad096038d41599bf049eed063044feebbd4aa0d37bf"
     }
   ],
   "intentional_evaluation_changes": [

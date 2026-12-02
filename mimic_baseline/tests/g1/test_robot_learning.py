@@ -44,3 +44,24 @@ def test_explicit_g1_layout_is_numerically_identical():
     for key,value in old.state_dict().items():
         assert torch.equal(value,new.state_dict()[key]), key
     assert layout.wm_error_floor[-29:] == (0.05,)*29
+
+
+def test_small_robot_critic_and_history_noise():
+    from mimic_baseline.tasks.supermimic.data.reference import ReferenceState,ReferenceBatch,ReferenceExpiry
+    from mimic_baseline.tasks.supermimic.learning.policy_update import PolicyUpdateMixin
+    from functools import partial
+    layout=TaskLayout(5,(3,0),2)
+    p=torch.zeros(2,3);R=torch.eye(3).expand(2,3,3);q=torch.zeros(2,5)
+    kin=SimpleNamespace(joint_names=tuple('abcde'),action_indices=(3,0),action_dim=2,
+        tracked_body_names=('root','tip'),q_lo=-torch.ones(5),q_hi=torch.ones(5))
+    bodies=(p[:,None].expand(-1,2,-1),R[:,None].expand(-1,2,-1,-1),p[:,None].expand(-1,2,-1),p[:,None].expand(-1,2,-1))
+    kin.forward=lambda *args:bodies
+    mdp=MDP(kin,SimpleNamespace(kin=kin),q[0])
+    ref=ReferenceState(p,R,p,p,q,q,p,p,*bodies)
+    batch=ReferenceBatch(ref,None,torch.ones(2,dtype=torch.bool),ReferenceExpiry(None,None,None),action_dim=2)
+    features=mdp.critic_features((p,R,p,p,q,q),batch,torch.zeros(2,9))
+    assert features.shape==(2,layout.critic_dim)
+    history={'s':torch.zeros(2,3,18),'a_prev':None,'xi':None,'ep_step':torch.zeros(2,3,dtype=torch.long)}
+    trainer=SimpleNamespace(_as_state=lambda x:x,_obs=lambda s,a,xi:s,mdp=mdp)
+    result=PolicyUpdateMixin._initial_observation_history(trainer,history)
+    assert result.shape==(2,3,18) and torch.equal(result[:,0],result[:,2])

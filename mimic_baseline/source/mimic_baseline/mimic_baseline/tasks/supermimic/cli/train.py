@@ -222,6 +222,8 @@ def main():
         env_cfg_type = TrackingEvaluationEnvCfg
     env_cfg = env_cfg_type(
         robot_name=cfg.robot_name,
+        goal_joint_names=cfg.goal_joint_names,
+        tracked_body_names=cfg.tracked_body_names,
         torso_body_name=kin.spec.recovery_anchor or kin.spec.root_body_name,
         min_delay=0,
         backend=args.backend,

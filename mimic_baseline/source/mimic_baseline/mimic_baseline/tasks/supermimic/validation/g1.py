@@ -53,7 +53,7 @@ def check_environment(env):
             assert abs(actual_control_dt - 0.02) < 1e-8, actual_control_dt
         assert torch.isfinite(tr["s1"]).all()
         ref = env.reference.sample(tr["ref_id"], tr["ref_phase"] + 1, bodies=True)
-        analytic = env.mdp.reward(unflatten_state(tr["s1"]), ref, tr["a"], tr["a_prev"])
+        analytic = env.mdp.reward(unflatten_state(tr["s1"], layout=env.mdp.layout), ref, tr["a"], tr["a_prev"])
         err = (analytic - tr["r"]).abs().max().item()
         reward_error = max(reward_error, err)
         assert err < 1e-5, err
