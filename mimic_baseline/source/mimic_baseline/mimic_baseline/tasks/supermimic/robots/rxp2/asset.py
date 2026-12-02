@@ -107,3 +107,16 @@ def make_robot_cfg(
 
 
 __all__ = ["make_robot_cfg"]
+
+
+def configured_asset(cfg):
+    from mimic_baseline.robots.torque_speed_actuator import DelayedTorqueSpeedPDActuatorCfg
+    from mimic_baseline.tasks.supermimic.envs.actuators import SuperMimicDelayedPDActuator
+    asset, scales = make_robot_cfg(actuator_type=cfg.actuator_type,
+        min_delay=cfg.min_delay, max_delay=cfg.max_delay,
+        neck_yaw=cfg.neck_yaw, neck_pitch=cfg.neck_pitch,
+        **({'usd_path': cfg.robot_usd} if cfg.robot_usd else {}))
+    for actuator in asset.actuators.values():
+        if isinstance(actuator, DelayedTorqueSpeedPDActuatorCfg):
+            actuator.class_type = SuperMimicDelayedPDActuator
+    return asset, scales

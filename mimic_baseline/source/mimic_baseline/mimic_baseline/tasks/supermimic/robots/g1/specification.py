@@ -55,3 +55,7 @@ def robot_spec():
         recovery_anchor="torso_link", recovery_feet=("left_ankle_roll_link", "right_ankle_roll_link"),
         recovery_hands=("left_wrist_yaw_link", "right_wrist_yaw_link"),
         recovery_required_bodies=("pelvis_contour_link", "torso_link"))
+
+
+def configured_spec(cfg=None):
+    return robot_spec()

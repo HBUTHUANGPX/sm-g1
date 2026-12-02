@@ -59,3 +59,7 @@ def robot_spec(neck_yaw=0.0, neck_pitch=0.0):
         recovery_feet=("l_ankle_roll_link", "r_ankle_roll_link"),
         recovery_hands=("l_wrist_pitch_link", "r_wrist_pitch_link"),
         recovery_required_bodies=("neck_pitch_link",))
+
+
+def configured_spec(cfg=None):
+    return robot_spec(getattr(cfg, 'neck_yaw', 0.0), getattr(cfg, 'neck_pitch', 0.0))

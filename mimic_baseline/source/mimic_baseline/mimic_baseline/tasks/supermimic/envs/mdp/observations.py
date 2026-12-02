@@ -5,7 +5,7 @@ from __future__ import annotations
 
 def joint_pos_residual(env):
     cmd = env.command_manager.get_term("motion")
-    return env.scene["robot"].data.joint_pos.torch[:, cmd.joint_ids] - cmd.default_q - env.xi[:, 1:30]
+    return env.scene["robot"].data.joint_pos.torch[:, cmd.joint_ids] - cmd.default_q - env.xi[:, cmd.layout.calibration]
 
 
 def joint_vel(env):

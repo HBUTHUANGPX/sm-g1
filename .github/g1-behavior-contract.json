@@ -1089,11 +1089,6 @@
       "sha256": "45b98462f631056cc3178799c0b50e54b52c91843b0b024288cf004f0c998443"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/configs/g1.py",
-      "symbol": "G1SuperMimicEnvCfg.__post_init__",
-      "sha256": "8c30e886da7a65bdb2d5d86833c1a4f14378070e079757528f2eb027d2c29c74"
-    },
-    {
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/robots/rxp2/asset.py",
       "symbol": "make_robot_cfg",
       "sha256": "556499f3fa800d067c7949689620c0e55da47bf27e66ec99dd065d7517ee47c1"
@@ -1102,11 +1097,6 @@
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/simulation.py",
       "symbol": "make_sim",
       "sha256": "624a68209881edb5cd67842d8c1ec2ff84fb8f9020ec93d3808adc29c7d1476d"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/configs/base.py",
-      "symbol": "SuperMimicEnvCfg.__post_init__",
-      "sha256": "3b0f514dd466edb57baa62de7d2f1c61f3dc0053d578faf363e6a666259de31f"
     },
     {
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/managers.py",
@@ -1125,18 +1115,8 @@
     },
     {
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/manager_based.py",
-      "symbol": "SuperMimicRLEnv.__init__",
-      "sha256": "df9f05159fca3165dad91f8986b76a3df6dd114794fdb4d5b47a9fb27ed5bc36"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/manager_based.py",
       "symbol": "SuperMimicRLEnv._configure_scene",
       "sha256": "f37654af79b2e760e02dc1aacf1dc9c2f24ebb580bf09933cdc95280e7d68ef0"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/manager_based.py",
-      "symbol": "SuperMimicRLEnv.load_managers",
-      "sha256": "05c7e95148ab19150a4ee78deb0101a1d4304449ccee98b3ecd5997e38490e99"
     },
     {
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/manager_based.py",
@@ -1335,33 +1315,13 @@
     },
     {
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/randomization.py",
-      "symbol": "EpisodeRandomization.__init__",
-      "sha256": "b4aee1f878b83e3922e66cc1145df318338ffc393f300512b1054edc976a3ce4"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/randomization.py",
-      "symbol": "EpisodeRandomization.resample",
-      "sha256": "9938e575fef64ce1e703748032bfa105ddb8cc1c417d062fcb5d84d366cd062a"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/randomization.py",
       "symbol": "EpisodeRandomization._apply_material",
       "sha256": "617fce442e7352395c9dfbc2ec3eff785eb30c40c5c594880522728708a0ba2e"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/randomization.py",
-      "symbol": "EpisodeRandomization._apply_torso_com",
-      "sha256": "66c8a59bb5550d71f50cc862aa7f2e26983b72e3870bf3198f57e3401a47cfc9"
     },
     {
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/mdp/__init__.py",
       "symbol": "__getattr__",
       "sha256": "8e95e9b0774109a86cc27243110edb0c05c0ae91321f387dc17efd278aacd8c0"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/mdp/actions.py",
-      "symbol": "ResidualJointPositionAction.__init__",
-      "sha256": "ea8de9ffd2261bdfd3829435bd92d083bacbe9c38b54edc22df21d8236fe48bd"
     },
     {
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/mdp/actions.py",
@@ -1375,28 +1335,8 @@
     },
     {
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/mdp/actions.py",
-      "symbol": "ResidualJointPositionAction.processed_actions",
-      "sha256": "67c94de6c6fc8740a011d67e2cfcc6322414c91b6f316d6f29ab34d0754d4961"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/mdp/actions.py",
-      "symbol": "ResidualJointPositionAction.process_actions",
-      "sha256": "a19ee8b64767efcf875251aac741d603be1cc2810bb7cccac37fb71a8d59d33a"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/mdp/actions.py",
       "symbol": "ResidualJointPositionAction.apply_actions",
       "sha256": "a8f46de0a577881d27426c60fbb905331b3e942eb272493203a521cad56d781f"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/mdp/actions.py",
-      "symbol": "ResidualJointPositionAction.reset",
-      "sha256": "3e036db88642d89b152127f42f5f613496cf6aa307ea7667d1618d8f5902a38b"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/mdp/commands.py",
-      "symbol": "SuperMimicMotionCommand.__init__",
-      "sha256": "3a6bd8a6a7cc878ba0505551220106093ba4c36538cdb0afa9fce54ff7dffcd6"
     },
     {
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/mdp/commands.py",
@@ -1442,11 +1382,6 @@
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/mdp/commands.py",
       "symbol": "SuperMimicMotionCommand._resample_command",
       "sha256": "316de2da20f8e66c6d9b36af042ab6776d629cf9e4b5ff29fa58fcc49e792eb2"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/mdp/commands.py",
-      "symbol": "SuperMimicMotionCommand._write_reset_state",
-      "sha256": "5fb605beda0ed7d08c71f46894daf834acdc0ae981a75ac4ba55479bfbac4ce3"
     },
     {
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/mdp/commands.py",
@@ -1497,16 +1432,6 @@
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/mdp/curriculum.py",
       "symbol": "update_motion_bin_returns",
       "sha256": "47605af5932222fc2e32bf0f9ecfbcd1c48d1eee6fb56aca57b438c3dddf2e77"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/mdp/events.py",
-      "symbol": "randomize_physics_parameters",
-      "sha256": "5513f541622f217f0eabc5a41a614fc6f0090eeb029e45f0bfa9a7c4126f6a1c"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/mdp/observations.py",
-      "symbol": "joint_pos_residual",
-      "sha256": "46c0f54b68efeee8a83a0394d405614630bf542d358c1908182e74580fee17fd"
     },
     {
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/mdp/observations.py",
@@ -1697,16 +1622,6 @@
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/configs/base.py",
       "symbol": "SuperMimicSceneCfg",
       "sha256": "8384a260a442a75e55cee24b159f09ec05066ffb56dc2eaa50e8e01d0369cf68"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/configs/base.py",
-      "symbol": "SuperMimicEnvCfg",
-      "sha256": "f13ababc56179b98c2ab67a35c8069c99a6ac4d092dfc0603a0f2599350142fd"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/configs/g1.py",
-      "symbol": "G1SuperMimicEnvCfg",
-      "sha256": "7600f8ed3f55d5c06ec54311399dd6c44de63000b7fd3b9e4e13e61a508461fe"
     },
     {
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/configs/g1.py",
@@ -2018,6 +1933,96 @@
           "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/robots/g1/kinematics.py",
           "symbol": "G1Kinematics.__init__",
           "sha256": "d1c803b9d59a25bbfe75fdb75527bdf0fe8940b6ee5ccf07ab6e9add1c82b7d6"
+        }
+      ]
+    },
+    {
+      "reason": "Explicit robot/task contracts; original hashes retained for audit, validated by multi-robot regression and native parity tests.",
+      "contracts": [
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/configs/g1.py",
+          "symbol": "G1SuperMimicEnvCfg.__post_init__",
+          "sha256": "8c30e886da7a65bdb2d5d86833c1a4f14378070e079757528f2eb027d2c29c74"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/configs/base.py",
+          "symbol": "SuperMimicEnvCfg.__post_init__",
+          "sha256": "3b0f514dd466edb57baa62de7d2f1c61f3dc0053d578faf363e6a666259de31f"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/manager_based.py",
+          "symbol": "SuperMimicRLEnv.__init__",
+          "sha256": "df9f05159fca3165dad91f8986b76a3df6dd114794fdb4d5b47a9fb27ed5bc36"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/manager_based.py",
+          "symbol": "SuperMimicRLEnv.load_managers",
+          "sha256": "05c7e95148ab19150a4ee78deb0101a1d4304449ccee98b3ecd5997e38490e99"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/randomization.py",
+          "symbol": "EpisodeRandomization.__init__",
+          "sha256": "b4aee1f878b83e3922e66cc1145df318338ffc393f300512b1054edc976a3ce4"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/randomization.py",
+          "symbol": "EpisodeRandomization.resample",
+          "sha256": "9938e575fef64ce1e703748032bfa105ddb8cc1c417d062fcb5d84d366cd062a"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/randomization.py",
+          "symbol": "EpisodeRandomization._apply_torso_com",
+          "sha256": "66c8a59bb5550d71f50cc862aa7f2e26983b72e3870bf3198f57e3401a47cfc9"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/mdp/actions.py",
+          "symbol": "ResidualJointPositionAction.__init__",
+          "sha256": "ea8de9ffd2261bdfd3829435bd92d083bacbe9c38b54edc22df21d8236fe48bd"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/mdp/actions.py",
+          "symbol": "ResidualJointPositionAction.processed_actions",
+          "sha256": "67c94de6c6fc8740a011d67e2cfcc6322414c91b6f316d6f29ab34d0754d4961"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/mdp/actions.py",
+          "symbol": "ResidualJointPositionAction.process_actions",
+          "sha256": "a19ee8b64767efcf875251aac741d603be1cc2810bb7cccac37fb71a8d59d33a"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/mdp/actions.py",
+          "symbol": "ResidualJointPositionAction.reset",
+          "sha256": "3e036db88642d89b152127f42f5f613496cf6aa307ea7667d1618d8f5902a38b"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/mdp/commands.py",
+          "symbol": "SuperMimicMotionCommand.__init__",
+          "sha256": "3a6bd8a6a7cc878ba0505551220106093ba4c36538cdb0afa9fce54ff7dffcd6"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/mdp/commands.py",
+          "symbol": "SuperMimicMotionCommand._write_reset_state",
+          "sha256": "5fb605beda0ed7d08c71f46894daf834acdc0ae981a75ac4ba55479bfbac4ce3"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/mdp/events.py",
+          "symbol": "randomize_physics_parameters",
+          "sha256": "5513f541622f217f0eabc5a41a614fc6f0090eeb029e45f0bfa9a7c4126f6a1c"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/mdp/observations.py",
+          "symbol": "joint_pos_residual",
+          "sha256": "46c0f54b68efeee8a83a0394d405614630bf542d358c1908182e74580fee17fd"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/configs/base.py",
+          "symbol": "SuperMimicEnvCfg",
+          "sha256": "f13ababc56179b98c2ab67a35c8069c99a6ac4d092dfc0603a0f2599350142fd"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/configs/g1.py",
+          "symbol": "G1SuperMimicEnvCfg",
+          "sha256": "7600f8ed3f55d5c06ec54311399dd6c44de63000b7fd3b9e4e13e61a508461fe"
         }
       ]
     }

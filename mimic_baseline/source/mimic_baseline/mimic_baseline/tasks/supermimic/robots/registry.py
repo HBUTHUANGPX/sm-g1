@@ -1,0 +1,57 @@
+"""Explicit, lazy robot presets. New robots register factories, not branches.
+
+Factories receive the environment configuration and must return an immutable
+RobotSpec, or (native ArticulationCfg, action-order scales), respectively.
+"""
+from dataclasses import dataclass
+from importlib import import_module
+
+
+def _resolve(path):
+    module, name = path.split(':')
+    return getattr(import_module(module), name)
+
+
+@dataclass(frozen=True)
+class RobotPreset:
+    spec_factory: str
+    asset_factory: str
+
+    def specification(self, cfg=None):
+        return _resolve(self.spec_factory)(cfg)
+
+    def asset(self, cfg):
+        return _resolve(self.asset_factory)(cfg)
+
+    def kinematics(self, urdf, device, *, cfg=None, execution='reference', chunk_size=4096):
+        from ..core.kinematics import URDFKinematics
+        from ..core.kinematics_execution import BatchedKinematics, LeanKinematics, BoundedKinematics
+        types = dict(reference=URDFKinematics, batched=BatchedKinematics,
+                     lean=LeanKinematics, bounded=BoundedKinematics)
+        if execution not in types:
+            raise ValueError(f'Unknown kinematics execution: {execution}')
+        kwargs = dict(spec=self.specification(cfg))
+        if execution == 'bounded': kwargs['chunk_size'] = chunk_size
+        return types[execution](urdf, device, **kwargs)
+
+
+_PREFIX = 'mimic_baseline.tasks.supermimic.robots.'
+_PRESETS = {
+    name: RobotPreset(_PREFIX + name + '.specification:configured_spec',
+                      _PREFIX + name + '.asset:configured_asset')
+    for name in ('g1', 'rxp2')
+}
+_PRESETS['rx_p2'] = _PRESETS['rxp2']
+
+
+def register_robot(name, preset):
+    if not name or name in _PRESETS or not isinstance(preset, RobotPreset):
+        raise ValueError(f'Invalid or duplicate robot registration: {name}')
+    _PRESETS[name] = preset
+
+
+def get_robot(name):
+    try:
+        return _PRESETS[name]
+    except KeyError:
+        raise ValueError(f'Unknown robot preset {name!r}; register its factories first') from None

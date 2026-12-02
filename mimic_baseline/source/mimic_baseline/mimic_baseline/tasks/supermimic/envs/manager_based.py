@@ -71,17 +71,11 @@ class SuperMimicRLEnv(ManagerBasedRLEnv):
         if motion is None and reference is not None:
             motion = reference.catalog
         if motion is None:
-            urdf = command.urdf_path or str(
-                Path(ASSET_DIR) / "rx_p2_29dof_20260824/rx_p2_29dof_20260824_full.urdf"
-            )
-            if cfg.robot_name == "g1":
-                from mimic_baseline.tasks.supermimic.robots.g1.kinematics import (
-                    G1Kinematics,
-                )
-
-                kin = G1Kinematics(cfg.robot_urdf, cfg.sim.device)
-            else:
-                kin = RXP2Kinematics(urdf, cfg.sim.device)
+            from mimic_baseline.tasks.supermimic.robots.registry import get_robot
+            urdf = cfg.robot_urdf or command.urdf_path
+            if not urdf:
+                raise ValueError("An explicit robot URDF is required")
+            kin = get_robot(cfg.robot_name).kinematics(urdf, cfg.sim.device, cfg=cfg)
             motion = (
                 MotionLib.from_yaml(command.motion_file, kin, cfg.sim.device)
                 if command.motion_file
@@ -99,17 +93,18 @@ class SuperMimicRLEnv(ManagerBasedRLEnv):
             raise ValueError("Environment and MDP must share motion and reference")
         self.motion = motion
         self.reference = reference
-        # Motion files have 27 policy joints. Match the two padded neck entries
-        # to the independent servos; none of the tracked bodies is a head link.
-        if cfg.robot_name == "rx_p2":
-            motion.q[:, 27:] = motion.q.new_tensor((cfg.neck_yaw, cfg.neck_pitch))
-            motion.qd[:, 27:] = 0.0
+        spec = motion.kin.spec
+        inactive = set(spec.joint_names) - set(spec.action_joint_names)
+        if inactive != {name for name, _ in spec.fixed_joint_positions}:
+            raise ValueError("Residual position control requires explicit fixed servo targets for every non-policy joint; passive control is unsupported")
+        if cfg.recovery_enabled:
+            spec.recovery_indices()  # Fail before simulator startup if roles are absent.
         if motion.action_dim != cfg.action_dim:
             raise ValueError("Motion and environment action dimensions must match")
         self.mdp = mdp or MDP(
             motion.kin,
             motion,
-            torch.zeros(NUM_J, device=cfg.sim.device),
+            torch.zeros(len(motion.kin.joint_names), device=cfg.sim.device),
             RewardCfg(
                 term_height=cfg.terminations.height.params["threshold"],
                 term_tilt=cfg.terminations.tilt.params["threshold"],
@@ -156,7 +151,7 @@ class SuperMimicRLEnv(ManagerBasedRLEnv):
         pass
 
     def load_managers(self):
-        self.xi = torch.zeros(self.num_envs, 33, device=self.device)
+        self.xi = torch.zeros(self.num_envs, self.mdp.layout.xi_dim, device=self.device)
         self.action_scale = torch.tensor(self.cfg.action_scale, device=self.device)
         robot = self.scene["robot"]
         torso_id = robot.find_bodies(self.cfg.torso_body_name, preserve_order=True)[0][
@@ -167,6 +162,7 @@ class SuperMimicRLEnv(ManagerBasedRLEnv):
             self.xi,
             torso_id,
             eval_mode=self.cfg.eval_mode,
+            layout=self.mdp.layout,
             physics_manager=self.sim.physics_manager
             if getattr(self.cfg, "backend", None) == "newton"
             else None,
