@@ -1,0 +1,61 @@
+# Multi-robot engineering closure
+Baseline: main 753e191bb7deefe651c73c2ff5ae07c1bc4240a7, PR18.
+Spec: user phase-two request, existing multi-robot design and architecture.
+Keep original ManagerBased, Trainer, Replay, numerical kernels and G1 defaults.
+User explicitly reauthorized the existing private persistent CPFS workspace after mount inspection.
+No formal training, TN, unrelated datasets, new backends or shared cross-robot policy.
+
+## Task 1: Honest preparation
+Files: runtime/configuration.py, data/motion.py, cli/train.py, tests.
+Add failing missing/empty/malformed/incompatible explicit NPZ/YAML/asset tests.
+Reuse MotionLib validation and RobotSpec binding before success; report validation separately from conversion.
+Run focused tests and G1 preparation regressions. Review publication boundary, commit, push.
+
+## Task 2: Robot-neutral configuration and entry
+Files: existing cli/train.py, runtime/configuration.py, scripts, config presets.
+Use one neutral entry delegating existing runtime, retaining G1 commands.
+Separate robot/assets/control, data/format, task, algorithm, execution and evaluation using existing JSON/dataclass mechanisms.
+Reject unknown/conflicting configuration and preserve resume semantics.
+Test precedence, both goal modes and legacy commands; commit, push.
+
+## Task 3: Native second morphology
+Inspect RX-P2 modules/assets and matching data privately. Missing resources are explicit limits.
+Create public procedural primitive robot and deterministic normalized motions if RX-P2 inputs absent.
+Use fewer than 29 state joints, non-prefix actions, distinct source/URDF/simulator orders, fixed servo and explicit recovery roles.
+Reuse registered asset factory and ORIGINAL ManagerBased/Trainer.
+Test native initialization/reset/action/FK/observations, short training, save/full resume, full trajectory evaluation.
+Retain separate >29 and continuous-joint tests; no policy-quality claims. Commit, push.
+
+## Task 4: General full-trajectory evaluation and validation
+Files: cli/evaluate.py, cli/evaluation_job.py, evaluation/*, validation/*.
+Derive clip count from validated catalog; preserve G1 all-40 preset.
+Reuse rollout, metrics, protocol, status, report and failure cleanup; no second evaluator loop.
+Separate contract-driven native validation from G1-only actuator/FK assertions.
+Test arbitrary clip count, both profiles, failure status and native synthetic chain; commit, push.
+
+## Task 5: Compatibility and provenance
+Files: existing contracts, learning/checkpoint.py, runtime/configuration.py, data adapters.
+Extend current contract with task/control/model semantics where absent.
+Ordered robot/task/control/model changes reject; code/data/converter digests are recorded as provenance.
+Distinguish weights initialization from complete optimizer/RNG/config resume.
+Record source coordinate conventions, units, quaternions, sampling, endpoints/resampling/padding.
+Independently verify all local source CSVs against fixed remote revision.
+Test same-width permutations, legacy checkpoint, provenance-only changes and resume; commit, push.
+
+## Task 6: Reproducibility and acceptance
+Build a fresh environment in an empty private directory with pinned Python/packages/IsaacLab; retain cu128 and driver.
+Run CPU/G1 numerical gradient RNG, native delay, both goals, synthetic native training/resume/evaluation.
+Search for mature G1 checkpoint, checking expected historical SHA256 c4d4c8188f91c4683464e64bf7ccb5c4c99047386f906950e5e7e4253705cf51.
+If present evaluate main and candidate all40 strict/full_clean with identical input/runtime; require identical protocol/clip endpoints/outcomes and document numerical tolerances before comparison.
+If absent explicitly report missing mature regression, never substitute iteration2 as mature.
+Only rerun matched bounded performance when execution changes warrant it.
+Independent whole-branch review; fix important findings with regressions.
+Publish onboarding commands, support matrix and compact source-backed evidence; public hygiene; commit/push.
+Create PR, await CI, merge, fetch and verify final remote synchronization.
+
+## Execution ledger
+- Planning: required docs reviewed; main fetched and isolated branch created.
+- Source identity: 40/40 local CSV Git blob IDs and sizes match pinned remote revision ce1572906efe6157840e8474d5a0d7aa87481e74.
+- Resource audit: current public RX-P2 factory imports absent rx_p2 and rx_p2_head modules; private task roots searched without a matching asset/data bundle.
+- Mature checkpoint: historical report/hash found; model_6600.pt not found in inspected project roots.
+- Interface preflight: prepared catalog binds RobotSpec/layout; task2 config feeds existing runtime; task3 uses registry; task4 consumes catalog/endpoints; task5 validates same resolved runtime contract.

@@ -161,3 +161,4 @@ mimic_baseline/tests/g1_gpu/test_goal_mode.py
 docs/architecture.md
 docs/results/2026-12-02-multi-robot.md
 docs/results/2026-12-02-multi-robot.json
+mimic_baseline/tests/g1/test_preparation_validation.py

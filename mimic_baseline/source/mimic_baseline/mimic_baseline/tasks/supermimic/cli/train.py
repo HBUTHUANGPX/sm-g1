@@ -85,7 +85,8 @@ def main():
     paths, urdf, usd = resolve_inputs(args)
     output = paths[0] if args.motion_file else paths[0].parent
     if args.mode == "prepare":
-        print(json.dumps({"converted_clips": len(paths)}))
+        from mimic_baseline.tasks.supermimic.runtime.configuration import validate_prepared_inputs
+        print(json.dumps(validate_prepared_inputs(args, paths, urdf, usd)))
         return
     from isaaclab.app import launch_simulation
     from mimic_baseline.tasks.supermimic.envs.configs.tracking import TrackingEnvCfg
