@@ -37,16 +37,35 @@ def build_g1_models(cfg, *, small_model=False):
     return build_models(cfg, layout=TaskLayout(29, tuple(range(29)), 14), small_model=small_model)
 
 
-def robot_contract(spec, layout):
-    return {'version': 1, 'robot': spec.signature(), 'layout': layout.signature()}
+def robot_contract(spec, layout, *, config=None, control=None):
+    result = {'version': 1, 'robot': spec.signature(), 'layout': layout.signature()}
+    if config is not None:
+        result['execution'] = execution_contract(config)
+        if control is not None:
+            result['execution']['control'] = control
+    return result
 
 
-def validate_robot_contract(checkpoint, spec, layout):
+def validate_robot_contract(checkpoint, spec, layout, *, config=None, control=None, allow_unbound_control=False):
     expected = robot_contract(spec, layout)
     saved = checkpoint.get('robot_contract')
     if saved is not None:
+        saved = dict(saved)
+        execution = saved.pop('execution', None)
         if saved != expected:
             raise ValueError('Robot/task contract differs from checkpoint (identity, order or layout)')
+        if execution is not None:
+            if config is None:
+                raise ValueError('Execution contract requires resolved configuration')
+            stored = dict(execution)
+            saved_control = stored.pop('control', None)
+            if stored != execution_contract(config):
+                raise ValueError('Execution contract differs from checkpoint')
+            if saved_control is not None:
+                if control is None and not allow_unbound_control:
+                    raise ValueError('Control contract requires native binding')
+                if control is not None and saved_control != control:
+                    raise ValueError('Control contract differs from checkpoint')
         return
     # Historical formats have a known schema; never infer identity from width.
     from types import SimpleNamespace
@@ -126,7 +145,7 @@ _TASK_CONFIG_FIELDS = {
     "algorithm": {"buffer_steps", "wm_batch", "wm_batches", "policy_batch", "horizon",
                   "warmup_steps", "critic_epochs", "critic_minibatches"},
     "execution": {"mode", "backend", "num_envs", "iterations", "log_dir", "resume",
-                  "small_model", "save_every", "log_every", "kinematics_execution",
+                  "small_model", "init_weights", "save_every", "log_every", "kinematics_execution",
                   "training_execution", "fk_chunk_size"},
     "evaluation": {"evaluation_profile", "evaluation_execution"},
 }
@@ -159,3 +178,74 @@ def task_config_arguments(path):
                     raise ValueError(f"Invalid value for {key}")
                 result.extend(["--" + flag, *(str(x) for x in items)])
     return result
+
+_EXECUTION_FIELDS = ("hist", "goal_frames", "goal_mode", "wm_target_mode",
+    "actor_relative_orientation", "recovery_enabled", "actuator_type", "max_delay",
+    "self_collisions", "perception")
+
+def execution_contract(config):
+    return {"task_version": 1, "control_version": 1,
+            "physics_dt": .005, "control_dt": .02,
+            "action_semantics": "default_q + calibration + action_scale * action; fixed servos override calibration",
+            "settings": {key: getattr(config, key) for key in _EXECUTION_FIELDS}}
+
+def control_signature(env):
+    """Nominal controller ABI, resolved by joint name outside every hot path."""
+    import re
+    spec=env.mdp.kin.spec
+    fields=("stiffness","damping","armature","effort_limit_sim","velocity_limit_sim")
+    rows=[]
+    for name in spec.joint_names:
+        matches=[a for a in env.cfg.scene.robot.actuators.values()
+                 if any(re.fullmatch(pattern,name) for pattern in a.joint_names_expr)]
+        if len(matches)!=1:
+            raise ValueError(f"Expected one controller for {name}")
+        values={}
+        for key in fields:
+            value=getattr(matches[0],key,None)
+            if isinstance(value,dict):
+                candidates=[v for pattern,v in value.items() if re.fullmatch(pattern,name)]
+                if len(candidates)!=1:
+                    raise ValueError(f"Ambiguous {key} for {name}")
+                value=candidates[0]
+            values[key]=value
+        rows.append(values)
+    return {"default_q":env.default_q.detach().cpu().tolist(),
+            "action_scale":env.action_scale.detach().cpu().tolist(),
+            "joint_controller_parameters":rows}
+
+def input_provenance(motion, urdf, usd):
+    """Content identity is evidence, separate from checkpoint compatibility."""
+    import hashlib
+    import json
+    import subprocess
+    from pathlib import Path
+    import numpy as np
+    def digest(path):
+        h=hashlib.sha256()
+        with Path(path).open("rb") as stream:
+            for block in iter(lambda: stream.read(1024*1024),b""): h.update(block)
+        return h.hexdigest()
+    motions=[]
+    for i,path in enumerate(motion.paths):
+        with np.load(path,allow_pickle=False) as data:
+            row={"name":motion.names[i],"sha256":digest(path),
+                 "normalized_fps":50,"original_frames":int(motion.original_clip_len[i]),
+                 "training_frames":int(motion.clip_len[i]),
+                 "original_endpoint_seconds":(int(motion.original_clip_len[i])-1)*.02,
+                 "joint_names":data["joint_names"].tolist(),"body_names":data["body_names"].tolist(),
+                 "quaternion_order":str(data["quaternion_order"]) if "quaternion_order" in data else "wxyz (legacy default)"}
+            for key in ("source_sha256","conversion_contract","source_fps","coordinate_convention"):
+                if key in data: row[key]=str(data[key])
+        motions.append(row)
+    package=Path(__file__).resolve().parents[1]
+    code={str(p.relative_to(package)):digest(p) for p in sorted(package.rglob("*.py"))}
+    assets={"urdf":digest(urdf),"usd":digest(usd)}
+    for path in sorted(Path(usd).parent.rglob("*")):
+        if path.is_file() and path.suffix.lower() in (".usd",".usda",".usdc",".png",".jpg"):
+            assets[str(path.relative_to(Path(usd).parent))]=digest(path)
+    return {"format":"normalized_npz_v1","coordinates":"world +Z up, +X forward; metres/radians/seconds",
+        "resampling":"adapter-defined; normalized samples 50 Hz",
+        "padding":"repeat final pose to 25-transition bins; padding velocities zero; evaluation uses original endpoints",
+        "motions":motions,"assets_sha256":assets,"execution_code_sha256":hashlib.sha256(json.dumps(code,sort_keys=True).encode()).hexdigest(),
+        "converter_sha256":code.get("data/lafan1.py")}

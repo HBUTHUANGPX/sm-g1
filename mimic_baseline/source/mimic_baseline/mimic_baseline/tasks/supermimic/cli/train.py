@@ -53,6 +53,7 @@ def main(argv=None):
     p.add_argument("--iterations", type=int, default=None)
     p.add_argument("--log-dir", type=Path, required=True)
     p.add_argument("--resume", type=Path)
+    p.add_argument("--init-weights", type=Path)
     p.add_argument(
         "--small-model",
         action=argparse.BooleanOptionalAction,
@@ -74,6 +75,8 @@ def main(argv=None):
     ):
         p.add_argument("--" + name.replace("_", "-"), type=int, default=None)
     args = p.parse_args(argv)
+    if args.init_weights and (args.resume or args.mode != "train"):
+        p.error("--init-weights requires a new training run and cannot combine with --resume")
     if args.kinematics_execution == "batched" and args.mode != "evaluate":
         p.error("Batched kinematics is supported only in evaluate mode")
     if args.mode != "evaluate" and args.evaluation_profile != "strict":
@@ -303,7 +306,8 @@ def main(argv=None):
                 ck = torch.load(
                     args.resume, map_location=cfg.device, weights_only=False
                 )
-                validate_robot_contract(ck, kin.spec, mdp.layout)
+                from ..runtime.configuration import control_signature
+                validate_robot_contract(ck, kin.spec, mdp.layout, config=cfg, control=control_signature(managed))
                 policy.load_state_dict(ck["policy"])
                 policy.eval()
                 from mimic_baseline.tasks.supermimic.evaluation import (
@@ -375,6 +379,8 @@ def main(argv=None):
                 layout=mdp.layout,
                 recovery_enabled=cfg.recovery_enabled,
             )
+            from ..runtime.configuration import input_provenance
+            inputs_identity = input_provenance(motion, urdf, usd)
             trainer = Trainer(
                 env,
                 replay,
@@ -388,6 +394,7 @@ def main(argv=None):
                 cfg,
                 logger=JsonlLogger(args.log_dir / "train.jsonl"),
                 provenance={
+                    "inputs": inputs_identity,
                     "environment": "original SuperMimicRLEnv",
                     "robot": cfg.robot_name,
                     "small_model": args.small_model,
@@ -399,6 +406,8 @@ def main(argv=None):
             )
             if args.resume:
                 trainer.load_checkpoint(args.resume)
+            if args.init_weights:
+                trainer.load_weights(args.init_weights)
             trainer.train()
             assert trainer.iteration == cfg.iterations
             for model in (wm, policy, critic):

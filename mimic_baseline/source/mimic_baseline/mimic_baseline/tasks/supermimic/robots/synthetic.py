@@ -61,7 +61,8 @@ def write_inputs(directory):
         p=np.zeros((frames,1,3));p[:,:,2]=.31
         path=directory/f"clip_{index}.npz"
         np.savez_compressed(path, fps=np.float32(50),robot_name="synthetic_five",
-            quaternion_order="wxyz",schema_version=np.int32(1), joint_names=SOURCE_ORDER,
+            quaternion_order="wxyz",schema_version=np.int32(1),
+            source_fps=np.float32(50),coordinate_convention="world_z_up_x_forward_m_rad_s", joint_names=SOURCE_ORDER,
             body_names=["root"],joint_pos=q.astype(np.float32),joint_vel=qd.astype(np.float32),
             body_pos_w=p.astype(np.float32),body_quat_w=np.tile([1.,0,0,0],(frames,1,1)).astype(np.float32),
             body_lin_vel_w=np.zeros((frames,1,3),dtype=np.float32),

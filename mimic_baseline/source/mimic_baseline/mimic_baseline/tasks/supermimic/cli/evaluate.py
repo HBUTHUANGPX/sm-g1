@@ -84,7 +84,7 @@ def preflight_inputs(saved, data_root):
     if cfg.robot_name != "g1":
         raise ValueError("This fixed LAFAN1 job requires the G1 preset; use the generic training/evaluation CLI for other robots")
     spec, layout = TrackingTaskSpec(cfg.goal_joint_names, cfg.tracked_body_names).bind(get_robot('g1').specification(cfg))
-    validate_robot_contract(saved, spec, layout)
+    validate_robot_contract(saved, spec, layout, config=cfg, allow_unbound_control=True)
     with torch.random.fork_rng(devices=[]):
         kwargs = {"hidden": (64, 64)} if small else {}
         policy = Policy(
@@ -146,7 +146,7 @@ def preflight_normalized(saved, data_root, *, robot, motion_file, robot_urdf, ro
     motion=MotionLib.from_yaml(motion_file,kin,"cpu")
     if len(set(motion.names)) != len(motion.names):
         raise ValueError("Evaluation clip names must be unique")
-    validate_robot_contract(saved,kin.spec,motion.layout)
+    validate_robot_contract(saved,kin.spec,motion.layout,config=cfg,allow_unbound_control=True)
     with torch.random.fork_rng(devices=[]):
         kwargs={"hidden":(64,64)} if small else {}
         policy=Policy(motion.layout.obs_dim,motion.layout.goal_width(cfg.goal_mode)*cfg.goal_frames,

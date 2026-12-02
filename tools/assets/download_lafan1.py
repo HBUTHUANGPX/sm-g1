@@ -33,6 +33,7 @@ def parse_args(argv=None):
     parser.add_argument("--data-root", type=Path,
                         default=Path(__file__).resolve().parents[2] / "data" / "g1",
                         help="Asset directory (default: repository data/g1)")
+    parser.add_argument("--verify-only", action="store_true", help="Verify existing CSVs against the pinned remote tree; download nothing")
     return parser.parse_args(argv)
 
 
@@ -51,8 +52,37 @@ def build_jobs(files, data_root):
     return jobs
 
 
+def verify_sources(entries, data_root):
+    """Verify existing G1 CSV bytes against the pinned remote tree, without download."""
+    import hashlib
+    expected={Path(item["path"]).name:item for item in entries
+              if item["path"].startswith("g1/") and item["path"].endswith(".csv")}
+    actual={p.name:p for p in (Path(data_root)/"lafan1_g1").glob("*.csv")}
+    if not expected or set(actual)!=set(expected):
+        raise ValueError("Local CSV catalog differs from pinned remote revision")
+    manifest={}
+    for name, path in sorted(actual.items()):
+        payload=path.read_bytes()
+        record=expected[name]
+        sha256=hashlib.sha256(payload).hexdigest()
+        blob=hashlib.sha1(b"blob "+str(len(payload)).encode()+b"\0"+payload).hexdigest()
+        remote_digest=record.get("lfs",{}).get("oid",record["oid"])
+        observed=sha256 if record.get("lfs") else blob
+        if len(payload)!=record["size"] or observed!=remote_digest:
+            raise ValueError(f"Source content differs from pinned revision: {name}")
+        manifest[name]={"sha256":sha256,"git_blob":record["oid"],"size":len(payload)}
+    return {"dataset":DATASET,"revision":REVISION,"verified_clips":len(manifest),
+            "files":manifest,"manifest_sha256":hashlib.sha256(json.dumps(manifest,sort_keys=True).encode()).hexdigest()}
+
 def main(argv=None):
     args = parse_args(argv)
+    if args.verify_only:
+        with urlopen(f"{HF}/api/datasets/{DATASET}/tree/{REVISION}/g1?recursive=false&expand=false", timeout=30) as response:
+            entries = json.load(response)
+        if len(entries) != 40:
+            raise ValueError("Expected 40 pinned G1 source files")
+        print(json.dumps(verify_sources(entries, args.data_root), indent=2))
+        return
     with urlopen(f"{HF}/api/datasets/{DATASET}/revision/{REVISION}", timeout=30) as response:
         files = [PurePosixPath(item["rfilename"]) for item in json.load(response)["siblings"]]
     jobs = build_jobs(files, args.data_root)
