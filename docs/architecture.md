@@ -24,7 +24,7 @@ no new simulator abstraction or learning backend.
 | `evaluation/` | Rollout execution, tracking metrics and report serialization |
 | `runtime/` | Configuration restoration, runtime checks and release paths |
 | `cli/` | Argument parsing and application composition |
-| `validation/` | Real simulator checks for the G1 manager integration |
+| `validation/` | Contract-driven native checks plus retained G1-specific assertions |
 
 `Trainer` owns model, optimizer, replay and environment state. Its collection,
 world-model update, policy/critic update and checkpoint methods are grouped in
@@ -176,8 +176,9 @@ Trainer nor the environment with robot-name branches.
 `scripts/train_g1.py` retains its historical filename and default G1/LAFAN1
 behavior. It also accepts `--robot`, `--motion-file`, `--robot-urdf`,
 `--robot-usd`, `--goal-joints` and `--tracked-bodies`. The fixed
-`scripts/run_g1_evaluation.py` workflow remains deliberately limited to the
-supported G1/LAFAN1 all-40 protocol.
+`scripts/run_g1_evaluation.py` remains the G1/LAFAN1 all-40 preset.
+`scripts/supermimic.py` delegates the same training CLI; its `evaluation-job`
+subcommand reuses the existing full-trajectory workflow for any validated catalog.
 
 New checkpoints retain existing model parameter keys and save an ordered
 `robot_contract`. Resume rejects reordered or incompatible same-width contracts;
@@ -192,3 +193,21 @@ passive-joint controller or cross-robot shared policy is introduced. Synthetic
 fixtures test both smaller and larger state dimensions, non-prefix actions and
 permutations; they do not establish training quality for a second physical robot.
 See the [final validation report](results/2026-12-02-multi-robot.md).
+
+## Native preset integration and execution identity
+
+The [robot-neutral onboarding guide](robot-onboarding.md) provides executable
+prepare/train/resume/initialization/evaluation commands and the complete public
+five-joint example. JSON configuration separates robot, data, task, algorithm,
+execution and evaluation responsibilities without a new framework.
+
+Checkpoints extend the ordered contract with task/control semantics and retain
+model state dictionaries and original Trainer ownership. Input/code digests are
+provenance rather than unconditional incompatibilities. Evaluation snapshots
+input identity before and after the shared rollout and across both profiles;
+changed data/assets fail the job. Full_clean explicitly transforms delay only.
+
+Common native validation lives in `validation/native.py`; G1 wrappers preserve
+its armature and self-contact assertions. The native synthetic test invokes real
+CLI preparation, ManagerBased, Trainer, restore and evaluation subprocesses.
+See [the engineering acceptance record](results/2026-12-02-engineering.md).

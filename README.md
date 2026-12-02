@@ -4,6 +4,8 @@ The active G1 implementation now extends the original `mimic_baseline` ManagerBa
 
 Start with the [ManagerBased G1 guide](docs/managerbased-g1.md) and [source architecture / all-40 evaluation guide](docs/architecture.md). The original ManagerBased path is the sole active implementation. The removed standalone trainer remains available in [Git history at `4727620`](https://github.com/HBUTHUANGPX/sm-g1/tree/4727620b31bf3af0bf43adcda1c27e2c815740e1/supermimic_g1). See the [repository layout](docs/repository-layout.md) and [strict / full-clean evaluation protocols](docs/evaluation-profiles.md).
 
+For another robot, use the [robot-neutral entry and complete native example](docs/robot-onboarding.md). See the [support matrix](docs/supported-scope.md) for the explicit RX-P2 and mature-checkpoint limits.
+
 ## Setup
 
 ```bash
