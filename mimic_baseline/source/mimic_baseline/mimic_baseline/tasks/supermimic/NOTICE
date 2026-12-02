@@ -5,4 +5,7 @@ Some implementation details are adapted from the unofficial repository
 https://github.com/zita-ch/supermimic_vibed
 at commit 27126bddd74381d164118ef83ee78edb58484a6b.
 The upstream code is MIT licensed; its license is reproduced in LICENSE.
-This package is an RX-P2/PhysX adaptation, not an official authors' release.
+The original package was an RX-P2/PhysX adaptation. The active public path
+extends its ManagerBased environment and Trainer for Unitree G1, proprioception
+and LAFAN1 on Isaac Lab 3.0 (Newton or OVPhysX). It is not an official authors'
+release. Historical upstream attribution above remains applicable.

@@ -1,15 +1,8 @@
-"""Independent SuperMimic tracking for RX-P2.
+"""Original ManagerBased SuperMimic with G1 proprioceptive tracking.
 
-The training implementation does not import the historical RGMT/ERP adapters.
-See README.md for paper settings and explicit robot/backend adaptations.
-
-ManagerBasedRLEnv entry points
--------------------------------
-``SuperMimicRLEnv``  — flat-ground, proprioception-only (no perception).
-``SuperMimicErpRLEnv`` — fixed mixed terrain with ERP depth camera.
-
-Both use the original model-based SuperMimic Trainer, not a PPO runner.
-The original TrackingSim remains available for baseline checkpoint evaluation.
+G1 flat, recovery and evaluation tasks use the original environment and Trainer.
+The RX-P2 flat task and old module paths remain for compatibility. The incomplete
+ERP environment is not distributed; see docs/supported-scope.md.
 """
 
 import gymnasium as gym
@@ -24,13 +17,6 @@ gym.register(
     kwargs={
         "env_cfg_entry_point": f"{_CFG}:SuperMimicEnvCfg",
     },
-)
-
-gym.register(
-    id="SuperMimic-ERP-RXP2-v0",
-    entry_point="mimic_baseline.tasks.supermimic.envs.perception:SuperMimicErpRLEnv",
-    disable_env_checker=True,
-    kwargs={"env_cfg_entry_point": "mimic_baseline.tasks.supermimic.envs.perception:SuperMimicErpEnvCfg"},
 )
 
 # G1 uses the same ManagerBased environment and model-based Trainer.

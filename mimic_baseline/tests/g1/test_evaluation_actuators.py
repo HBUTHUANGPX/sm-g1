@@ -7,23 +7,25 @@ from mimic_baseline.tasks.supermimic.evaluation.joint_delay import (
 )
 
 
+@pytest.mark.parametrize("device", ["cpu", pytest.param("cuda", marks=pytest.mark.skipif(
+    not torch.cuda.is_available(), reason="CUDA unavailable"))])
 @pytest.mark.parametrize("max_delay", [0, 4])
-def test_batched_delay_matches_independent_joints_with_partial_resets(max_delay):
-    n, j = 7, 29
-    grouped = JointDelayBuffer(max_delay, n, j, "cpu")
-    separate = [ActuatorDelayBuffer(max_delay, n, "cpu") for _ in range(j)]
+def test_batched_delay_matches_independent_joints_with_partial_resets(max_delay, device):
+    n, j = (2560 if device == "cuda" else 7), 29
+    grouped = JointDelayBuffer(max_delay, n, j, device)
+    separate = [ActuatorDelayBuffer(max_delay, n, device) for _ in range(j)]
     torch.manual_seed(17)
-    lag = torch.randint(max_delay + 1, (n, j))
+    lag = torch.randint(max_delay + 1, (n, j), device=device)
     grouped.set_time_lag(lag)
     for k, b in enumerate(separate):
         b.set_time_lag(lag[:, k])
     for step in range(21):
         if step in (3, 9):
-            ids = torch.tensor([1, 4])
+            ids = torch.tensor([1, 4], device=device)
             grouped.reset(ids)
             for b in separate:
                 b.reset(ids)
-        value = torch.randn(n, j)
+        value = torch.randn(n, j, device=device)
         actual = grouped.compute(value)
         expected = torch.cat(
             [b.compute(value[:, k : k + 1]) for k, b in enumerate(separate)], dim=1

@@ -114,11 +114,9 @@ def main():
         Critic,
     )
     from mimic_baseline.tasks.supermimic.learning.replay import ReplayBuffer
-    from mimic_baseline.tasks.supermimic.learning.trainer import (
-        Trainer,
-        TrainingConfig,
-        JsonlLogger,
-    )
+    from mimic_baseline.tasks.supermimic.learning.trainer import Trainer
+    from mimic_baseline.tasks.supermimic.learning.config import TrainingConfig
+    from mimic_baseline.tasks.supermimic.learning.instrumentation import JsonlLogger
 
     urdf = data / "g1_description/g1_29dof_rev_1_0.urdf"
     usd = data / "g1_usd/g1_29dof/g1_29dof.usda"

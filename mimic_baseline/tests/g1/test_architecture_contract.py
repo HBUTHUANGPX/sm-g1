@@ -64,3 +64,12 @@ def test_optional_rollout_archive_keeps_original_module_location():
     imports = [n for n in ast.walk(ast.parse(path.read_text())) if isinstance(n, ast.ImportFrom)]
     archive = next(n for n in imports if any(a.name == "RolloutRecorder" for a in n.names))
     assert archive.level == 0 and archive.module == PREFIX + ".rollout_archive"
+
+
+def test_incomplete_erp_environment_is_not_advertised():
+    import gymnasium
+    import mimic_baseline.tasks.supermimic
+    assert 'SuperMimic-ERP-RXP2-v0' not in gymnasium.registry
+    for task in ('SuperMimic-Flat-G1-v0', 'SuperMimic-Recovery-G1-v0',
+                 'SuperMimic-Evaluation-G1-v0', 'SuperMimic-Flat-RXP2-v0'):
+        assert task in gymnasium.registry
