@@ -1,12 +1,12 @@
 from types import SimpleNamespace
 import torch
 import pytest
-from mimic_baseline.tasks.supermimic.recovery import sample_tracking_terminations, soft_tracking_hazard, remaining_protection
-from mimic_baseline.tasks.supermimic.g1_run_config import build_g1_models, restore_run_config
+from mimic_baseline.tasks.supermimic.core.recovery import sample_tracking_terminations, soft_tracking_hazard, remaining_protection
+from mimic_baseline.tasks.supermimic.runtime.configuration import build_g1_models, restore_run_config
 
 
 def test_recovery_networks_and_replay_preserve_g1_dimensions():
-    from mimic_baseline.tasks.supermimic.buffer import ReplayBuffer
+    from mimic_baseline.tasks.supermimic.learning.replay import ReplayBuffer
     cfg = SimpleNamespace(wm_target_mode='residual',recovery_enabled=True,hist=10,goal_frames=10,
                           actor_relative_orientation=True,device='cpu')
     wm,policy,critic = build_g1_models(cfg,small_model=True)

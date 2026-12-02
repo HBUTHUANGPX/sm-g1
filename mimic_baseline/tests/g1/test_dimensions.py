@@ -1,9 +1,9 @@
 from types import SimpleNamespace
 import torch
-from mimic_baseline.tasks.supermimic.networks import WorldModel, Policy
-from mimic_baseline.tasks.supermimic.buffer import ReplayBuffer
-from mimic_baseline.tasks.supermimic.mdp_legacy import MDP
-from mimic_baseline.tasks.supermimic.reference import ReferenceState, ReferenceBatch, ReferenceExpiry
+from mimic_baseline.tasks.supermimic.learning.models import WorldModel, Policy
+from mimic_baseline.tasks.supermimic.learning.replay import ReplayBuffer
+from mimic_baseline.tasks.supermimic.core.mdp import MDP
+from mimic_baseline.tasks.supermimic.data.reference import ReferenceState, ReferenceBatch, ReferenceExpiry
 
 
 def test_g1_network_and_replay_widths_preserve_rxp2_defaults():
@@ -57,7 +57,7 @@ def test_observation_noise_uses_robot_device_not_global_default_device():
 
 
 def test_checkpoint_provenance_uses_robot_dimensions():
-    from mimic_baseline.tasks.supermimic.recovery import recovery_provenance
+    from mimic_baseline.tasks.supermimic.core.recovery import recovery_provenance
 
     old = recovery_provenance(False)
     assert old['action_dim'] == 27 and old['actor_observation_dim'] == 91

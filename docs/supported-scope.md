@@ -17,8 +17,8 @@ original ManagerBased lifecycle.
 
 ## Retained interfaces
 
-- `env_managed`, the remaining old module aliases and the four old CLI paths remain
-  compatible. They have documentation/test consumers, so they are not dead code.
+- `env_managed` and the four old CLI paths remain compatible. Other root module
+  aliases are retired after migrating CPU/GPU tests to canonical imports.
 - RX-P2 flat ManagerBased configuration remains a compatibility surface. Its
   presence does not claim a runnable public RX-P2 asset bundle.
 - `G1Kinematics` reuses the original URDF kinematics implementation. Its RX-P2
@@ -53,8 +53,26 @@ paths; it does not replace them with a misleading alias to a different API.
 Source and fingerprints are retained at `4db3dfc5be379c256def9e3098fd11a6305e6797`
 and in the manifest's retired-contract section. Historical experiments can use
 that revision. `env_managed.py` continues to resolve to the original ManagerBased
-environment. All other old module aliases and four old CLI wrappers remain.
+environment. The four old CLI wrappers remain; other root aliases are retired as described below.
 
 Root discovery now uses the canonical `scripts/train_g1.py` plus source CLI,
 not the compatibility wrapper. Current operating examples use `scripts/`.
 This removes a hidden dependency without breaking external users of old scripts.
+
+## Canonical Python imports
+
+The package root now contains only `__init__.py` and the required
+`env_managed.py` alias. The 32 other forwarding modules (including eight files
+under the old root `mdp/`) are removed. Existing code using these imports must
+switch to canonical modules; the historical map in `.github/g1-module-map.json`
+provides the replacements. It is retained unchanged for behavior fingerprint
+normalization, not runtime alias installation. No dynamic import shim hides the
+removed files elsewhere.
+
+Examples: `training` → `learning.trainer`, `buffer` → `learning.replay`,
+`g1` → `robots.g1.kinematics`, `g1_env` → `envs.configs.g1`, and
+`mdp.actions` → `envs.mdp.actions`. Production code already uses canonical
+imports; remaining CPU/GPU test imports and the action test's file loader have
+been migrated. Supported checkpoints store tensor state dictionaries and plain
+configuration, not pickled environment/Trainer instances. Arbitrary external
+pickles of retired module objects are not promised compatible.

@@ -53,10 +53,12 @@ python scripts/export_g1_release.py --help
 ```
 
 The previous `mimic_baseline/scripts/supermimic/` command paths remain wrappers.
-Old leaf imports such as `training`, `env_managed`, `g1_env`, `motion` and
-`mdp_legacy` resolve to the same canonical implementations. New code should import
-canonical modules. `.github/g1-module-map.json` records these aliases. Evaluation
-is now a package that reexports its established public functions.
+Only the explicitly supported `env_managed` import remains as a root alias.
+Other historical leaf imports and the root `mdp/` forwarding directory have
+been retired; import canonical modules under `core`, `data`, `learning`, `robots`,
+`envs`, `runtime` and `validation`. `.github/g1-module-map.json` is a historical
+migration map used to normalize frozen behavior fingerprints, not a list of
+supported aliases. Evaluation remains a package with its established exports.
 
 Checkpoint format remains `supermimic-g1-v1`. No state-dict key migration is
 required. Configuration restoration still rejects incompatible architecture and

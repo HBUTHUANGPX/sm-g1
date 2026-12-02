@@ -1,6 +1,6 @@
 import torch
-from mimic_baseline.tasks.supermimic.kinematics import RXP2Kinematics
-from mimic_baseline.tasks.supermimic.g1 import G1Kinematics, G1_JOINT_NAMES, G1_TRACKED_BODY_NAMES
+from mimic_baseline.tasks.supermimic.core.kinematics import RXP2Kinematics
+from mimic_baseline.tasks.supermimic.robots.g1.kinematics import G1Kinematics, G1_JOINT_NAMES, G1_TRACKED_BODY_NAMES
 
 
 def make_urdf(tmp_path):

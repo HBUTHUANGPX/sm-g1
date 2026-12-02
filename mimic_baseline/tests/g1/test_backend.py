@@ -1,5 +1,5 @@
 import pytest
-from mimic_baseline.tasks.supermimic.g1_run_config import resolve_backend
+from mimic_baseline.tasks.supermimic.runtime.configuration import resolve_backend
 
 
 def test_backend_defaults_and_resume_identity():
