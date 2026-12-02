@@ -52,7 +52,7 @@ def make_env():
             name="Evaluation",
             bases=[ast.Name(id="Managed", ctx=ast.Load())],
             keywords=[],
-            body=methods("evaluation.py", "G1EvaluationEnv", {"state"}),
+            body=methods("evaluation.py", "TrackingEvaluationEnv", {"state"}),
             decorator_list=[],
         ),
     ]

@@ -1,7 +1,7 @@
 # Project working agreement
 
 ## Scope
-- Active migration: introduce Unitree G1 into the ORIGINAL `mimic_baseline/tasks/supermimic/envs/manager_based.py` (legacy `env_managed.py` import remains supported) ManagerBased path, reusing its managers and Trainer. Proprioception and LAFAN1 only.
+- Active migration: adapt multiple robot presets through explicit ordered contracts in the ORIGINAL `mimic_baseline/tasks/supermimic/envs/manager_based.py` (legacy `env_managed.py` import remains supported) ManagerBased path, reusing its managers and Trainer. Preserve G1 numerical behavior and default LAFAN1 workflow; additional robots use descriptions, asset factories and task presets.
 - `supermimic_g1/` was the previous standalone implementation, removed from the active tree and retained in Git history at `4727620`. Reusable asset tools live in `tools/assets/`. Do not substitute it for the original ManagerBased path. Multi-backend work is deferred.
 - PUBLIC repository: https://github.com/HBUTHUANGPX/sm-g1.
 - Isaac Lab is pinned to v3.0.0 as a submodule. Keep project adaptations outside it.
@@ -9,6 +9,8 @@
 - On 2026-11-07 the user stopped the initial Newton run (last saved iteration 2300) and authorized G1 recovery migration: action delay, Newton self-collision, large-pose resets, four-group probabilistic termination/protection and dimension fixes. TN is explicitly excluded. The subsequent user request authorizes a NEW 3000-iteration Newton recovery run, the largest practical validated environment count, and automatic evaluation of all 40 LAFAN1 clips. Preserve the stopped flat experiment; do not resume it as recovery.
 
 - The recovery continuation toward 20000 was stopped at the user's request (last saved checkpoint 6600). The current request authorizes bounded training-performance comparisons only, preserving the 2560-environment training configuration. Do not resume formal training. Keep benchmark checkpoints in separate directories outside the production checkpoint-selection root.
+
+- The multi-robot request authorizes bounded native tests, short-training comparisons and evaluation, followed by PR integration after CI. Do not resume formal training. Synthetic robot checks do not establish a second physical robot's policy quality.
 
 ## Required commit and push cycle
 The user explicitly authorizes ongoing commits and pushes for this project.

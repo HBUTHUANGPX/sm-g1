@@ -25,6 +25,8 @@ class TrainingConfig:
 
     self_collisions: bool = True
     robot_name: str = "rx_p2"
+    goal_joint_names: tuple[str, ...] | None = None
+    tracked_body_names: tuple[str, ...] | None = None
     num_envs: int = 4096
     iterations: int = 320_000
     buffer_steps: int = 1000

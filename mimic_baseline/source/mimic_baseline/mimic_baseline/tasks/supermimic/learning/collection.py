@@ -60,16 +60,16 @@ class CollectionMixin:
                 )
                 goal = self._goal(reference, state)
                 if self.pmg is not None:
-                    q = reference.now.q[:, : getattr(self.motion, "action_dim", 27)]
+                    q = reference.now.q[:, list(self.mdp.layout.action_indices)]
                     excess = torch.maximum(
                         torch.relu(
                             q
                             - self.mdp.kin.q_hi[
-                                : getattr(self.motion, "action_dim", 27)
+                                list(self.mdp.layout.action_indices)
                             ]
                         ),
                         torch.relu(
-                            self.mdp.kin.q_lo[: getattr(self.motion, "action_dim", 27)]
+                            self.mdp.kin.q_lo[list(self.mdp.layout.action_indices)]
                             - q
                         ),
                     )

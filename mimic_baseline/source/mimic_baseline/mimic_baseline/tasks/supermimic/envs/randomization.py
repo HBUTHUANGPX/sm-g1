@@ -5,6 +5,7 @@ from __future__ import annotations
 import operator
 
 import torch
+from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
 
 
 TRAIN_FRICTION_RANGE = (0.3, 1.2)
@@ -50,12 +51,14 @@ class EpisodeRandomization:
         torso_id: int,
         eval_mode: bool = False,
         physics_manager=None,
+        layout=None,
     ) -> None:
+        self.layout = layout or TaskLayout()
         if not isinstance(xi, torch.Tensor):
             raise TypeError(
                 f"xi must be a torch.Tensor, got {type(xi).__name__}."
             )
-        if xi.ndim != 2 or xi.shape[1] != 33:
+        if xi.ndim != 2 or xi.shape[1] != self.layout.xi_dim:
             raise ValueError(
                 f"xi must have shape (num_envs, 33), got {tuple(xi.shape)}."
             )
@@ -129,16 +132,16 @@ class EpisodeRandomization:
 
         if self.eval_mode:
             self.xi[env_ids, 0] = EVAL_FRICTION
-            self.xi[env_ids, 1:30] = EVAL_CALIBRATION
-            self.xi[env_ids, 30] = EVAL_COM[0]
-            self.xi[env_ids, 31] = EVAL_COM[1]
-            self.xi[env_ids, 32] = EVAL_COM[2]
+            self.xi[env_ids, self.layout.calibration] = EVAL_CALIBRATION
+            self.xi[env_ids, self.layout.com.start] = EVAL_COM[0]
+            self.xi[env_ids, self.layout.com.start + 1] = EVAL_COM[1]
+            self.xi[env_ids, self.layout.com.start + 2] = EVAL_COM[2]
         else:
             self.xi[env_ids, 0] = torch.empty(
                 count, dtype=self.xi.dtype, device=self.device
             ).uniform_(*TRAIN_FRICTION_RANGE)
-            self.xi[env_ids, 1:30] = torch.empty(
-                (count, 29), dtype=self.xi.dtype, device=self.device
+            self.xi[env_ids, self.layout.calibration] = torch.empty(
+                (count, self.layout.num_joints), dtype=self.xi.dtype, device=self.device
             ).uniform_(*TRAIN_CALIBRATION_RANGE)
             com_offsets = torch.empty(
                 (count, 3), dtype=self.xi.dtype, device=self.device
@@ -152,7 +155,7 @@ class EpisodeRandomization:
             com_offsets[:, 2].mul_(
                 TRAIN_COM_RANGE[2][1] - TRAIN_COM_RANGE[2][0]
             ).add_(TRAIN_COM_RANGE[2][0])
-            self.xi[env_ids, 30:33] = com_offsets
+            self.xi[env_ids, self.layout.com] = com_offsets
 
         self._apply_material(env_ids)
         self._apply_torso_com(env_ids)
@@ -183,7 +186,7 @@ class EpisodeRandomization:
     def _apply_torso_com(self, env_ids: torch.Tensor) -> None:
         """Rebase selected torso COM positions on the cached nominal pose."""
         coms = self._nominal_com[env_ids].clone()
-        coms[:, :3].add_(self.xi[env_ids, 30:33])
+        coms[:, :3].add_(self.xi[env_ids, self.layout.com])
         self.robot.set_coms_index(
             coms=coms[:, None, :],
             body_ids=[self.torso_id],

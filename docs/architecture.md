@@ -1,4 +1,4 @@
-# ManagerBased G1 source architecture
+# ManagerBased multi-robot source architecture
 
 The active implementation retains the Isaac Lab extension namespace
 `mimic_baseline.tasks.supermimic`. All paths below are relative to
@@ -9,6 +9,7 @@ no new simulator abstraction or learning backend.
 
 | Directory | Responsibility |
 |---|---|
+| `contracts/` | Ordered morphology, task selections and tensor layouts |
 | `core/` | Analytic MDP, rotations, action bounds, recovery math and base kinematics |
 | `data/` | LAFAN1 conversion, motion loading, reference providers and sampling |
 | `robots/g1/`, `robots/rxp2/` | Robot metadata, kinematics and asset configuration |
@@ -27,8 +28,8 @@ no new simulator abstraction or learning backend.
 
 `Trainer` owns model, optimizer, replay and environment state. Its collection,
 world-model update, policy/critic update and checkpoint methods are grouped in
-single-purpose mixins; these are not alternative trainers. The method bodies are
-retained from the original implementation. Configuration and logging can be
+single-purpose mixins; these are not alternative trainers. The original learning algorithm is retained; dimensions and named selections
+are supplied by explicit contracts. Configuration and logging can be
 imported on CPU without importing Isaac Lab or starting simulation.
 
 Dependency direction is CLI → runtime composition → environment/learning/data →
@@ -142,3 +143,52 @@ a performance comparison. No success outcome changed, and no improvement is
 claimed. Numerical/manager method bodies and configuration classes remain
 protected by the original-source contracts. This task did not alter physics
 settings to force repeatability. No physical robot was tested.
+
+## Multi-robot contracts
+
+The same ManagerBased managers, Trainer, ReplayBuffer, networks and FK execution
+paths serve every registered preset. Robot names are resolved at composition
+time in `robots/registry.py`, not inside the shared environment or Trainer.
+
+- `RobotSpec` records immutable, ordered state joints, policy-controlled joints,
+  root/tracked bodies, explicit fixed-servo targets and optional recovery roles.
+- `TrackingTaskSpec` selects goal joints and tracked bodies independently of
+  morphology. `TaskLayout` derives state, observation, goal, xi and critic widths.
+  State order, action order, goal order, motion-file order and simulator order are
+  separate contracts; equal dimensions do not establish compatibility.
+- MotionLib binds named source coordinates into canonical state order. Missing
+  coordinates require explicit fixed-servo values. Original clip endpoints are
+  retained separately from training padding and resampling.
+- URDFKinematics and its batched/lean/bounded implementations share topology.
+  Revolute joints require finite ordered limits; continuous joints have no
+  position-limit penalty. Fixed URDF joints do not create state coordinates.
+- ManagerBased resolves named simulator bindings once. Every non-policy state
+  coordinate must currently have an explicit fixed-servo target; passive native
+  control is rejected. An injected MDP must match its catalog's ordered contract.
+
+For a new robot, implement a specification factory and native asset factory,
+register a `RobotPreset`, provide normalized named NPZ/YAML motion plus URDF/USD
+assets, and select a tracking task. The asset factory supplies action-order
+scales. An optional data factory supports a robot-specific source adapter. Keep
+robot-specific names and calibration in presets; extend neither the shared
+Trainer nor the environment with robot-name branches.
+
+`scripts/train_g1.py` retains its historical filename and default G1/LAFAN1
+behavior. It also accepts `--robot`, `--motion-file`, `--robot-urdf`,
+`--robot-usd`, `--goal-joints` and `--tracked-bodies`. The fixed
+`scripts/run_g1_evaluation.py` workflow remains deliberately limited to the
+supported G1/LAFAN1 all-40 protocol.
+
+New checkpoints retain existing model parameter keys and save an ordered
+`robot_contract`. Resume rejects reordered or incompatible same-width contracts;
+legacy G1/RX-P2 checkpoints use explicit historical schemas. The saved goal mode
+is passed to both environment observations and evaluation. Historical constructor
+defaults are compatibility adapters, not robot-identity inference.
+
+Supported morphology is a floating-base tree with revolute, continuous and fixed
+URDF joints. Humanoid recovery requires the declared recovery bodies; tasks
+without recovery may select smaller body sets. No new backend, perception, TN,
+passive-joint controller or cross-robot shared policy is introduced. Synthetic
+fixtures test both smaller and larger state dimensions, non-prefix actions and
+permutations; they do not establish training quality for a second physical robot.
+See the [final validation report](results/2026-12-02-multi-robot.md).

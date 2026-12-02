@@ -50,6 +50,8 @@ class SuperMimicMotionCommand(CommandTerm):
         self.static_reference = env.reference
         self.plan_controller = None
         self.mdp = env.mdp
+        self.layout = self.mdp.layout
+        self.fixed_indices = tuple(i for i in range(self.layout.num_joints) if i not in self.layout.action_indices)
         if self.motion.num_frames < 2:
             raise ValueError("SuperMimic requires at least two reference frames.")
         if self.mdp.motion is not self.motion or self.reference.catalog is not self.motion:
@@ -63,11 +65,15 @@ class SuperMimicMotionCommand(CommandTerm):
         )
         if tuple(joint_names) != tuple(self.mdp.kin.joint_names):
             raise RuntimeError(
-                "Robot joint mapping differs from the canonical 29-joint order: "
+                "Robot joint mapping differs from the canonical joint order: "
                 f"{tuple(joint_names)!r}."
             )
         self.joint_ids = torch.tensor(joint_ids, dtype=torch.int32, device=self.device)
         self.default_q = self.robot.data.default_joint_pos.torch[0, self.joint_ids].clone()
+        for name, value in self.mdp.kin.spec.fixed_joint_positions:
+            actual = self.default_q[self.mdp.kin.joint_names.index(name)]
+            if not torch.isclose(actual, actual.new_tensor(value), atol=1e-6, rtol=0):
+                raise ValueError(f"Asset fixed servo default differs from robot specification: {name}")
         self.mdp.default_q = self.default_q
         # Reset events own randomization; the command only reads that same context.
         self.xi = env.xi
@@ -254,11 +260,13 @@ class SuperMimicMotionCommand(CommandTerm):
         joint_pos = torch.maximum(
             torch.minimum(joint_pos, self.mdp.kin.q_hi), self.mdp.kin.q_lo
         )
-        # The neck is a fixed camera mount, independent of motion and calibration.
-        action_dim = getattr(self.mdp.kin, "action_dim", 27)
-        joint_pos[:, action_dim:] = self.default_q[action_dim:]
-        joint_vel[:, action_dim:] = 0.0
-        self.xi[env_ids, 1 + action_dim:30] = 0.0
+        # Fixed servos are explicit morphology, not a suffix of policy joints.
+        if self.fixed_indices:
+            joint_pos[:, self.fixed_indices] = self.default_q[list(self.fixed_indices)]
+            joint_vel[:, self.fixed_indices] = 0.0
+            calibration = self.xi[env_ids, self.layout.calibration].clone()
+            calibration[:, self.fixed_indices] = 0.0
+            self.xi[env_ids, self.layout.calibration] = calibration
 
         if self.recovery_enabled and self.reset_noise:
             origins = self._env.scene.env_origins[env_ids]
@@ -316,7 +324,7 @@ class SuperMimicMotionCommand(CommandTerm):
             env_ids=env_ids32,
         )
         self.robot.set_joint_position_target_index(
-            target=self.default_q + self.xi[env_ids, 1:30],
+            target=self.default_q + self.xi[env_ids, self.layout.calibration],
             joint_ids=self.joint_ids,
             env_ids=env_ids32,
         )

@@ -78,3 +78,9 @@ def make_g1_robot_cfg(usd_path, urdf_path, *, actuator_type="implicit", min_dela
         soft_joint_pos_limit_factor=0.9,
         actuators=actuators,
     ), scales
+
+
+def configured_asset(cfg):
+    return make_g1_robot_cfg(cfg.robot_usd, cfg.robot_urdf,
+        actuator_type=cfg.actuator_type, min_delay=cfg.min_delay,
+        max_delay=cfg.max_delay, self_collisions=cfg.self_collisions)

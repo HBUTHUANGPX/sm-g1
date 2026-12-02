@@ -1,11 +1,11 @@
-"""Shared training and evaluation batching of independent G1 delayed PD joints."""
+"""Shared batching of independent delayed-PD joints."""
 
 from isaaclab.actuators import IdealPDActuator
 from .actuators import G1DelayedPDActuator
 from .joint_delay import JointDelayBuffer, sample_joint_delays
 
 
-class GroupedG1DelayedPD(G1DelayedPDActuator):
+class GroupedDelayedPD(G1DelayedPDActuator):
     def __init__(self, cfg, *args, **kwargs):
         super().__init__(cfg, *args, **kwargs)
         for name in ("positions", "velocities", "efforts"):
@@ -39,20 +39,20 @@ class GroupedG1DelayedPD(G1DelayedPDActuator):
             buffer.reset(ids)
 
 
-def group_g1_actuators(cfg, *, group_name="g1_grouped"):
-    """Batch original G1 actuators without changing joint parameters or RNG order.
+def group_delayed_pd_actuators(cfg, *, group_name="delayed_pd_grouped"):
+    """Batch compatible independent actuators without changing joint parameters or RNG order.
 
     Native gain/limit tensors retain simulator joint order and support ordinary
     joint-indexed writes. Validation finishes before replacing the source map.
     """
     if cfg.actuator_type != "delayed_pd":
-        raise ValueError("Grouped G1 execution requires delayed_pd actuators")
+        raise ValueError("Grouped execution requires delayed_pd actuators")
     old = cfg.scene.robot.actuators
     if not old or any(
         a.class_type is not G1DelayedPDActuator or a.joint_names_expr != [name]
         for name, a in old.items()
     ):
-        raise ValueError("Expected one original G1 delayed PD actuator per named joint")
+        raise ValueError("Expected one compatible delayed PD actuator per named joint")
     first = next(iter(old.values()))
     if any(
         (a.min_delay, a.max_delay) != (first.min_delay, first.max_delay)
@@ -60,7 +60,7 @@ def group_g1_actuators(cfg, *, group_name="g1_grouped"):
     ):
         raise ValueError("Inconsistent delay bounds")
     grouped = first.copy()
-    grouped.class_type = GroupedG1DelayedPD
+    grouped.class_type = GroupedDelayedPD
     grouped.joint_names_expr = list(old)
     for field in (
         "stiffness",
@@ -89,3 +89,11 @@ def group_g1_actuators(cfg, *, group_name="g1_grouped"):
         else:
             raise ValueError(f"Unsupported grouped parameter: {field}")
     cfg.scene.robot.actuators = {group_name: grouped}
+
+
+GroupedG1DelayedPD = GroupedDelayedPD
+
+
+def group_g1_actuators(cfg, *, group_name="g1_grouped"):
+    """Historical entry point retaining its group key."""
+    return group_delayed_pd_actuators(cfg, group_name=group_name)

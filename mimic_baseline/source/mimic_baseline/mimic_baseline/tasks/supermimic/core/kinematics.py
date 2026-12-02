@@ -11,55 +11,6 @@ import torch
 from mimic_baseline.tasks.supermimic.core.rotations import axis_angle_to_mat, quat_to_mat
 
 
-RXP2_JOINT_NAMES = (
-    "waist_yaw_joint",
-    "waist_roll_joint",
-    "waist_pitch_joint",
-    "r_shoulder_pitch_joint",
-    "r_shoulder_roll_joint",
-    "r_shoulder_yaw_joint",
-    "r_elbow_joint",
-    "r_wrist_roll_joint",
-    "r_wrist_pitch_joint",
-    "l_shoulder_pitch_joint",
-    "l_shoulder_roll_joint",
-    "l_shoulder_yaw_joint",
-    "l_elbow_joint",
-    "l_wrist_roll_joint",
-    "l_wrist_pitch_joint",
-    "r_hip_pitch_joint",
-    "r_hip_roll_joint",
-    "r_hip_yaw_joint",
-    "r_knee_joint",
-    "r_ankle_pitch_joint",
-    "r_ankle_roll_joint",
-    "l_hip_pitch_joint",
-    "l_hip_roll_joint",
-    "l_hip_yaw_joint",
-    "l_knee_joint",
-    "l_ankle_pitch_joint",
-    "l_ankle_roll_joint",
-    "neck_yaw_joint",
-    "neck_pitch_joint",
-)
-
-RXP2_TRACKED_BODY_NAMES = (
-    "base_link",
-    "l_hip_roll_link",
-    "l_knee_link",
-    "l_ankle_roll_link",
-    "r_hip_roll_link",
-    "r_knee_link",
-    "r_ankle_roll_link",
-    "waist_pitch_link",
-    "l_shoulder_roll_link",
-    "l_elbow_link",
-    "l_wrist_pitch_link",
-    "r_shoulder_roll_link",
-    "r_elbow_link",
-    "r_wrist_pitch_link",
-)
-
 
 def _parse_vector(value: str | None, default: tuple[float, float, float]) -> tuple[float, ...]:
     if value is None:
@@ -86,20 +37,24 @@ def _rpy_to_matrix(rpy: tuple[float, float, float]) -> torch.Tensor:
     )
 
 
-class RXP2Kinematics:
+class URDFKinematics:
     """Analytic RX-P2 link-origin FK for the canonical 27 body joints plus neck."""
 
-    def __init__(self, urdf_path: str | Path, device: str | torch.device, *,
-                 joint_names=RXP2_JOINT_NAMES, tracked_body_names=RXP2_TRACKED_BODY_NAMES,
-                 root_body_name="base_link", action_dim=27):
+    def __init__(self, urdf_path, device, *, spec):
+        self.spec = spec
+        self.robot_id = spec.robot_id
         self.urdf_path = str(Path(urdf_path).expanduser().resolve())
         self.device = torch.device(device)
-        self.joint_names = tuple(joint_names)
-        self.tracked_body_names = tuple(tracked_body_names)
-        self.root_body_name = root_body_name
-        self.action_dim = action_dim
-        if not 0 < action_dim <= len(self.joint_names):
-            raise ValueError("action_dim must select a nonempty prefix of canonical joints")
+        self.joint_names = spec.joint_names
+        self.tracked_body_names = spec.tracked_body_names
+        self.root_body_name = spec.root_body_name
+        self.action_indices = spec.action_indices
+        self.action_dim = len(self.action_indices)
+        self.fixed_joint_positions = spec.fixed_joint_positions
+        self.recovery_required_bodies = spec.recovery_required_bodies
+        recovery_names = (spec.recovery_anchor, *spec.recovery_feet, *spec.recovery_hands)
+        if spec.recovery_anchor is not None and all(name in spec.tracked_body_names for name in recovery_names):
+            self.recovery_body_indices = spec.recovery_indices()
         self._parse_urdf()
 
     def _parse_urdf(self) -> None:
@@ -117,7 +72,7 @@ class RXP2Kinematics:
             joint_type = element.attrib["type"]
             if joint_type not in {"revolute", "continuous", "fixed"}:
                 raise ValueError(
-                    f"Unsupported RX-P2 URDF joint type {joint_type!r} for "
+                    f"Unsupported URDF joint type {joint_type!r} for "
                     f"{element.attrib['name']!r}."
                 )
             parent = element.find("parent")
@@ -129,6 +84,10 @@ class RXP2Kinematics:
             if child_name in child_link:
                 raise ValueError(f"URDF link {child_name!r} has multiple parent joints.")
             child_link[child_name] = element.attrib["name"]
+            if element.attrib["name"] in joint_by_name:
+                raise ValueError("Duplicate URDF joint name")
+            if parent_name not in link_index or child_name not in link_index:
+                raise ValueError("URDF joint references missing link")
             joint_by_name[element.attrib["name"]] = element
 
         children: dict[str, list[str]] = {name: [] for name in link_names}
@@ -137,6 +96,8 @@ class RXP2Kinematics:
             children[parent].append(child_name)
         ordered_links = [self.root_body_name]
         for link_name in ordered_links:
+            if any(child in ordered_links for child in children[link_name]):
+                raise ValueError("URDF contains a cycle")
             ordered_links.extend(children[link_name])
         if len(ordered_links) != len(link_names):
             missing = sorted(set(link_names) - set(ordered_links))
@@ -153,6 +114,7 @@ class RXP2Kinematics:
         present_joints: set[str] = set()
         lower = torch.full((len(self.joint_names),), -math.inf)
         upper = torch.full((len(self.joint_names),), math.inf)
+        continuous = torch.zeros(len(self.joint_names), dtype=torch.bool)
 
         for link_name in ordered_links:
             if link_name == self.root_body_name:
@@ -193,12 +155,15 @@ class RXP2Kinematics:
             present_joints.add(joint_name)
             joint_indices.append(index)
             axis = joint.find("axis")
-            axes.append(
-                _parse_vector(
-                    None if axis is None else axis.attrib.get("xyz"),
-                    (1.0, 0.0, 0.0),
-                )
-            )
+            direction = _parse_vector(
+                None if axis is None else axis.attrib.get("xyz"), (1.0, 0.0, 0.0))
+            length = math.sqrt(sum(value * value for value in direction))
+            if not math.isfinite(length) or length < 1e-12:
+                raise ValueError(f"Joint {joint_name!r} has an invalid axis")
+            axes.append(tuple(value / length for value in direction))
+            if joint.attrib["type"] == "continuous":
+                continuous[index] = True
+                continue
             limit = joint.find("limit")
             if limit is not None and "lower" in limit.attrib:
                 lower[index] = float(limit.attrib["lower"])
@@ -207,10 +172,10 @@ class RXP2Kinematics:
 
         missing_joints = sorted(set(self.joint_names) - present_joints)
         if missing_joints:
-            raise ValueError(f"RX-P2 URDF is missing canonical joints: {missing_joints}.")
+            raise ValueError(f"URDF is missing canonical joints: {missing_joints}.")
         missing_tracked = sorted(set(self.tracked_body_names) - set(link_names))
         if missing_tracked:
-            raise ValueError(f"RX-P2 URDF is missing tracked links: {missing_tracked}.")
+            raise ValueError(f"URDF is missing tracked links: {missing_tracked}.")
 
         self.body_names = tuple(ordered_links)
         self.parent = tuple(parents)
@@ -225,8 +190,11 @@ class RXP2Kinematics:
         self.tracked_idx = tuple(
             ordered_links.index(name) for name in self.tracked_body_names
         )
-        if not torch.isfinite(self.q_lo).all() or not torch.isfinite(self.q_hi).all():
-            raise ValueError("Every canonical RX-P2 joint must declare finite limits.")
+        if torch.any(self.q_lo > self.q_hi):
+            raise ValueError("Joint limits must have lower <= upper")
+        bounded = ~continuous.to(self.device)
+        if not torch.isfinite(self.q_lo[bounded]).all() or not torch.isfinite(self.q_hi[bounded]).all():
+            raise ValueError("Every revolute joint must declare finite limits.")
 
     def forward_poses(self, p: torch.Tensor, R: torch.Tensor, q: torch.Tensor):
         """Return all link-origin positions/rotations in ``body_names`` order.
@@ -331,3 +299,23 @@ __all__ = [
     "RXP2_TRACKED_BODY_NAMES",
     "RXP2Kinematics",
 ]
+
+
+# Historical import boundary; the shared parser has no robot defaults.
+from mimic_baseline.tasks.supermimic.robots.rxp2.specification import (
+    RXP2_JOINT_NAMES, RXP2_TRACKED_BODY_NAMES, robot_spec as rxp2_spec,
+)
+
+
+class RXP2Kinematics(URDFKinematics):
+    """Compatibility preset for the original RX-P2 model."""
+    def __init__(self, urdf_path, device, *, joint_names=RXP2_JOINT_NAMES,
+                 tracked_body_names=RXP2_TRACKED_BODY_NAMES, root_body_name="base_link", action_dim=27):
+        from dataclasses import replace
+        spec = rxp2_spec()
+        if (tuple(joint_names), tuple(tracked_body_names), root_body_name, action_dim) != (
+            spec.joint_names, spec.tracked_body_names, spec.root_body_name, len(spec.action_indices)):
+            from mimic_baseline.tasks.supermimic.contracts.robot import RobotSpec
+            spec = RobotSpec(spec.robot_id, tuple(joint_names), tuple(joint_names[:action_dim]),
+                             root_body_name, tuple(tracked_body_names))
+        super().__init__(urdf_path, device, spec=spec)

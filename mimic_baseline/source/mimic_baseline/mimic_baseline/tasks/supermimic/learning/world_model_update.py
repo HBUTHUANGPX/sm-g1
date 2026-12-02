@@ -7,7 +7,6 @@ import torch
 import torch.nn as nn
 
 
-from mimic_baseline.tasks.supermimic.learning.models import WM_OUT
 
 
 from mimic_baseline.tasks.supermimic.learning.perception import (
@@ -197,7 +196,7 @@ class WorldModelUpdateMixin:
         latent_errors: list[torch.Tensor] = []
         scan_metrics: dict[str, torch.Tensor] = {}
         std = torch.maximum(self._norm_std(self.wm.out_norm), self._floor)
-        latent_std = std[..., WM_OUT:] if self.perception is not None else None
+        latent_std = std[..., self.layout.state_dim:] if self.perception is not None else None
         for step in range(window):
             mask = sample["mask"][:, step]
             if self.perception is None:
@@ -235,12 +234,12 @@ class WorldModelUpdateMixin:
                 latent_errors.append(
                     (latent_error / latent_std).square().mean(-1).mul(mask).sum()
                 )
-            normalized = (error[..., :WM_OUT] / std[..., :WM_OUT]) ** 2
+            normalized = (error[..., :self.layout.state_dim] / std[..., :self.layout.state_dim]) ** 2
             # Local raw-state SSE choice. Eq. (1) leaves state scaling unspecified;
             # the reference implementation instead uses inverse-variance weights.
-            losses.append((error[..., :WM_OUT].square().sum(-1) * mask).sum())
+            losses.append((error[..., :self.layout.state_dim].square().sum(-1) * mask).sum())
             normalized_errors.append((normalized.mean(-1) * mask).sum())
-            physical_errors.append((error[..., :WM_OUT].square().mean(-1) * mask).sum())
+            physical_errors.append((error[..., :self.layout.state_dim].square().mean(-1) * mask).sum())
         if self.perception is not None:
             # Two reconstruction terms, each evaluated once per window:
             #
@@ -505,13 +504,13 @@ class WorldModelUpdateMixin:
                     )
                 target = self._as_state(sample["s1"][:, step])
                 error = self.wm.state_error(state, target)
-                normalized = (error[..., :WM_OUT] / std[..., :WM_OUT]).square()
+                normalized = (error[..., :self.layout.state_dim] / std[..., :self.layout.state_dim]).square()
                 mask = sample["mask"][:, step]
                 denominator = mask.sum().clamp_min(1)
                 for horizon in horizons:
                     if step + 1 == horizon:
                         metrics[f"Model/physical_rmse_{horizon}"] = torch.sqrt(
-                            (error[..., :WM_OUT].square().mean(-1) * mask).sum()
+                            (error[..., :self.layout.state_dim].square().mean(-1) * mask).sum()
                             / denominator
                         )
                         metrics[f"Model/running_std_normalized_rmse_{horizon}"] = (
@@ -523,8 +522,8 @@ class WorldModelUpdateMixin:
                         "root_rot": slice(3, 9),
                         "root_linvel": slice(9, 12),
                         "root_angvel": slice(12, 15),
-                        "joint_pos": slice(15, 44),
-                        "joint_vel": slice(44, 73),
+                        "joint_pos": self.layout.joint_pos,
+                        "joint_vel": self.layout.joint_vel,
                     }
                     for name, group in groups.items():
                         metrics[f"Model/physical_{name}_rmse_{step + 1}"] = torch.sqrt(

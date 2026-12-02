@@ -28,7 +28,7 @@ from isaaclab.utils.configclass import configclass
 from mimic_baseline.robots.actuator_delay_buffer import ActuatorDelayBuffer
 
 
-class G1DelayedPDActuator(DelayedPDActuator):
+class ResetSafeDelayedPDActuator(DelayedPDActuator):
     """Original delay/reset contract with static effort limits, without a TN curve."""
 
     reset_sync_only = False
@@ -48,7 +48,11 @@ class G1DelayedPDActuator(DelayedPDActuator):
 
 
 @configclass
-class G1DelayedPDActuatorCfg(DelayedPDActuatorCfg):
-    class_type: type = G1DelayedPDActuator
+class ResetSafeDelayedPDActuatorCfg(DelayedPDActuatorCfg):
+    class_type: type = ResetSafeDelayedPDActuator
     min_delay: int = 0
     max_delay: int = 4
+
+
+G1DelayedPDActuator = ResetSafeDelayedPDActuator
+G1DelayedPDActuatorCfg = ResetSafeDelayedPDActuatorCfg

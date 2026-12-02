@@ -54,7 +54,9 @@ class CheckpointMixin:
             legacy_rng = local_rng
         else:
             legacy_rng = rank_rng_states[0]
+        from ..runtime.configuration import robot_contract
         checkpoint = {
+            "robot_contract": robot_contract(self.mdp.kin.spec, self.layout),
             "format": ("supermimic-" + self.cfg.robot_name.replace("_", "-") + "-v1"),
             "policy": self.policy.state_dict(),
             "wm": self.wm.state_dict(),
@@ -158,6 +160,8 @@ class CheckpointMixin:
         buffers accompany the weights. Replay, RNG, samplers and clocks stay new.
         """
         checkpoint = torch.load(path, map_location=self.device, weights_only=False)
+        from ..runtime.configuration import validate_robot_contract
+        validate_robot_contract(checkpoint, self.mdp.kin.spec, self.layout)
         if checkpoint.get("format") != (
             "supermimic-" + self.cfg.robot_name.replace("_", "-") + "-v1"
         ):
@@ -198,6 +202,8 @@ class CheckpointMixin:
         self, path: str | os.PathLike[str], *, restore_rng: bool = True
     ) -> dict[str, Any]:
         checkpoint = torch.load(path, map_location=self.device, weights_only=False)
+        from ..runtime.configuration import validate_robot_contract
+        validate_robot_contract(checkpoint, self.mdp.kin.spec, self.layout)
         if checkpoint.get("format") != (
             "supermimic-" + self.cfg.robot_name.replace("_", "-") + "-v1"
         ):

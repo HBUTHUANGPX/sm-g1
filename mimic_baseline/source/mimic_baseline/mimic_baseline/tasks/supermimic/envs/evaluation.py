@@ -5,17 +5,18 @@ from isaaclab.utils.configclass import configclass
 
 from ..evaluation.profiles import configure_evaluation
 from .configs.g1 import G1SuperMimicEnvCfg
+from .configs.tracking import TrackingEnvCfg
 from .manager_based import SuperMimicRLEnv
 
 
 @configclass
-class G1EvaluationEnvCfg(G1SuperMimicEnvCfg):
+class TrackingEvaluationEnvCfg(TrackingEnvCfg):
     evaluation_profile: str = "strict"
     evaluation_clip_steps: int = 1
     evaluation_execution: str = "reference"
 
 
-class G1EvaluationEnv(SuperMimicRLEnv):
+class TrackingEvaluationEnv(SuperMimicRLEnv):
     def __init__(self, cfg, **kwargs):
         configure_evaluation(
             cfg, cfg.evaluation_profile, longest_clip_steps=cfg.evaluation_clip_steps
@@ -47,3 +48,15 @@ class G1EvaluationEnv(SuperMimicRLEnv):
             # Do not just ignore done flags after the simulator has autoreset.
             self.cfg.terminations = {}
             self.termination_manager = TerminationManager({}, self)
+
+
+@configclass
+class G1EvaluationEnvCfg(TrackingEvaluationEnvCfg, G1SuperMimicEnvCfg):
+    robot_name: str = "g1"
+    torso_body_name: str = "torso_link"
+    actuator_type: str = "implicit"
+    max_delay: int = 0
+
+
+# Existing gym registration and public import keep the same implementation.
+G1EvaluationEnv = TrackingEvaluationEnv

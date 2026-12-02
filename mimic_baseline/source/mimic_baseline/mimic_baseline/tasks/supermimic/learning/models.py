@@ -10,6 +10,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 import torch
+
+from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
 from torch import nn
 
 from mimic_baseline.tasks.supermimic.core.mdp import (
@@ -148,6 +150,7 @@ class WorldModel(nn.Module):
         *,
         recovery_enabled: bool = False,
         action_dim: int = ACT_DIM,
+        layout: TaskLayout | None = None,
     ):
         super().__init__()
         if target_mode not in ("residual", "increment"):
@@ -159,11 +162,10 @@ class WorldModel(nn.Module):
         self.target_mode = target_mode
         self._heading = recovery_yaw_mat if recovery_enabled else yaw_mat
         self.latent_dim = int(latent_dim)
-        self.action_dim = int(action_dim)
-        if self.action_dim not in (27, 29):
-            raise ValueError("Supported action dimensions are RX-P2 27 and G1 29")
-        self.in_dim = INV_DIM + 2 * self.action_dim + XI_DIM + self.latent_dim
-        self.out_dim = WM_OUT + self.latent_dim
+        self.layout = layout or TaskLayout(29, tuple(range(action_dim)), 14)
+        self.action_dim = self.layout.action_dim
+        self.in_dim = self.layout.invariant_dim + 2 * self.action_dim + self.layout.xi_dim + self.latent_dim
+        self.out_dim = self.layout.state_dim + self.latent_dim
         self.net = _mlp(
             self.in_dim,
             hidden,
@@ -291,12 +293,12 @@ class WorldModel(nn.Module):
         x = self.in_norm(self.inputs(S, a, a_prev, xi_n, latent))
         normalized_delta = self.net(x)
         delta = normalized_delta * self.out_norm.std() + self.out_norm.mean
-        next_state = self._physical_step(S, delta[..., :WM_OUT])
+        next_state = self._physical_step(S, delta[..., :self.layout.state_dim])
         if not self.latent_dim:
             return next_state
         if latent is None:
             raise ValueError("a perception world model requires the current latent")
-        return next_state, latent + delta[..., WM_OUT:]
+        return next_state, latent + delta[..., self.layout.state_dim:]
 
     def _physical_step(
         self,
@@ -305,7 +307,7 @@ class WorldModel(nn.Module):
     ) -> tuple[torch.Tensor, ...]:
         """Apply the shared 73-D physical transition for all WM variants."""
         p, R, v, w, q, qd = S
-        dp, dr6, dv, dw, dq, dqd = delta.split((3, 6, 3, 3, NUM_J, NUM_J), dim=-1)
+        dp, dr6, dv, dw, dq, dqd = delta.split((3, 6, 3, 3, self.layout.num_joints, self.layout.num_joints), dim=-1)
         heading = self._heading(R)
         dt = CONTROL_DT if self.target_mode == "residual" else 0.0
         # Velocity first, then integrate position with the *updated* velocity:
@@ -377,6 +379,7 @@ class RecurrentWorldModel(WorldModel):
         recovery_enabled: bool = False,
     ):
         nn.Module.__init__(self)
+        self.layout = TaskLayout()  # Historical perception-only constructor.
         if target_mode not in ("residual", "increment"):
             raise ValueError(
                 f"target_mode must be 'residual' or 'increment', got {target_mode!r}"
@@ -443,6 +446,7 @@ class Policy(nn.Module):
         *,
         actor_relative_orientation: bool = False,
         action_dim: int = ACT_DIM,
+        layout: TaskLayout | None = None,
     ):
         super().__init__()
         if obs_dim <= 0 or goal_dim <= 0 or hist <= 0 or z_dim <= 0:
@@ -451,9 +455,8 @@ class Policy(nn.Module):
             raise ValueError(
                 f"perception_dim must be non-negative, got {perception_dim}"
             )
-        self.action_dim = int(action_dim)
-        if self.action_dim not in (27, 29):
-            raise ValueError("Supported action dimensions are RX-P2 27 and G1 29")
+        self.layout = layout or TaskLayout(29, tuple(range(action_dim)), 14)
+        self.action_dim = self.layout.action_dim
         self.obs_dim = int(obs_dim)
         self.goal_dim = int(goal_dim)
         self.hist = int(hist)

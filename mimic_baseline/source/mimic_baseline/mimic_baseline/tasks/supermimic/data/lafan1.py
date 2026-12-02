@@ -9,11 +9,19 @@ the original MotionLib recomputes tracked-body quantities through its URDF FK.
 from pathlib import Path
 import hashlib
 import io
+import json
 import tempfile
+from zipfile import BadZipFile
 import numpy as np
 import torch
 from mimic_baseline.tasks.supermimic.robots.g1.kinematics import G1_JOINT_NAMES
 from mimic_baseline.tasks.supermimic.core.rotations import quat_slerp, quat_to_mat, so3_log
+
+
+def _cache_contract():
+    return json.dumps(dict(robot="unitree_g1", joints=G1_JOINT_NAMES, root="pelvis",
+                           source_fps=30, target_fps=50, source_quaternion="xyzw",
+                           target_quaternion="wxyz", converter_version=1), sort_keys=True)
 
 
 def convert_clip(source, destination):
@@ -58,6 +66,7 @@ def convert_clip(source, destination):
         body_ang_vel_w=array(omega[:, None]),
         source_sha256=hashlib.sha256(source_bytes).hexdigest(),
         schema_version=np.int32(1),
+        conversion_contract=_cache_contract(),
     )
     with tempfile.NamedTemporaryFile(dir=destination.parent, suffix=".npz", delete=False) as stream:
         temporary = Path(stream.name)
@@ -79,10 +88,33 @@ def ensure_clip(source, destination):
                 str(cache["source_sha256"]) == digest
                 and int(cache["schema_version"]) == 1
                 and str(cache["robot_name"]) == "unitree_g1"
+                and str(cache["conversion_contract"]) == _cache_contract()
+                and tuple(cache["joint_names"]) == G1_JOINT_NAMES
+                and str(cache["quaternion_order"]) == "wxyz"
+                and tuple(cache["body_names"]) == ("pelvis",)
+                and cache["joint_pos"].ndim == 2
+                and cache["joint_pos"].shape[0] >= 2
             ):
+                from .motion import MotionLib
+                MotionLib._validate_fields(cache, str(destination), robot_name="unitree_g1")
                 return digest
-    except (OSError, ValueError, KeyError, EOFError):
+    except (OSError, ValueError, KeyError, EOFError, BadZipFile):
         pass
     convert_clip(source, destination)
     with np.load(destination, allow_pickle=False) as cache:
         return str(cache["source_sha256"])
+
+
+def prepare_inputs(args):
+    """Pinned G1 source adapter used by the generic training composition root."""
+    data = args.data_root.resolve()
+    sources = sorted((data / 'lafan1_g1').glob('*.csv'))
+    if args.clip_limit: sources = sources[:args.clip_limit]
+    if not sources: raise ValueError('No LAFAN1 G1 CSV files')
+    output = data / 'lafan1_manager_npz'
+    paths = []
+    for source in sources:
+        target = output / (source.stem + '.npz')
+        (convert_clip if args.mode == 'prepare' else ensure_clip)(source, target)
+        paths.append(target)
+    return paths, data / 'g1_description/g1_29dof_rev_1_0.urdf', data / 'g1_usd/g1_29dof/g1_29dof.usda'

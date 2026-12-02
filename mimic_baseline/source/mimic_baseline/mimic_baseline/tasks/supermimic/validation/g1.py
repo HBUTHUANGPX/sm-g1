@@ -10,11 +10,11 @@ def check_environment(env):
     from isaaclab.envs import ManagerBasedRLEnv
 
     assert isinstance(env.env, ManagerBasedRLEnv)
-    assert env.action_manager.total_action_dim == 29
+    assert env.action_manager.total_action_dim == env.mdp.layout.action_dim
     ids = torch.arange(env.N, device=env.device)
     frames = env.motion.clip_start[ids % len(env.motion.names)]
     env.reset(ids, frames=frames)
-    assert env.policy_observation().shape == (env.N, 93)
+    assert env.policy_observation().shape == (env.N, env.mdp.layout.obs_dim)
     kin = env.mdp.kin
     robot = env.scene["robot"]
     bp, bR, _, _ = kin.forward(*env.state())
@@ -33,7 +33,7 @@ def check_environment(env):
     assert partial_error < 1e-5, partial_error
     assert torch.equal(env.env.xi[1:], context_before[1:])
     assert torch.equal(robot.data.body_com_pose_b.torch[1:], com_before[1:])
-    com_expected = randomization._nominal_com[:, :3] + env.env.xi[:, 30:33]
+    com_expected = randomization._nominal_com[:, :3] + env.env.xi[:, env.mdp.layout.com]
     com_error = (robot.data.body_com_pose_b.torch[:, randomization.torso_id, :3] - com_expected).abs().max().item()
     assert com_error < 1e-6, com_error
     friction_error = None
@@ -47,13 +47,13 @@ def check_environment(env):
     for _ in range(4):
         manager = randomization._newton_manager
         time_before = manager._sim_time if manager is not None else None
-        tr = env.step(torch.zeros(env.N, 29, device=env.device))
+        tr = env.step(torch.zeros(env.N, env.mdp.layout.action_dim, device=env.device))
         if manager is not None:
             actual_control_dt = manager._sim_time - time_before
             assert abs(actual_control_dt - 0.02) < 1e-8, actual_control_dt
         assert torch.isfinite(tr["s1"]).all()
         ref = env.reference.sample(tr["ref_id"], tr["ref_phase"] + 1, bodies=True)
-        analytic = env.mdp.reward(unflatten_state(tr["s1"]), ref, tr["a"], tr["a_prev"])
+        analytic = env.mdp.reward(unflatten_state(tr["s1"], layout=env.mdp.layout), ref, tr["a"], tr["a_prev"])
         err = (analytic - tr["r"]).abs().max().item()
         reward_error = max(reward_error, err)
         assert err < 1e-5, err
@@ -104,8 +104,8 @@ def check_environment(env):
         "torso_com_max_error": com_error,
         "friction_max_error": friction_error,
         "num_envs": env.N,
-        "action_dim": 29,
-        "observation_dim": 93,
+        "action_dim": env.mdp.layout.action_dim,
+        "observation_dim": env.mdp.layout.obs_dim,
         "fk_position_max_m": pos_error,
         "fk_rotation_max": rot_error,
         "partial_reset_max_error": partial_error,
@@ -214,7 +214,7 @@ def check_recovery_environment(env):
             assert abs(armature - .03).max() < 1e-6
     for step in range(205):
         heads = [a.positions_delay_buffer._head for a in actuators] if delayed else []
-        tr = env.step(torch.zeros(env.N, 29, device=env.device))
+        tr = env.step(torch.zeros(env.N, env.mdp.layout.action_dim, device=env.device))
         assert torch.isfinite(tr["s1"]).all() and torch.isfinite(tr["r"]).all(), {"step":step, "bad_state_rows": (~torch.isfinite(tr["s1"]).all(-1)).nonzero().tolist(), "reward_finite":bool(torch.isfinite(tr["r"]).all()), "max_finite_state":tr["s1"][torch.isfinite(tr["s1"])].abs().max().item()}
         assert tr["recovery_role"].dtype == torch.bool
         transitions += int(tr["done"].sum())

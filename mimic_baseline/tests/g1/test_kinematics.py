@@ -1,10 +1,10 @@
 import torch
-from mimic_baseline.tasks.supermimic.core.kinematics import RXP2Kinematics
+from mimic_baseline.tasks.supermimic.core.kinematics import RXP2Kinematics, URDFKinematics
 from mimic_baseline.tasks.supermimic.robots.g1.kinematics import G1Kinematics, G1_JOINT_NAMES, G1_TRACKED_BODY_NAMES
 
 
 def make_urdf(tmp_path):
-    assert issubclass(G1Kinematics, RXP2Kinematics)
+    assert issubclass(G1Kinematics, URDFKinematics)
     assert len(G1_JOINT_NAMES) == len(set(G1_JOINT_NAMES)) == 29
     assert G1_JOINT_NAMES[-1] == "right_wrist_yaw_joint"
     bodies = list(G1_TRACKED_BODY_NAMES[1:])

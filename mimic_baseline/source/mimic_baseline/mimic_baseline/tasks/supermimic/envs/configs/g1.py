@@ -1,11 +1,11 @@
 """G1 configuration of the original SuperMimic ManagerBased environment."""
 
 from isaaclab.utils.configclass import configclass
-from mimic_baseline.tasks.supermimic.envs.configs.base import SuperMimicEnvCfg
+from .tracking import TrackingEnvCfg
 
 
 @configclass
-class G1SuperMimicEnvCfg(SuperMimicEnvCfg):
+class G1SuperMimicEnvCfg(TrackingEnvCfg):
     self_collisions: bool = True
     backend: str = "ovphysx"
     robot_name: str = "g1"
@@ -15,27 +15,6 @@ class G1SuperMimicEnvCfg(SuperMimicEnvCfg):
     min_delay: int = 0
     max_delay: int = 0
 
-    def __post_init__(self):
-        super().__post_init__()
-        if self.backend == "ovphysx":
-            from isaaclab_ov.physics import OvPhysxCfg
-
-            self.sim.physics = OvPhysxCfg()
-        elif self.backend == "newton":
-            from isaaclab_newton.physics import NewtonCfg, MJWarpSolverCfg
-
-            self.sim.physics = NewtonCfg(
-                solver_cfg=MJWarpSolverCfg(
-                    njmax=500, nconmax=128, cone="pyramidal", integrator="implicitfast", use_mujoco_contacts=True
-                ),
-                num_substeps=1,
-            )
-            # Custom delay buffers execute in Lab on every physics tick.
-            self.sim.use_newton_actuators = self.actuator_type == "implicit"
-            self.scene.robot.spawn.variants = {"Physics": "mujoco"}
-            self.scene.env_spacing = 0.0
-        else:
-            raise ValueError(f"Unknown backend: {self.backend}")
 
 
 @configclass

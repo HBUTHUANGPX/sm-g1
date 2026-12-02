@@ -33,7 +33,7 @@ def _probabilities(dt: float) -> tuple[float, float]:
     return min(max(dt / ROOT_TIME_CONSTANT, 0.), 1.), min(max(dt / ENDPOINT_TIME_CONSTANT, 0.), 1.)
 
 
-def recovery_provenance(enabled: bool, term_height=.20, term_tilt=.8, *, action_dim: int = 27) -> dict:
+def recovery_provenance(enabled: bool, term_height=.20, term_tilt=.8, *, action_dim: int = 27, layout=None) -> dict:
     """Describe the actual fixed scheme in checkpoints and the run config."""
 
     root_probability, endpoint_probability = _probabilities(CONTROL_DT)
@@ -61,7 +61,7 @@ def recovery_provenance(enabled: bool, term_height=.20, term_tilt=.8, *, action_
         "tracking_state": "post_step_state_and_next_reference",
         "critic_context": "role * clamp(200 - episode_age, 0, 200) / 200",
         "critic_extra_scalars": int(enabled),
-        "actor_observation_dim": 64 + action_dim,
+        "actor_observation_dim": layout.obs_dim if layout is not None else 64 + action_dim,
         "action_dim": action_dim,
         "actor_unchanged": True,
         "time_limit_semantics": "real_collection_truncation_only",

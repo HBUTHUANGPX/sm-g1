@@ -77,13 +77,20 @@ def preflight_inputs(saved, data_root):
     cfg = TrainingConfig(**values)
     cfg.validate()
     resolve_backend(None, saved)
+    from ..robots.registry import get_robot
+    from ..contracts.layouts import TrackingTaskSpec
+    from ..runtime.configuration import validate_robot_contract
+    if cfg.robot_name != "g1":
+        raise ValueError("This fixed LAFAN1 job requires the G1 preset; use the generic training/evaluation CLI for other robots")
+    spec, layout = TrackingTaskSpec(cfg.goal_joint_names, cfg.tracked_body_names).bind(get_robot('g1').specification(cfg))
+    validate_robot_contract(saved, spec, layout)
     with torch.random.fork_rng(devices=[]):
         kwargs = {"hidden": (64, 64)} if small else {}
         policy = Policy(
-            93,
-            73 * cfg.goal_frames,
+            layout.obs_dim,
+            layout.goal_width(cfg.goal_mode) * cfg.goal_frames,
             hist=cfg.hist,
-            action_dim=29,
+            layout=layout,
             actor_relative_orientation=cfg.actor_relative_orientation,
             **kwargs,
         )

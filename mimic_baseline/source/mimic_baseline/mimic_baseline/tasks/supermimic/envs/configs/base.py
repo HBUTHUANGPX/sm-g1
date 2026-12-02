@@ -255,6 +255,8 @@ class SuperMimicEnvCfg(ManagerBasedRLEnvCfg):
     height_scan_size: tuple[float, float] = HEIGHT_SCAN_SIZE
     height_scan_resolution: float = HEIGHT_SCAN_RESOLUTION
     robot_name: str = "rx_p2"
+    goal_joint_names: tuple[str, ...] | None = None
+    tracked_body_names: tuple[str, ...] | None = None
     action_dim: int = ACT_DIM
     torso_body_name: str = "waist_pitch_link"
     robot_urdf: str | None = None
@@ -266,31 +268,13 @@ class SuperMimicEnvCfg(ManagerBasedRLEnvCfg):
 
     def __post_init__(self):
         super().__post_init__()
-        if self.robot_name == "g1":
-            from mimic_baseline.tasks.supermimic.robots.g1.asset import (
-                make_g1_robot_cfg,
-            )
-
-            self.scene.robot, self.action_scale = make_g1_robot_cfg(
-                self.robot_usd,
-                self.robot_urdf,
-                actuator_type=self.actuator_type,
-                min_delay=self.min_delay,
-                max_delay=self.max_delay,
-                self_collisions=self.self_collisions,
-            )
-            self.actions.joint_pos.action_dim = self.action_dim
-            if self.ground_usd:
-                self.scene.ground.spawn.usd_path = self.ground_usd
-            return
-        self.scene.robot, self.action_scale = make_robot_cfg(
-            actuator_type=self.actuator_type,
-            min_delay=self.min_delay,
-            max_delay=self.max_delay,
-            neck_yaw=self.neck_yaw,
-            neck_pitch=self.neck_pitch,
-            **({"usd_path": self.robot_usd} if self.robot_usd is not None else {}),
-        )
-        for actuator_cfg in self.scene.robot.actuators.values():
-            if isinstance(actuator_cfg, DelayedTorqueSpeedPDActuatorCfg):
-                actuator_cfg.class_type = SuperMimicDelayedPDActuator
+        from mimic_baseline.tasks.supermimic.robots.registry import get_robot
+        preset = get_robot(self.robot_name)
+        spec = preset.specification(self)
+        self.action_dim = len(spec.action_indices)
+        self.scene.robot, self.action_scale = preset.asset(self)
+        if len(self.action_scale) != self.action_dim:
+            raise ValueError("Asset action scales must follow action_joint_names")
+        self.actions.joint_pos.action_dim = self.action_dim
+        if self.ground_usd:
+            self.scene.ground.spawn.usd_path = self.ground_usd
