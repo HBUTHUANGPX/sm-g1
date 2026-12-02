@@ -1,4 +1,4 @@
-"""G1 entry point using the ORIGINAL ManagerBased environment and Trainer.
+"""Robot-neutral entry point using the ORIGINAL ManagerBased environment and Trainer.
 
 This file only prepares inputs, composes existing components and invokes them.
 It contains no substitute simulator loop or learning algorithm.
@@ -10,8 +10,17 @@ import json
 import sys
 
 
-def main():
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    bootstrap = argparse.ArgumentParser(add_help=False)
+    bootstrap.add_argument("--config", type=Path)
+    selected, _ = bootstrap.parse_known_args(argv)
+    if selected.config:
+        from ..runtime.configuration import task_config_arguments
+        argv = task_config_arguments(selected.config) + argv
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--config", type=Path)
+    p.add_argument("--goal-mode", choices=("reference", "state_relative"), default=None)
     p.add_argument("--kinematics-execution", choices=("reference", "batched", "bounded", "lean"), default="reference")
     p.add_argument("--training-execution", choices=("reference", "grouped"), default="reference")
     p.add_argument("--fk-chunk-size", type=int, default=4096)
@@ -64,7 +73,7 @@ def main():
         "log_every",
     ):
         p.add_argument("--" + name.replace("_", "-"), type=int, default=None)
-    args = p.parse_args()
+    args = p.parse_args(argv)
     if args.kinematics_execution == "batched" and args.mode != "evaluate":
         p.error("Batched kinematics is supported only in evaluate mode")
     if args.mode != "evaluate" and args.evaluation_profile != "strict":
@@ -113,6 +122,7 @@ def main():
     from mimic_baseline.tasks.supermimic.learning.instrumentation import JsonlLogger
 
     settings = (
+        "goal_mode",
         "goal_joint_names",
         "tracked_body_names",
         "recovery_enabled",

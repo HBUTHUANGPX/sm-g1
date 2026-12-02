@@ -117,3 +117,45 @@ def validate_prepared_inputs(args, paths, urdf, usd):
     return {"operation": "validated" if args.motion_file else "converted",
             "validated_clips": len(motion.paths),
             "converted_clips": 0 if args.motion_file else len(motion.paths)}
+
+# Sections constrain responsibility without introducing another config framework.
+_TASK_CONFIG_FIELDS = {
+    "robot": {"robot", "robot_urdf", "robot_usd", "actuator_type", "max_delay"},
+    "data": {"data_root", "motion_file", "clip_limit"},
+    "task": {"goal_joint_names", "tracked_body_names", "recovery_enabled", "goal_mode"},
+    "algorithm": {"buffer_steps", "wm_batch", "wm_batches", "policy_batch", "horizon",
+                  "warmup_steps", "critic_epochs", "critic_minibatches"},
+    "execution": {"mode", "backend", "num_envs", "iterations", "log_dir", "resume",
+                  "small_model", "save_every", "log_every", "kinematics_execution",
+                  "training_execution", "fk_chunk_size"},
+    "evaluation": {"evaluation_profile", "evaluation_execution"},
+}
+
+
+def task_config_arguments(path):
+    """Translate sectioned JSON to the existing CLI; explicit CLI flags win."""
+    import json
+    from pathlib import Path
+    payload = json.loads(Path(path).read_text())
+    if not isinstance(payload, dict) or set(payload) - set(_TASK_CONFIG_FIELDS):
+        raise ValueError("Unknown task configuration section")
+    result = []
+    aliases = {"recovery_enabled": "recovery", "goal_joint_names": "goal-joints",
+               "tracked_body_names": "tracked-bodies"}
+    for section, values in payload.items():
+        if not isinstance(values, dict) or set(values) - _TASK_CONFIG_FIELDS[section]:
+            raise ValueError(f"Unknown or misplaced fields in {section}")
+        for key, value in values.items():
+            flag = aliases.get(key, key.replace("_", "-"))
+            if key in ("recovery_enabled", "small_model"):
+                if not isinstance(value, bool):
+                    raise ValueError(f"{key} must be a JSON boolean")
+                result.append("--" + ("" if value else "no-") + flag)
+            else:
+                if value is None or isinstance(value, (dict, bool)):
+                    raise ValueError(f"Invalid value for {key}")
+                items = value if isinstance(value, list) else [value]
+                if not items or any(isinstance(x, (list, dict, bool)) or x is None for x in items):
+                    raise ValueError(f"Invalid value for {key}")
+                result.extend(["--" + flag, *(str(x) for x in items)])
+    return result

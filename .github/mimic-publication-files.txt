@@ -162,3 +162,5 @@ docs/architecture.md
 docs/results/2026-12-02-multi-robot.md
 docs/results/2026-12-02-multi-robot.json
 mimic_baseline/tests/g1/test_preparation_validation.py
+scripts/supermimic.py
+mimic_baseline/tests/g1/test_task_configuration.py
