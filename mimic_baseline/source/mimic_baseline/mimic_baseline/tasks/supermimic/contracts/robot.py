@@ -46,9 +46,6 @@ class RobotSpec:
         if set(fixed) & set(self.action_joint_names):
             raise ValueError('Fixed servos cannot also be policy-controlled')
         if self.recovery_anchor is not None:
-            named_indices(self.tracked_body_names, (self.recovery_anchor,))
-            named_indices(self.tracked_body_names, self.recovery_feet)
-            named_indices(self.tracked_body_names, self.recovery_hands)
             if len(self.recovery_feet) != 2 or len(self.recovery_hands) != 2:
                 raise ValueError('Humanoid recovery requires two feet and two hands')
 
@@ -59,7 +56,7 @@ class RobotSpec:
     def recovery_indices(self):
         if self.recovery_anchor is None:
             raise ValueError(f'{self.robot_id} has no humanoid recovery roles')
-        return (self.tracked_body_names.index(self.recovery_anchor),
+        return (named_indices(self.tracked_body_names, (self.recovery_anchor,))[0],
                 named_indices(self.tracked_body_names, self.recovery_feet),
                 named_indices(self.tracked_body_names, self.recovery_hands))
 

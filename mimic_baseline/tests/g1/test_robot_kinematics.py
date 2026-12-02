@@ -36,3 +36,27 @@ def test_unsupported_joint_fails_before_execution(tmp_path):
     path,spec=fixture(tmp_path)
     path.write_text(path.read_text().replace('revolute','prismatic',1))
     with pytest.raises(ValueError,match='Unsupported'): URDFKinematics(path,'cpu',spec=spec)
+
+
+def test_nonunit_axis_pose_velocity_consistency(tmp_path):
+    path,spec=fixture(tmp_path)
+    path.write_text(path.read_text().replace('xyz="0 0 1"','xyz="0 0 2"'))
+    kin=URDFKinematics(path,'cpu',spec=spec)
+    p=torch.zeros(1,3);R=torch.eye(3)[None];q=torch.zeros(1,5);qd=torch.ones(1,5)
+    out=kin.forward(p,R,p,p,q,qd)
+    eps=1e-3
+    ahead=kin.forward(p,R,p,p,q+eps*qd,qd)
+    behind=kin.forward(p,R,p,p,q-eps*qd,qd)
+    torch.testing.assert_close(out[2],(ahead[0]-behind[0])/(2*eps),atol=1e-5,rtol=1e-4)
+
+
+def test_zero_axis_rejected(tmp_path):
+    path,spec=fixture(tmp_path)
+    path.write_text(path.read_text().replace('xyz="0 0 1"','xyz="0 0 0"',1))
+    with pytest.raises(ValueError,match='axis'): URDFKinematics(path,'cpu',spec=spec)
+
+
+def test_reversed_joint_limits_rejected(tmp_path):
+    path,spec=fixture(tmp_path)
+    path.write_text(path.read_text().replace('lower="-2" upper="2"','lower="2" upper="-2"',1))
+    with pytest.raises(ValueError,match='limits'): URDFKinematics(path,'cpu',spec=spec)

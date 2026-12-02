@@ -58,3 +58,13 @@ def test_contracts_freeze_inputs_and_reject_nonfinite_fixed_pose():
     indices=[1];layout=TaskLayout(2,indices,1);indices[0]=0
     assert layout.action_indices==(1,)
     with pytest.raises(ValueError): RobotSpec('tiny',('a','b'),('b',),'root',('root',),fixed_joint_positions=(('a',float('nan')),))
+
+
+def test_flat_tracking_can_select_bodies_without_recovery_roles():
+    from mimic_baseline.tasks.supermimic.contracts.layouts import TrackingTaskSpec
+    from mimic_baseline.tasks.supermimic.robots.g1.specification import robot_spec
+    robot=robot_spec()
+    selected,layout=TrackingTaskSpec(tracked_body_names=('pelvis',)).bind(robot)
+    assert layout.num_bodies==1 and selected.recovery_anchor=='torso_link'
+    with pytest.raises(ValueError): selected.recovery_indices()
+    assert robot.recovery_indices()[0]==7

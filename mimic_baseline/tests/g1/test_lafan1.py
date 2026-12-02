@@ -1,3 +1,4 @@
+import pytest
 import numpy as np
 import torch
 from mimic_baseline.tasks.supermimic.data.lafan1 import convert_clip
@@ -65,3 +66,17 @@ def test_changed_source_rebuilds_cache_and_invalid_source_preserves_old_file(tmp
     with pytest.raises(ValueError):
         ensure_clip(source, target)
     assert target.read_bytes() == saved
+
+
+@pytest.mark.parametrize('corruption',['zip','missing_array'])
+def test_corrupt_cache_is_rebuilt(tmp_path,corruption):
+    from mimic_baseline.tasks.supermimic.data.lafan1 import ensure_clip
+    source=tmp_path/'walk.csv';target=source.with_suffix('.npz')
+    raw=np.zeros((4,36));raw[:,6]=1
+    np.savetxt(source,raw,delimiter=',');ensure_clip(source,target)
+    if corruption=='zip': target.write_bytes(target.read_bytes()[:100])
+    else:
+        with np.load(target) as cache: values=dict(cache)
+        del values['joint_pos'];np.savez_compressed(target,**values)
+    ensure_clip(source,target)
+    with np.load(target) as cache: assert cache['joint_pos'].shape==(6,29)

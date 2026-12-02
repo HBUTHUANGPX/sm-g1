@@ -11,6 +11,7 @@ import hashlib
 import io
 import json
 import tempfile
+from zipfile import BadZipFile
 import numpy as np
 import torch
 from mimic_baseline.tasks.supermimic.robots.g1.kinematics import G1_JOINT_NAMES
@@ -90,8 +91,10 @@ def ensure_clip(source, destination):
                 and str(cache["conversion_contract"]) == _cache_contract()
                 and tuple(cache["joint_names"]) == G1_JOINT_NAMES
             ):
+                from .motion import MotionLib
+                MotionLib._validate_fields(cache, str(destination), robot_name="unitree_g1")
                 return digest
-    except (OSError, ValueError, KeyError, EOFError):
+    except (OSError, ValueError, KeyError, EOFError, BadZipFile):
         pass
     convert_clip(source, destination)
     with np.load(destination, allow_pickle=False) as cache:

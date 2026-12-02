@@ -52,7 +52,8 @@ class URDFKinematics:
         self.action_dim = len(self.action_indices)
         self.fixed_joint_positions = spec.fixed_joint_positions
         self.recovery_required_bodies = spec.recovery_required_bodies
-        if spec.recovery_anchor is not None:
+        recovery_names = (spec.recovery_anchor, *spec.recovery_feet, *spec.recovery_hands)
+        if spec.recovery_anchor is not None and all(name in spec.tracked_body_names for name in recovery_names):
             self.recovery_body_indices = spec.recovery_indices()
         self._parse_urdf()
 
@@ -153,12 +154,12 @@ class URDFKinematics:
             present_joints.add(joint_name)
             joint_indices.append(index)
             axis = joint.find("axis")
-            axes.append(
-                _parse_vector(
-                    None if axis is None else axis.attrib.get("xyz"),
-                    (1.0, 0.0, 0.0),
-                )
-            )
+            direction = _parse_vector(
+                None if axis is None else axis.attrib.get("xyz"), (1.0, 0.0, 0.0))
+            length = math.sqrt(sum(value * value for value in direction))
+            if not math.isfinite(length) or length < 1e-12:
+                raise ValueError(f"Joint {joint_name!r} has an invalid axis")
+            axes.append(tuple(value / length for value in direction))
             limit = joint.find("limit")
             if limit is not None and "lower" in limit.attrib:
                 lower[index] = float(limit.attrib["lower"])
@@ -185,6 +186,8 @@ class URDFKinematics:
         self.tracked_idx = tuple(
             ordered_links.index(name) for name in self.tracked_body_names
         )
+        if torch.any(self.q_lo > self.q_hi):
+            raise ValueError("Joint limits must have lower <= upper")
         if not torch.isfinite(self.q_lo).all() or not torch.isfinite(self.q_hi).all():
             raise ValueError("Every canonical joint must declare finite limits.")
 

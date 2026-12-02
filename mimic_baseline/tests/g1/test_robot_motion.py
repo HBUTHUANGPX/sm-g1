@@ -55,3 +55,18 @@ def test_motion_rejects_nonfinite_values(tmp_path):
     payload['joint_pos'][0,0]=np.nan
     np.savez(path,**payload)
     with pytest.raises(ValueError,match='finite'): MotionLib([path],kin,'cpu')
+
+
+@pytest.mark.parametrize('clean',[False,True])
+def test_small_robot_full_evaluation_uses_its_layout(tmp_path,clean):
+    from test_evaluation_profiles import FollowingEnv
+    from mimic_baseline.tasks.supermimic.evaluation.rollout import evaluate_tracking
+    path,kin=fixture(tmp_path)
+    motion=MotionLib([path,path],kin,'cpu')
+    env=FollowingEnv(motion)
+    env.a_prev=torch.zeros(2,2);env.xi=torch.zeros(2,9)
+    env.policy_observation=lambda:torch.zeros(2,18)
+    rows=evaluate_tracking(env,motion,SimpleNamespace(layout=motion.layout),
+        lambda h,g:torch.zeros(2,2),goal_frames=1,hist=2,use_original_lengths=True,no_termination=clean)
+    assert [row['steps'] for row in rows]==[2,2]
+    assert all(row['joint_rmse']==0 for row in rows)
