@@ -13,7 +13,6 @@ mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/action_boun
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/actuators.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/buffer.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/distributed.py
-mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/env.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/env_managed.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/g1.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/g1_env.py
@@ -85,7 +84,6 @@ mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/robots/g1/_
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/robots/rxp2/asset.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/robots/rxp2/__init__.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/randomization.py
-mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/legacy.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/__init__.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/actuators.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/manager_based.py
@@ -176,3 +174,4 @@ mimic_baseline/tests/g1/test_lean_kinematics.py
 mimic_baseline/tests/g1/test_reset_history_noise.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/joint_delay.py
 mimic_baseline/tests/g1/test_shared_joint_delay.py
+mimic_baseline/tests/g1/test_runtime_paths.py

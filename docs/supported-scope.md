@@ -17,10 +17,10 @@ original ManagerBased lifecycle.
 
 ## Retained interfaces
 
-- `env_managed`, other old module aliases and the four old CLI paths remain
+- `env_managed`, the remaining old module aliases and the four old CLI paths remain
   compatible. They have documentation/test consumers, so they are not dead code.
-- RX-P2 flat configuration and `TrackingSim` remain historical compatibility
-  surfaces. Their presence does not claim a runnable public RX-P2 asset bundle.
+- RX-P2 flat ManagerBased configuration remains a compatibility surface. Its
+  presence does not claim a runnable public RX-P2 asset bundle.
 - `G1Kinematics` reuses the original URDF kinematics implementation. Its RX-P2
   class name is not grounds for deletion.
 - Perception configuration fields and shared model/trainer helpers remain to
@@ -43,3 +43,18 @@ Independent joint delay primitives live in `envs/joint_delay.py`, shared by
 training and evaluation. The previous `evaluation.joint_delay` location only
 reexports the same objects. Native actuator batching remains in
 `envs/grouped_actuators.py`; the evaluation wrapper retains its evaluation guard.
+
+## TrackingSim retirement
+
+The non-ManagerBased `TrackingSim` implementation (`envs/legacy.py`) and its
+`env.py` alias are retired. Neither is referenced by the current production
+training/evaluation paths. This deliberately removes those two historical import
+paths; it does not replace them with a misleading alias to a different API.
+Source and fingerprints are retained at `4db3dfc5be379c256def9e3098fd11a6305e6797`
+and in the manifest's retired-contract section. Historical experiments can use
+that revision. `env_managed.py` continues to resolve to the original ManagerBased
+environment. All other old module aliases and four old CLI wrappers remain.
+
+Root discovery now uses the canonical `scripts/train_g1.py` plus source CLI,
+not the compatibility wrapper. Current operating examples use `scripts/`.
+This removes a hidden dependency without breaking external users of old scripts.

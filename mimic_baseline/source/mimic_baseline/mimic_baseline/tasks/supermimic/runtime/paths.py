@@ -4,7 +4,8 @@ from pathlib import Path
 
 def project_root():
     for parent in Path(__file__).resolve().parents:
-        if (parent / "mimic_baseline/scripts/supermimic/train_g1.py").is_file():
+        if ((parent / "scripts/train_g1.py").is_file()
+                and (parent / "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/cli/train.py").is_file()):
             return parent
     raise RuntimeError("Expected a source checkout or exported G1 release")
 
