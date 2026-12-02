@@ -9,11 +9,18 @@ the original MotionLib recomputes tracked-body quantities through its URDF FK.
 from pathlib import Path
 import hashlib
 import io
+import json
 import tempfile
 import numpy as np
 import torch
 from mimic_baseline.tasks.supermimic.robots.g1.kinematics import G1_JOINT_NAMES
 from mimic_baseline.tasks.supermimic.core.rotations import quat_slerp, quat_to_mat, so3_log
+
+
+def _cache_contract():
+    return json.dumps(dict(robot="unitree_g1", joints=G1_JOINT_NAMES, root="pelvis",
+                           source_fps=30, target_fps=50, source_quaternion="xyzw",
+                           target_quaternion="wxyz", converter_version=1), sort_keys=True)
 
 
 def convert_clip(source, destination):
@@ -58,6 +65,7 @@ def convert_clip(source, destination):
         body_ang_vel_w=array(omega[:, None]),
         source_sha256=hashlib.sha256(source_bytes).hexdigest(),
         schema_version=np.int32(1),
+        conversion_contract=_cache_contract(),
     )
     with tempfile.NamedTemporaryFile(dir=destination.parent, suffix=".npz", delete=False) as stream:
         temporary = Path(stream.name)
@@ -79,6 +87,8 @@ def ensure_clip(source, destination):
                 str(cache["source_sha256"]) == digest
                 and int(cache["schema_version"]) == 1
                 and str(cache["robot_name"]) == "unitree_g1"
+                and str(cache["conversion_contract"]) == _cache_contract()
+                and tuple(cache["joint_names"]) == G1_JOINT_NAMES
             ):
                 return digest
     except (OSError, ValueError, KeyError, EOFError):

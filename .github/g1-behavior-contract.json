@@ -228,23 +228,8 @@
     },
     {
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/data/motion.py",
-      "symbol": "MotionLib.__init__",
-      "sha256": "4e5612005b50df1c0a0291608b9961ab2ac356ec62bddf5d6a05a52c35231ced"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/data/motion.py",
       "symbol": "MotionLib.from_yaml",
       "sha256": "f8eb3d70199e27447557e10f2663d043f285f02aa41dfbc4bea43e398cf61eb7"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/data/motion.py",
-      "symbol": "MotionLib._load",
-      "sha256": "85f333aee1fc90aedfd48784e8935a36fb4ed6fa152b8333b36319e2b10d68b5"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/data/motion.py",
-      "symbol": "MotionLib._validate_fields",
-      "sha256": "8e7f2077a3583ccce81806336b5b56b2644b89b8e6b9967d8a1f765603c64923"
     },
     {
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/data/motion.py",
@@ -262,16 +247,6 @@
       "sha256": "d71c27c750df1c77a6577aa6051785a0e9d79989ade45b9582036e64907178db"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/data/motion.py",
-      "symbol": "MotionLib.goal",
-      "sha256": "5eaabe94229f202b93b3a614d894d45a61036b7a9aad793eea1c15b541e3198d"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/data/motion.py",
-      "symbol": "MotionLib.goal_state_relative",
-      "sha256": "0ac42c65c9aa51b19e951283de4610367d16ebfb8a9a0dc03018911e973a4309"
-    },
-    {
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/data/reference.py",
       "symbol": "ReferenceState.state",
       "sha256": "67ea550b3acc8cbfcc3a61e5ba537e8b9573a362e146674905cc577e8e0cc1fa"
@@ -285,11 +260,6 @@
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/data/reference.py",
       "symbol": "ReferenceState.detach",
       "sha256": "50cdb48b7e0514cda52291cd52ab7aed3ed9059d2bc5f4274871b5b7abdbfdba"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/data/reference.py",
-      "symbol": "ReferenceBatch.goal",
-      "sha256": "6ba8b2d16d51259621615f49d7bf372fffd78d20aa6b15943695592eaa160320"
     },
     {
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/data/reference.py",
@@ -313,11 +283,6 @@
     },
     {
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/data/reference.py",
-      "symbol": "StaticReference.sample",
-      "sha256": "b0e850e0c00da387f131d520b79ef8e31c7affbec582fb9900e78a52367435e2"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/data/reference.py",
       "symbol": "FixedReference.__init__",
       "sha256": "6a9e8c8e9675ddecf8be47401a85ea501c9a5de051b7d27287ba3d2380ed8df8"
     },
@@ -325,11 +290,6 @@
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/data/reference.py",
       "symbol": "FixedReference.locate",
       "sha256": "fad97d0421425714aff63f6ea279b6cd88cc59fbf75a30737a008fcbad846352"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/data/reference.py",
-      "symbol": "FixedReference.sample",
-      "sha256": "7a8777bce23b2e619c888cdc98ce0612c31193d89019a93f100a7b0540d7730c"
     },
     {
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/data/reference.py",
@@ -400,16 +360,6 @@
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/data/sampling.py",
       "symbol": "MasterySampler.metrics",
       "sha256": "1114dd69935caab691c36e869e69d67fa0aed6906ccbe1a2701f7f8c2e0fec0a"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/data/lafan1.py",
-      "symbol": "convert_clip",
-      "sha256": "b8e4e4ea00217ec76dd6b7e4ed2bec332cd5e267de36406e6fd406f86a7e5c60"
-    },
-    {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/data/lafan1.py",
-      "symbol": "ensure_clip",
-      "sha256": "3439d3f34e5fe4c33aade82c8ca874f101efcf912b31845385599ff1c7878037"
     },
     {
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/models.py",
@@ -2008,6 +1958,61 @@
           "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/world_model_update.py",
           "symbol": "WorldModelUpdateMixin.world_model_diagnostics",
           "sha256": "22333391127fc9fe8cbdcb14d76cdc559fd165e614292d13debc4dfca58e250e"
+        }
+      ]
+    },
+    {
+      "reason": "Explicit robot/task contracts; original hashes retained for audit, validated by multi-robot regression and native parity tests.",
+      "contracts": [
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/data/motion.py",
+          "symbol": "MotionLib.__init__",
+          "sha256": "4e5612005b50df1c0a0291608b9961ab2ac356ec62bddf5d6a05a52c35231ced"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/data/motion.py",
+          "symbol": "MotionLib._load",
+          "sha256": "85f333aee1fc90aedfd48784e8935a36fb4ed6fa152b8333b36319e2b10d68b5"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/data/motion.py",
+          "symbol": "MotionLib._validate_fields",
+          "sha256": "8e7f2077a3583ccce81806336b5b56b2644b89b8e6b9967d8a1f765603c64923"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/data/motion.py",
+          "symbol": "MotionLib.goal",
+          "sha256": "5eaabe94229f202b93b3a614d894d45a61036b7a9aad793eea1c15b541e3198d"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/data/motion.py",
+          "symbol": "MotionLib.goal_state_relative",
+          "sha256": "0ac42c65c9aa51b19e951283de4610367d16ebfb8a9a0dc03018911e973a4309"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/data/reference.py",
+          "symbol": "ReferenceBatch.goal",
+          "sha256": "6ba8b2d16d51259621615f49d7bf372fffd78d20aa6b15943695592eaa160320"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/data/reference.py",
+          "symbol": "StaticReference.sample",
+          "sha256": "b0e850e0c00da387f131d520b79ef8e31c7affbec582fb9900e78a52367435e2"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/data/reference.py",
+          "symbol": "FixedReference.sample",
+          "sha256": "7a8777bce23b2e619c888cdc98ce0612c31193d89019a93f100a7b0540d7730c"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/data/lafan1.py",
+          "symbol": "convert_clip",
+          "sha256": "b8e4e4ea00217ec76dd6b7e4ed2bec332cd5e267de36406e6fd406f86a7e5c60"
+        },
+        {
+          "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/data/lafan1.py",
+          "symbol": "ensure_clip",
+          "sha256": "3439d3f34e5fe4c33aade82c8ca874f101efcf912b31845385599ff1c7878037"
         }
       ]
     }

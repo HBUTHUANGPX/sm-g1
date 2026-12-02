@@ -128,6 +128,10 @@ def _scalar(data: np.lib.npyio.NpzFile, key: str) -> str:
     return value.decode("utf-8") if isinstance(value, bytes) else str(value)
 
 
+from mimic_baseline.tasks.supermimic.contracts.robot import named_indices
+from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
+
+
 class MotionLib:
     """Reference motions concatenated by clip into GPU tensors."""
 
@@ -141,7 +145,12 @@ class MotionLib:
             raise ValueError("At least one motion NPZ is required.")
         self.device = torch.device(device)
         self.kin = kin
-        self.action_dim = getattr(kin, "action_dim", 27)
+        self.layout = TaskLayout.from_kinematics(kin)
+        self.action_dim = self.layout.action_dim
+        self.action_indices = self.layout.action_indices
+        self.goal_indices = self.layout.goal_indices
+        self.spec = getattr(kin, "spec", None)
+        self.robot_id = self.spec.robot_id if self.spec else kin.robot_id
         self.root_body_name = getattr(kin, "root_body_name", "base_link")
         self.paths = tuple(str(Path(path).expanduser().resolve()) for path in paths)
         self.names = [Path(path).stem for path in self.paths]
@@ -203,13 +212,14 @@ class MotionLib:
 
         for path in self.paths:
             with np.load(path, allow_pickle=False) as data:
-                self._validate_fields(data, path, robot_name="unitree_g1" if self.root_body_name == "pelvis" else "mondo_rx_p2")
+                self._validate_fields(data, path, robot_name=self.robot_id)
                 file_joint_names = _names(data["joint_names"])
                 file_body_names = _names(data["body_names"])
-                joint_order = [
-                    file_joint_names.index(name) for name in self.kin.joint_names[:self.action_dim]
-                ]
-                root_index = file_body_names.index(self.root_body_name)
+                fixed = dict(self.spec.fixed_joint_positions) if self.spec else dict(getattr(self.kin, "fixed_joint_positions", ()))
+                required_names = tuple(name for name in self.kin.joint_names if name not in fixed)
+                joint_order = named_indices(file_joint_names, required_names)
+                canonical_order = named_indices(self.kin.joint_names, required_names)
+                root_index = named_indices(file_body_names, (self.root_body_name,))[0]
 
                 joint_pos = np.asarray(data["joint_pos"], dtype=np.float32)
                 joint_vel = np.asarray(data["joint_vel"], dtype=np.float32)
@@ -233,8 +243,10 @@ class MotionLib:
 
             joint_q = np.zeros((frame_count, len(self.kin.joint_names)), dtype=np.float32)
             joint_qd = np.zeros_like(joint_q)
-            joint_q[:, :self.action_dim] = joint_pos[:, joint_order]
-            joint_qd[:, :self.action_dim] = joint_vel[:, joint_order]
+            joint_q[:, canonical_order] = joint_pos[:, joint_order]
+            joint_qd[:, canonical_order] = joint_vel[:, joint_order]
+            for name, value in fixed.items():
+                joint_q[:, self.kin.joint_names.index(name)] = value
             joint_q_parts.append(joint_q)
             joint_qd_parts.append(joint_qd)
             # Copy only the base-link slices so the much larger per-body NPZ
@@ -284,14 +296,14 @@ class MotionLib:
         packed = source_packed[source_frames]
         padding = offsets >= original_lengths
         packed[:, 7:13].masked_fill_(padding[:, None], 0.0)
-        packed[:, 42:71].masked_fill_(padding[:, None], 0.0)
+        packed[:, 13+self.layout.num_joints:13+2*self.layout.num_joints].masked_fill_(padding[:, None], 0.0)
         del source_packed, source_frames, offsets, original_lengths, padding
         self.root_p = packed[:, 0:3]
         root_quat = packed[:, 3:7]
         self.root_v = packed[:, 7:10]
         self.root_w = packed[:, 10:13]
-        self.q = packed[:, 13:42]
-        self.qd = packed[:, 42:71]
+        self.q = packed[:, 13:13+self.layout.num_joints]
+        self.qd = packed[:, 13+self.layout.num_joints:13+2*self.layout.num_joints]
         load_root_R = quat_to_mat(root_quat.double())
         self.root_R = load_root_R.float()
 
@@ -346,10 +358,22 @@ class MotionLib:
         missing = sorted(required - set(data.files))
         if missing:
             raise ValueError(f"Motion file {path} is missing fields: {missing}.")
+        frames = np.asarray(data["joint_pos"]).shape[0]
+        shapes = {"joint_pos": (frames, len(data["joint_names"])),
+                  "joint_vel": (frames, len(data["joint_names"]))}
+        for field, width in (("body_pos_w", 3), ("body_quat_w", 4),
+                             ("body_lin_vel_w", 3), ("body_ang_vel_w", 3)):
+            shapes[field] = (frames, len(data["body_names"]), width)
+        for field, shape in shapes.items():
+            value = np.asarray(data[field])
+            if value.shape != shape or not np.isfinite(value).all():
+                raise ValueError(f"Motion {field} must be finite with shape {shape}: {path}")
+        if (np.linalg.norm(data["body_quat_w"], axis=-1) < 1e-8).any():
+            raise ValueError(f"Zero quaternion in {path}")
         fps = float(np.asarray(data["fps"]).reshape(-1)[0])
         if not np.isclose(fps, 50.0):
             raise ValueError(f"Motion file {path} has fps={fps}, expected 50.")
-        if not _scalar(data, "robot_name").startswith(robot_name):
+        if _scalar(data, "robot_name") != robot_name:
             raise ValueError(f"Motion file {path} does not match robot {robot_name}.")
 
     def _build_bins(self) -> None:
@@ -408,12 +432,12 @@ class MotionLib:
                 mat_to_6d(heading_transpose @ self.root_R[future]),
                 self.root_v_local[future],
                 self.root_w_local[future],
-                self.q[future][..., :self.action_dim],
-                self.qd[future][..., :self.action_dim] * 0.1,
+                self.q[future][..., getattr(self, "goal_indices", tuple(range(self.action_dim)))],
+                self.qd[future][..., getattr(self, "goal_indices", tuple(range(self.action_dim)))] * 0.1,
             ),
             dim=-1,
         )
-        return features.reshape(f.shape + ((15 + 2 * self.action_dim) * K,))
+        return features.reshape(f.shape + ((15 + 2 * len(getattr(self, "goal_indices", range(self.action_dim)))) * K,))
 
     def goal_state_relative(
         self, f: torch.Tensor, K: int, R_actual: torch.Tensor
@@ -429,13 +453,13 @@ class MotionLib:
         )
         features = torch.cat(
             (
-                self.q[future][..., :self.action_dim],
-                self.qd[future][..., :self.action_dim] * 0.1,
+                self.q[future][..., getattr(self, "goal_indices", tuple(range(self.action_dim)))],
+                self.qd[future][..., getattr(self, "goal_indices", tuple(range(self.action_dim)))] * 0.1,
                 mat_to_6d(relative_rotation),
             ),
             dim=-1,
         )
-        return features.reshape(f.shape + ((6 + 2 * self.action_dim) * K,))
+        return features.reshape(f.shape + ((6 + 2 * len(getattr(self, "goal_indices", range(self.action_dim)))) * K,))
 
 
 __all__ = ["BIN_FRAMES", "CONTROL_DT", "MotionLib"]

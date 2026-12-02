@@ -89,6 +89,9 @@ def _rpy_to_matrix(rpy: tuple[float, float, float]) -> torch.Tensor:
 class RXP2Kinematics:
     """Analytic RX-P2 link-origin FK for the canonical 27 body joints plus neck."""
 
+    robot_id = "mondo_rx_p2"
+    fixed_joint_positions = (("neck_yaw_joint", 0.0), ("neck_pitch_joint", 0.0))
+
     def __init__(self, urdf_path: str | Path, device: str | torch.device, *,
                  joint_names=RXP2_JOINT_NAMES, tracked_body_names=RXP2_TRACKED_BODY_NAMES,
                  root_body_name="base_link", action_dim=27):

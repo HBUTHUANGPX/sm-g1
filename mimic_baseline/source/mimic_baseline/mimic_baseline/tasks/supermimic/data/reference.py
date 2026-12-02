@@ -58,6 +58,7 @@ class ReferenceBatch:
     source_frame: torch.Tensor | None = None
     scene_id: torch.Tensor | None = None
     action_dim: int = 27
+    goal_indices: tuple[int, ...] | None = None
 
     def goal(
         self, mode: str = "reference", rotation: torch.Tensor | None = None
@@ -76,8 +77,8 @@ class ReferenceBatch:
                     mat_to_6d(heading_transpose @ future.R),
                     future.v_local,
                     future.w_local,
-                    future.q[..., :self.action_dim],
-                    future.qd[..., :self.action_dim] * 0.1,
+                    future.q[..., self.goal_indices if self.goal_indices is not None else slice(None, self.action_dim)],
+                    future.qd[..., self.goal_indices if self.goal_indices is not None else slice(None, self.action_dim)] * 0.1,
                 ),
                 dim=-1,
             )
@@ -87,8 +88,8 @@ class ReferenceBatch:
             relative_rotation = rotation.transpose(-1, -2).unsqueeze(-3) @ future.R
             features = torch.cat(
                 (
-                    future.q[..., :self.action_dim],
-                    future.qd[..., :self.action_dim] * 0.1,
+                    future.q[..., self.goal_indices if self.goal_indices is not None else slice(None, self.action_dim)],
+                    future.qd[..., self.goal_indices if self.goal_indices is not None else slice(None, self.action_dim)] * 0.1,
                     mat_to_6d(relative_rotation),
                 ),
                 dim=-1,
@@ -157,6 +158,7 @@ class StaticReference:
             future = self._state(future_frames)
         return ReferenceBatch(
             action_dim=getattr(self.catalog, "action_dim", 27),
+            goal_indices=getattr(self.catalog, "goal_indices", None),
             now=now,
             future=future,
             valid=(offsets >= 0) & (offsets < last),
@@ -218,6 +220,7 @@ class FixedReference:
             )
         return ReferenceBatch(
             action_dim=getattr(self.catalog, "action_dim", 27),
+            goal_indices=getattr(self.catalog, "goal_indices", None),
             now=now,
             future=future,
             valid=torch.ones_like(offsets, dtype=torch.bool),
