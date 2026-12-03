@@ -36,9 +36,8 @@ from mimic_baseline.tasks.supermimic.envs.simulation import GROUND_PLANE_USD, ma
 
 from mimic_baseline.tasks.supermimic.envs.mdp.commands import SuperMimicMotionCommandCfg
 
-from mimic_baseline.tasks.supermimic.core.mdp import ACT_DIM, RELATIVE_ORIENTATION_NOISE
-
-from mimic_baseline.tasks.supermimic.data.motion import CONTROL_DT
+from mimic_baseline.tasks.supermimic.core.configuration import DEFAULT_MDP_CFG, DEFAULT_TIMING_CFG
+from mimic_baseline.tasks.supermimic.core.mdp import ACT_DIM
 
 from mimic_baseline.tasks.supermimic.learning.perception import (
     HEIGHT_SCAN_RESOLUTION,
@@ -49,9 +48,8 @@ from mimic_baseline.tasks.supermimic.robots.rxp2.asset import make_robot_cfg
 
 _MDP = "mimic_baseline.tasks.supermimic.envs.mdp"
 
-PHYSICS_DT = 0.005
-
-DECIMATION = 4
+PHYSICS_DT = DEFAULT_TIMING_CFG.physics_dt
+DECIMATION = DEFAULT_TIMING_CFG.decimation
 
 ENV_SPACING = 2.5
 
@@ -96,7 +94,8 @@ class SuperMimicObservationsCfg:
         ref_root_rot6d_in_root = ObservationTermCfg(
             func=f"{_MDP}.observations:ref_root_rot6d_in_root",
             noise=UniformNoiseCfg(
-                n_min=-RELATIVE_ORIENTATION_NOISE, n_max=RELATIVE_ORIENTATION_NOISE
+                n_min=-DEFAULT_MDP_CFG.noise.relative_orientation,
+                n_max=DEFAULT_MDP_CFG.noise.relative_orientation,
             ),
         )
         concatenate_terms = True
@@ -120,7 +119,7 @@ class SuperMimicActionCfg:
 
 @configclass
 class SuperMimicCommandCfg:
-    motion = SuperMimicMotionCommandCfg(step_dt=CONTROL_DT, gamma=0.99)
+    motion = SuperMimicMotionCommandCfg(step_dt=DEFAULT_TIMING_CFG.control_dt, gamma=0.99)
 
 
 @configclass

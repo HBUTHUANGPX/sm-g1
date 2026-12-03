@@ -15,7 +15,6 @@ import torch
 from isaaclab.managers import CommandTerm, CommandTermCfg
 from isaaclab.utils.configclass import configclass
 
-from mimic_baseline.tasks.supermimic.core.kinematics import RXP2_JOINT_NAMES
 from mimic_baseline.tasks.supermimic.core.mdp import MAX_STEP_REWARD
 from mimic_baseline.tasks.supermimic.data.sampling import MasterySampler
 
@@ -88,6 +87,7 @@ class SuperMimicMotionCommand(CommandTerm):
             self._recovery_placement = RecoveryPlacement(
                 self.mdp.kin, self.robot.cfg.spawn.usd_path,
                 physics_variant="mujoco" if getattr(env.cfg, "backend", None) == "newton" else None,
+                recovery_cfg=self.mdp.mdp_cfg.recovery,
             )
             self._recovery_roll_axis = self.default_q.new_tensor((1., 0., 0.))
             self._recovery_pitch_axis = self.default_q.new_tensor((0., 1., 0.))
@@ -239,10 +239,10 @@ class SuperMimicMotionCommand(CommandTerm):
             joint_pos = joint_pos + torch.empty_like(joint_pos).uniform_(-RESET_JOINT, RESET_JOINT)
         self.recovery_role[env_ids] = False
         if self.recovery_enabled and self.reset_noise:
-            from mimic_baseline.tasks.supermimic.core.recovery import RECOVERY_PROBABILITY
+            recovery_cfg = self.mdp.mdp_cfg.recovery
             from mimic_baseline.tasks.supermimic.core.rotations import axis_angle_to_mat, yaw_mat
 
-            role = torch.rand(count, device=device) < RECOVERY_PROBABILITY
+            role = torch.rand(count, device=device) < recovery_cfg.reset_probability
             self.recovery_role[env_ids] = role
             roll_pitch = torch.empty(count, 2, device=device).uniform_(-torch.pi, torch.pi)
             recovered_rotation = (
@@ -394,13 +394,15 @@ class SuperMimicMotionCommand(CommandTerm):
         reset_ids = (terminated | truncated).nonzero(as_tuple=False).squeeze(-1)
         episode_lengths = lengths[reset_ids]
         if reset_ids.numel() > 0:
+            max_step_reward = self.mdp.mdp_cfg.reward.max_step_reward(self.mdp.mdp_cfg.timing)
             self.last_episode_metrics = {
                 "ep_len": episode_lengths,
-                "ep_ret_norm": self.ep_ret[reset_ids] / (episode_lengths * MAX_STEP_REWARD),
+                "ep_ret_norm": self.ep_ret[reset_ids] / (episode_lengths * max_step_reward),
             }
 
+        max_step_reward = self.mdp.mdp_cfg.reward.max_step_reward(self.mdp.mdp_cfg.timing)
         self.sampler.record_step(
-            self.time_steps, (tracking_reward / MAX_STEP_REWARD).clamp(0.0, 1.0),
+            self.time_steps, (tracking_reward / max_step_reward).clamp(0.0, 1.0),
             terminated, truncated,
             **({"active_mask": ~self.plan_controller.enabled}
                if self.plan_controller is not None else {}),

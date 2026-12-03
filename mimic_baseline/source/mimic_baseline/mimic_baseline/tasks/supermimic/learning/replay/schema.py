@@ -16,7 +16,6 @@ import torch
 from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
 import torch.distributed as dist
 
-from mimic_baseline.tasks.supermimic.core.mdp import ACT_DIM, OBS_DIM, STATE_DIM, XI_DIM
 from mimic_baseline.tasks.supermimic.learning.perception import (
     DEPTH_SHAPE,
     HEIGHT_SCAN_DIM,
@@ -34,19 +33,25 @@ class NoMixedReplayCandidates(RuntimeError):
     """At least one rank cannot sample this mixed-replay update safely."""
 
 
-FIELDS: Fields = {
-    "s": ((STATE_DIM,), torch.float32),
-    "s1": ((STATE_DIM,), torch.float32),
-    "a": ((ACT_DIM,), torch.float32),
-    "a_prev": ((ACT_DIM,), torch.float32),
-    "xi": ((XI_DIM,), torch.float32),
+def fields_for_layout(layout: TaskLayout) -> Fields:
+    """Build the physical replay schema from explicit robot/task dimensions."""
+    return {
+    "s": ((layout.state_dim,), torch.float32),
+    "s1": ((layout.state_dim,), torch.float32),
+    "a": ((layout.action_dim,), torch.float32),
+    "a_prev": ((layout.action_dim,), torch.float32),
+    "xi": ((layout.xi_dim,), torch.float32),
     "f": ((), torch.long),
     "ref_id": ((), torch.long),
     "ref_phase": ((), torch.long),
     "scene_id": ((), torch.long),
     "ep_step": ((), torch.int32),
     "done": ((), torch.bool),
-}
+    }
+
+
+# Compatibility export for callers that only need the default G1 schema.
+FIELDS: Fields = fields_for_layout(TaskLayout())
 
 # Perception is stored raw, never as an encoded latent: the encoder is trained
 # jointly, so a latent written at collection time means something different by

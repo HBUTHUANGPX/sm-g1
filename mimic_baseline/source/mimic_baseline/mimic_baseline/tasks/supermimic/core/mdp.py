@@ -2,14 +2,20 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import replace
 
 import torch
 
 from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
 
 from typing import TYPE_CHECKING
-from mimic_baseline.tasks.supermimic.data.motion import CONTROL_DT
+from mimic_baseline.tasks.supermimic.core.configuration import (
+    DEFAULT_MDP_CFG,
+    DomainRandRangesCfg,
+    MdpCfg,
+    ObsNoiseCfg,
+    RewardCfg,
+)
 if TYPE_CHECKING:
     from mimic_baseline.tasks.supermimic.core.kinematics import RXP2Kinematics
     from mimic_baseline.tasks.supermimic.data.motion import MotionLib
@@ -17,44 +23,22 @@ from mimic_baseline.tasks.supermimic.data.reference import ReferenceBatch, ensur
 from mimic_baseline.tasks.supermimic.core.rotations import mat_to_6d, rot6d_to_mat, rot_angle_sq, yaw_mat
 
 
-ACT_DIM = 27
-NUM_J = 29
-# p(3) + rot6d(6) + v(3) + w(3) + q(29) + qd(29)
-STATE_DIM = 73
-OBS_DIM = 91
-XI_DIM = 33
-INV_DIM = 71
 RELATIVE_ORIENTATION_DIM = 6
-RELATIVE_ORIENTATION_NOISE = 0.05
-CRITIC_EXTRA = 29 + 14 * 3 + 3 + 6 + XI_DIM
-MAX_STEP_REWARD = 5.0 * CONTROL_DT
+RELATIVE_ORIENTATION_NOISE = DEFAULT_MDP_CFG.noise.relative_orientation
 
-
-@dataclass
-class RewardCfg:
-    """Table A.2 widths, weights, limits, and termination thresholds."""
-
-    body_pos_std: float = 0.3
-    body_ori_std: float = 0.4
-    body_linvel_std: float = 1.0
-    body_angvel_std: float = 3.14
-    root_pos_std: float = 0.3
-    root_ori_std: float = 0.4
-    w_action_rate: float = -0.1
-    w_joint_limit: float = -2.0
-    soft_limit_factor: float = 0.9
-    # Paper Appendix A: root height error 0.25 m, gravity-z difference 0.8.
-    term_height: float = 0.20
-    term_tilt: float = 0.8
-
-
-OBS_NOISE = torch.tensor(
-    [0.01] * NUM_J
-    + [0.5] * NUM_J
-    + [0.2] * 3
-    + [0.05] * 3
-    + [0.0] * ACT_DIM
-)
+# Compatibility values are derived from the default TaskLayout.  Production
+# code below uses the explicit layout; these aliases are retained only for old
+# imports and checkpoint tooling.
+_DEFAULT_LAYOUT = TaskLayout()
+ACT_DIM = _DEFAULT_LAYOUT.action_dim
+NUM_J = _DEFAULT_LAYOUT.num_joints
+STATE_DIM = _DEFAULT_LAYOUT.state_dim
+OBS_DIM = _DEFAULT_LAYOUT.obs_dim
+XI_DIM = _DEFAULT_LAYOUT.xi_dim
+INV_DIM = _DEFAULT_LAYOUT.invariant_dim
+CRITIC_EXTRA = _DEFAULT_LAYOUT.critic_dim - _DEFAULT_LAYOUT.invariant_dim
+MAX_STEP_REWARD = DEFAULT_MDP_CFG.reward.max_step_reward(DEFAULT_MDP_CFG.timing)
+OBS_NOISE = DEFAULT_MDP_CFG.noise.vector(_DEFAULT_LAYOUT)
 
 
 def flatten_state(
@@ -118,18 +102,16 @@ def relative_root_orientation(actual: torch.Tensor, reference: torch.Tensor) -> 
     return mat_to_6d(actual.transpose(-1, -2) @ reference)
 
 
-def normalize_xi(xi: torch.Tensor, *, layout: TaskLayout = TaskLayout()) -> torch.Tensor:
+def normalize_xi(
+    xi: torch.Tensor,
+    *,
+    layout: TaskLayout = TaskLayout(),
+    ranges: DomainRandRangesCfg = DEFAULT_MDP_CFG.domain_randomization,
+) -> torch.Tensor:
     """Normalize Table A.3 domain-randomization parameters."""
     if xi.shape[-1] != layout.xi_dim:
         raise ValueError(f"Expected xi width {layout.xi_dim}, got {xi.shape[-1]}.")
-    return torch.cat(
-        (
-            (xi[..., :1] - 0.75) / 0.45,
-            xi[..., layout.calibration] / 0.01,
-            xi[..., layout.com] / 0.05,
-        ),
-        dim=-1,
-    )
+    return ranges.normalize(xi, layout)
 
 
 class MDP:
@@ -140,10 +122,11 @@ class MDP:
         kin: RXP2Kinematics,
         motion: MotionLib,
         default_q: torch.Tensor,
-        cfg: RewardCfg = RewardCfg(),
+        cfg: RewardCfg = DEFAULT_MDP_CFG.reward,
         *,
         recovery_enabled: bool = False,
         reference=None,
+        mdp_cfg: MdpCfg = DEFAULT_MDP_CFG,
     ) -> None:
         self.layout = TaskLayout.from_kinematics(kin)
         if default_q.shape[-1] != self.layout.num_joints:
@@ -155,6 +138,10 @@ class MDP:
         self.motion = self.reference.catalog
         self.default_q = default_q
         self.cfg = cfg
+        self.mdp_cfg = mdp_cfg if cfg is mdp_cfg.reward else replace(mdp_cfg, reward=cfg)
+        self.timing = self.mdp_cfg.timing
+        self.noise_cfg = self.mdp_cfg.noise
+        self.domain_rand_cfg = self.mdp_cfg.domain_randomization
         self.recovery_enabled = bool(recovery_enabled)
         bounded = torch.isfinite(kin.q_lo) & torch.isfinite(kin.q_hi)
         lower = torch.where(bounded, kin.q_lo, 0.0)
@@ -165,10 +152,9 @@ class MDP:
         self.soft_hi = midpoint + half_range * cfg.soft_limit_factor
         self.soft_lo = torch.where(bounded, self.soft_lo, -torch.inf)
         self.soft_hi = torch.where(bounded, self.soft_hi, torch.inf)
-        self.obs_noise = torch.tensor(
-            [0.01]*self.layout.num_joints + [0.5]*self.layout.num_joints
-            + [0.2]*3 + [0.05]*3 + [0.0]*self.action_dim,
-            device=default_q.device, dtype=torch.float32)
+        self.obs_noise = self.noise_cfg.vector(
+            self.layout, device=default_q.device, dtype=torch.float32
+        )
 
     def obs(
         self,
@@ -262,11 +248,11 @@ class MDP:
             tracking
             + cfg.w_action_rate * action_rate
             + cfg.w_joint_limit * joint_limit_error
-        ) * CONTROL_DT
+        ) * self.timing.control_dt
         if not terms:
             return reward
         return reward, {
-            "track": tracking * CONTROL_DT,
+            "track": tracking * self.timing.control_dt,
             "e_body_pos": body_position_error,
             "e_body_ori": body_orientation_error,
             "e_body_linvel": body_linear_velocity_error,
@@ -286,12 +272,12 @@ class MDP:
     ) -> torch.Tensor:
         """Return raw hard tracking failures; only the real manager samples them."""
         if self.recovery_enabled:
-            from mimic_baseline.tasks.supermimic.core.recovery import ENDPOINT_THRESHOLD
+            endpoint_threshold = self.mdp_cfg.recovery.endpoint_threshold
 
             errors = self.tracking_errors(state, reference, body_state=body_state)
             raw = torch.cat((errors[..., :1] > self.cfg.term_height,
                              errors[..., 1:2] > self.cfg.term_tilt,
-                             errors[..., 2:] > ENDPOINT_THRESHOLD), -1)
+                             errors[..., 2:] > endpoint_threshold), -1)
             return raw.any(-1)
         p, rotation = state[0], state[1]
         reference_p = reference.now.p.detach()
@@ -322,6 +308,7 @@ class MDP:
             return soft_tracking_hazard(
                 self.tracking_errors(state, reference, body_state=body_state), recovery_role, ep_step,
                 term_height=self.cfg.term_height, term_tilt=self.cfg.term_tilt,
+                recovery_cfg=self.mdp_cfg.recovery, timing=self.timing,
             )
         p, rotation = state[0], state[1]
         reference_p = reference.now.p.detach()

@@ -16,14 +16,14 @@ import torch
 from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
 import torch.distributed as dist
 
-from mimic_baseline.tasks.supermimic.core.mdp import ACT_DIM, OBS_DIM, STATE_DIM, XI_DIM
+from mimic_baseline.tasks.supermimic.core.mdp import ACT_DIM
 from mimic_baseline.tasks.supermimic.learning.perception import (
     DEPTH_SHAPE,
     HEIGHT_SCAN_DIM,
 )
 
 
-from .schema import Fields, FIELDS, PERCEPTION_FIELDS, RECURRENT_FIELDS, NoPMGDecisionSeeds, NoMixedReplayCandidates
+from .schema import Fields, PERCEPTION_FIELDS, RECURRENT_FIELDS, NoPMGDecisionSeeds, NoMixedReplayCandidates, fields_for_layout
 from . import indexing, sampling
 
 class ReplayBuffer:
@@ -81,8 +81,8 @@ class ReplayBuffer:
         self.sampling_metrics: dict[str, torch.Tensor] = {}
 
         # This is the only replay allocation; insertion and sampling reuse it.
-        schema = dict(FIELDS)
         self.layout = layout or TaskLayout(29, tuple(range(action_dim)), 14)
+        schema = fields_for_layout(self.layout)
         action_dim = self.layout.action_dim
         self.action_dim = action_dim
         for name in ("s", "s1"):
