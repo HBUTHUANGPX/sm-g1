@@ -6,9 +6,9 @@ def build_g1_models(cfg, *, small_model=False):
 
 
 def build_models(cfg, *, layout, small_model=False):
-    from .world_model import WorldModel
-    from .policy import Policy
-    from .critic import Critic
+    from ..modules.world_model import WorldModel
+    from ..modules.policy import Policy
+    from ..modules.critic import Critic
     kwargs = {'hidden': (64, 64)} if small_model else {}
     wm = WorldModel(target_mode=cfg.wm_target_mode, layout=layout,
                     recovery_enabled=cfg.recovery_enabled, **kwargs).to(cfg.device)

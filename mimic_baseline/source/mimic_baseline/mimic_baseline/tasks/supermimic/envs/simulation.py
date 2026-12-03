@@ -4,8 +4,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 from mimic_baseline.assets import ASSET_DIR
+from mimic_baseline.tasks.supermimic.core.configuration import DEFAULT_TIMING_CFG
 
-PHYSICS_DT = 0.005
+PHYSICS_DT = DEFAULT_TIMING_CFG.physics_dt
 GROUND_PLANE_USD = str(
     Path(ASSET_DIR) / "terrains/isaac_sim_6_grid/default_environment.usd"
 )

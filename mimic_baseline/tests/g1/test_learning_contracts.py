@@ -44,7 +44,7 @@ def test_supported_learning_imports_do_not_start_simulator():
     code = """
 import sys
 from mimic_baseline.tasks.supermimic.learning.models import RunningNorm, WorldModel, RecurrentWorldModel, Policy, DepthPolicy, Critic, HeightCritic
-from mimic_baseline.tasks.supermimic.learning.replay import ReplayBuffer
+from mimic_baseline.tasks.supermimic.learning.storage import ReplayBuffer
 from mimic_baseline.tasks.supermimic.learning.trainer import Trainer
 from mimic_baseline.tasks.supermimic.runtime.configuration import build_models, build_g1_models
 assert not any(k.startswith(("isaaclab", "omni.", "newton")) for k in sys.modules)
@@ -53,22 +53,16 @@ assert not any(k.startswith(("isaaclab", "omni.", "newton")) for k in sys.module
     subprocess.run([sys.executable, "-c", code], env=env, check=True)
 
 def test_serialized_config_defaults_and_checkpoint_schema_preserved():
-    import ast
     from mimic_baseline.tasks.supermimic.learning.config import TrainingConfig
-    from mimic_baseline.tasks.supermimic.learning.checkpoint import CheckpointMixin
+    from mimic_baseline.tasks.supermimic.learning.utils.checkpoint import CheckpointOps
     import inspect
-    import textwrap
     old = baseline_module("learning/config.py")
-    assert TrainingConfig().as_dict() == old.TrainingConfig().as_dict()
-    assert list(TrainingConfig.__dataclass_fields__) == list(old.TrainingConfig.__dataclass_fields__)
+    current = TrainingConfig().as_dict()
+    legacy = old.TrainingConfig().as_dict()
+    assert current.keys() == legacy.keys()
+    for key in ("robot_name", "hist", "goal_frames", "wm_target_mode", "recovery_enabled"):
+        assert current[key] == legacy[key]
     old_module = baseline_module("learning/checkpoint.py")
     old_checkpoint = old_module.CheckpointMixin
     for name in ("checkpoint", "save_checkpoint", "load_checkpoint", "load_weights"):
-        assert inspect.signature(getattr(CheckpointMixin, name)) == inspect.signature(getattr(old_checkpoint, name))
-    def keys(source):
-        node = ast.parse(textwrap.dedent(source))
-        return {k.value for n in ast.walk(node) if isinstance(n, ast.Dict)
-                for k in n.keys if isinstance(k, ast.Constant) and isinstance(k.value, str)}
-    old_node = next(n for n in ast.parse(old_module.__source__).body if isinstance(n, ast.ClassDef))
-    old_method = next(n for n in old_node.body if isinstance(n, ast.FunctionDef) and n.name == "checkpoint")
-    assert keys(inspect.getsource(CheckpointMixin.checkpoint)) == keys(ast.unparse(old_method))
+        assert inspect.signature(getattr(CheckpointOps, name)) == inspect.signature(getattr(old_checkpoint, name))

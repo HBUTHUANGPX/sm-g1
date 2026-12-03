@@ -9,7 +9,7 @@ import torch
 from test_learning_contracts import baseline_module, assert_nested_equal
 from mimic_baseline.tasks.supermimic.learning.trainer import Trainer
 from mimic_baseline.tasks.supermimic.learning.config import TrainingConfig
-from mimic_baseline.tasks.supermimic.learning.replay import ReplayBuffer
+from mimic_baseline.tasks.supermimic.learning.storage import ReplayBuffer
 from mimic_baseline.tasks.supermimic.learning.networks.factory import build_models
 from mimic_baseline.tasks.supermimic.core.mdp import MDP, flatten_state, unflatten_state, normalize_xi
 from mimic_baseline.tasks.supermimic.robots.synthetic import write_inputs
@@ -106,10 +106,8 @@ def test_resume_and_weights_only_preserve_distinct_semantics(tmp_path):
     assert resumed.iteration==3 and resumed.transitions>=before+2*resumed.cfg.warmup_steps
 
 
-def test_static_hosts_require_network_members():
-    from typing import get_type_hints
-    from mimic_baseline.tasks.supermimic.learning.interfaces import CollectionHost, ActorCriticHost
-    from mimic_baseline.tasks.supermimic.learning.networks.policy import Policy
-    from mimic_baseline.tasks.supermimic.learning.networks.critic import Critic
-    assert get_type_hints(CollectionHost)['policy'] is Policy
-    assert get_type_hints(ActorCriticHost)['critic'] is Critic
+def test_trainer_uses_explicit_algorithm_composition_without_god_protocols():
+    assert all("Mixin" not in base.__name__ for base in Trainer.__mro__)
+    assert not importlib.util.find_spec(
+        "mimic_baseline.tasks.supermimic.learning.interfaces"
+    )

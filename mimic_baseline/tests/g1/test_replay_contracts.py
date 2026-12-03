@@ -4,13 +4,13 @@ from types import SimpleNamespace
 import pytest
 import torch
 from test_learning_contracts import baseline_module, assert_nested_equal
-from mimic_baseline.tasks.supermimic.learning.replay import ReplayBuffer
+from mimic_baseline.tasks.supermimic.learning.storage import ReplayBuffer
 from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
 
 def test_replay_helpers_have_explicit_storage_inputs():
-    import mimic_baseline.tasks.supermimic.learning.replay as replay
+    import mimic_baseline.tasks.supermimic.learning.storage as replay
     assert hasattr(replay,"__path__"), "replay ownership package missing"
-    from mimic_baseline.tasks.supermimic.learning.replay import indexing, sampling
+    from mimic_baseline.tasks.supermimic.learning.storage import indexing, sampling
     import inspect
     for fn in (indexing.rows_for_ages,indexing.gather,sampling.weighted_logical,sampling.mixed_logical):
         assert "self" not in inspect.signature(fn).parameters
@@ -72,7 +72,7 @@ def test_replay_wrap_reset_terminal_rng_and_cache_parity(hist,recurrent,mixed):
     a.close();b.close()
 
 def test_replay_helpers_share_storage():
-    from mimic_baseline.tasks.supermimic.learning.replay import indexing
+    from mimic_baseline.tasks.supermimic.learning.storage import indexing
     b,_=populated(ReplayBuffer)
     rows=torch.tensor([0]);envs=torch.tensor([0])
     actual=indexing.gather(("s",),rows,envs,data=b.data)

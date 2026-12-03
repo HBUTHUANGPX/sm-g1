@@ -3,7 +3,7 @@ import torch
 from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
 from mimic_baseline.tasks.supermimic.core.mdp import MDP, flatten_state, unflatten_state, normalize_xi
 from mimic_baseline.tasks.supermimic.learning.models import WorldModel, Policy
-from mimic_baseline.tasks.supermimic.learning.replay import ReplayBuffer
+from mimic_baseline.tasks.supermimic.learning.storage import ReplayBuffer
 
 
 def test_small_robot_learning_forward_backward_and_replay():
@@ -48,7 +48,7 @@ def test_explicit_g1_layout_is_numerically_identical():
 
 def test_small_robot_critic_and_history_noise():
     from mimic_baseline.tasks.supermimic.data.reference import ReferenceState,ReferenceBatch,ReferenceExpiry
-    from mimic_baseline.tasks.supermimic.learning.policy_update import PolicyUpdateMixin
+    from mimic_baseline.tasks.supermimic.learning.algorithms.operations.actor_critic import ActorCriticOps
     from functools import partial
     layout=TaskLayout(5,(3,0),2)
     p=torch.zeros(2,3);R=torch.eye(3).expand(2,3,3);q=torch.zeros(2,5)
@@ -63,7 +63,7 @@ def test_small_robot_critic_and_history_noise():
     assert features.shape==(2,layout.critic_dim)
     history={'s':torch.zeros(2,3,18),'a_prev':None,'xi':None,'ep_step':torch.zeros(2,3,dtype=torch.long)}
     trainer=SimpleNamespace(_as_state=lambda x:x,_obs=lambda s,a,xi:s,mdp=mdp)
-    result=PolicyUpdateMixin._initial_observation_history(trainer,history)
+    result=ActorCriticOps._initial_observation_history(trainer,history)
     assert result.shape==(2,3,18) and torch.equal(result[:,0],result[:,2])
 
 def _tail_error_training_case(num_joints):

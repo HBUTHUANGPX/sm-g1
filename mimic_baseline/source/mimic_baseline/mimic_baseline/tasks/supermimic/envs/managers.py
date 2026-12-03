@@ -22,11 +22,13 @@ class SuperMimicTerminationManager(TerminationManager):
     """Keep native raw terms; only accepted tracking draws terminate an episode."""
 
     def __init__(self, cfg, env):
-        from mimic_baseline.tasks.supermimic.core.recovery import TRACKING_GROUPS
+        from mimic_baseline.tasks.supermimic.core.configuration import DEFAULT_MDP_CFG
 
         super().__init__(cfg, env)
+        recovery_cfg = getattr(getattr(env, "mdp", None), "mdp_cfg", DEFAULT_MDP_CFG).recovery
+        tracking_groups = recovery_cfg.tracking_groups
         self._tracking_indices = [
-            self._term_name_to_term_idx[name] for name in TRACKING_GROUPS
+            self._term_name_to_term_idx[name] for name in tracking_groups
         ]
         self._tracking_ids = torch.tensor(self._tracking_indices, device=self.device)
         self.accepted_tracking = torch.zeros(
@@ -58,7 +60,8 @@ class SuperMimicTerminationManager(TerminationManager):
                     raw,
                     self._env.recovery_role,
                     self._env.episode_length_buf - 1,
-                    dt=self._env.step_dt,
+                    timing=self._env.mdp.timing,
+                    recovery_cfg=self._env.mdp.mdp_cfg.recovery,
                 )
             )
         self._terminated_buf |= self.accepted_tracking.any(-1)
