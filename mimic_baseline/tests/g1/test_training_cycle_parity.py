@@ -3,6 +3,8 @@ from functools import partial
 from types import SimpleNamespace
 import importlib.util
 import random
+import os
+import pytest
 import torch
 from test_learning_contracts import baseline_module, assert_nested_equal
 from mimic_baseline.tasks.supermimic.learning.trainer import Trainer
@@ -46,18 +48,18 @@ class TensorTransitionEnv:
                     ref_phase=phase,scene_id=torch.zeros_like(ids),ep_step=ep,done=done,
                     term=done,r=torch.full((2,),.05))
 
-def make_trainer(tmp_path,cls=Trainer,old_replay=False):
+def make_trainer(tmp_path,cls=Trainer,old_replay=False,device="cpu"):
     paths,urdf,_=write_inputs(tmp_path)
-    kin=get_robot("synthetic").kinematics(urdf,"cpu");motion=MotionLib(paths,kin,"cpu")
+    kin=get_robot("synthetic").kinematics(urdf,device);motion=MotionLib(paths,kin,device)
     mdp=MDP(kin,motion,torch.zeros(5));env=TensorTransitionEnv(mdp)
-    cfg=TrainingConfig(robot_name="synthetic",device="cpu",num_envs=2,iterations=2,
+    cfg=TrainingConfig(robot_name="synthetic",device=device,num_envs=2,iterations=2,
         buffer_steps=32,warmup_steps=16,wm_batch=2,wm_batches=1,policy_batch=2,
         horizon=2,hist=2,goal_frames=2,wm_window=2,critic_epochs=1,critic_minibatches=1,
         actor_relative_orientation=False,newton_velocity_limits=False,log_every=1,
         actuator_type="delayed_pd")
     wm,policy,critic=build_models(cfg,layout=mdp.layout,small_model=True)
     buffer_cls=baseline_module("learning/replay.py").ReplayBuffer if old_replay else ReplayBuffer
-    buffer=buffer_cls(32,2,"cpu",layout=mdp.layout)
+    buffer=buffer_cls(32,2,device,layout=mdp.layout)
     records=[]
     logger=SimpleNamespace(log=lambda metrics,iteration:records.append((iteration,{k:v for k,v in metrics.items() if not k.startswith(("Performance/","Memory/"))})))
     trainer=cls(env,buffer,motion,mdp,wm,policy,critic,
@@ -69,16 +71,19 @@ def test_cold_path_modules_are_explicit():
     from mimic_baseline.tasks.supermimic.learning.checkpoint import atomic_checkpoint
     assert callable(atomic_checkpoint)
 
-def test_training_cycle_and_logging_rng_parity(tmp_path):
-    results=[]
-    for cls,old in [(frozen_trainer(),True),(Trainer,False)]:
-        torch.manual_seed(23);random.seed(23)
-        t,records=make_trainer(tmp_path,cls,old)
-        t.train();t._log();t._log(final=True)
-        checkpoint=t.checkpoint()
-        results.append((checkpoint,records,torch.get_rng_state(),random.getstate(),
-                        [p.grad for model in (t.wm,t.policy,t.critic) for p in model.parameters()]))
-    assert_nested_equal(results[0],results[1])
+@pytest.mark.parametrize("device", ["cpu", pytest.param("cuda:0", marks=pytest.mark.skipif(
+    os.environ.get("SUPERMIMIC_CUDA_PARITY") != "1", reason="opt-in fixed-runtime GPU parity"))])
+def test_training_cycle_and_logging_rng_parity(tmp_path, device):
+    with torch.device(device):
+        results=[]
+        for cls,old in [(frozen_trainer(),True),(Trainer,False)]:
+            torch.manual_seed(23);random.seed(23)
+            t,records=make_trainer(tmp_path,cls,old,device)
+            t.train();t._log();t._log(final=True)
+            checkpoint=t.checkpoint()
+            results.append((checkpoint,records,torch.get_rng_state(),random.getstate(),
+                            [p.grad for model in (t.wm,t.policy,t.critic) for p in model.parameters()]))
+        assert_nested_equal(results[0],results[1])
 
 def test_resume_and_weights_only_preserve_distinct_semantics(tmp_path):
     torch.manual_seed(41);random.seed(41)
