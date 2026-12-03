@@ -9,7 +9,7 @@ This is the finite learning restructuring authorized after PR #25, starting at m
 | 1 | Baseline/import/config/checkpoint ABI inventory; 299 baseline and 301 new source tests |
 | 2 | Canonical networks and factory, finite old exports; initialization, parameter/state order, strict load, forward/backward and RNG across 5/29/30/37 joints and hist1/2/10; 318 tests |
 | 3 | Replay storage/schema/indexing/sampling split without another owner; ring/reset/terminal/cache/weighted/mixed/recurrent parity; 332 tests |
-| 4 | Original numerical update Mixins relocated, consumed host fields declared, metric aggregation and atomic checkpoint I/O isolated; complete CPU learning/logging/resume parity; 335 tests |
+| 4 | Original numerical operation groups relocated, consumed host fields declared, metric aggregation and atomic checkpoint I/O isolated; complete CPU learning/logging/resume parity; 335 tests |
 | 5 | Execution contracts, native snapshots, preparation and provenance assigned to canonical owners; existing CLI modes extracted; adapter construction failure now closes native environment; 341 tests |
 | Review | Independent whole-branch review; two network fields corrected from generic callable to actual network types, recurrent branches narrowed by transparent typing casts; 342 source tests |
 | Final | Fixed-runtime source + opt-in CUDA cycle + native acceptance on e888a1f; 368 passed, 12 known actuator API deprecation warnings, 203.92s |
@@ -45,6 +45,17 @@ Same saved checkpoint, default reference execution, 2560 env, WM2048×10, policy
 All had finite parameters and zero OOM/allocation retries. Windows include final logging/checkpoint I/O; candidate/native checks used independent GPUs with limited CPU threads. These short windows do not establish stable acceleration or regression.
 
 Native closed-loop final weights are not bitwise equal: baseline-repeat maximum absolute WM/policy/critic deltas are 0.02570/0.001515/0.03134; baseline-candidate are 0.02446/0.002134/0.03944. Candidate CUDA RNG also differs, while CPU/Python RNG agrees; baseline repeat CUDA RNG agrees. These differences are not accepted by a loosened tolerance and are not proof of equivalence. Fixed-input exact CPU/CUDA learning parity provides the isolated restructuring evidence; native contact/reset branching remains outside a bitwise closed-loop guarantee. No physical parameter or algorithm was tuned to conceal this limitation.
+
+## Post-phase ownership cleanup
+
+After the five planned phases, the learning tree received a bounded ownership
+cleanup. Optional perception code now lives under `learning/modules/perception`,
+Replay's implementation lives under `learning/storage`, algorithm operation
+groups live under `learning/algorithms/operations`, and runtime helpers live
+under `learning/utils`. Historical top-level imports remain thin compatibility
+facades; the active implementation contains no `interfaces.py` or Mixin-based
+Trainer inheritance. The same source suite and repository hygiene check were
+rerun after each cleanup batch: 351 passed, 7 skipped, and hygiene passed.
 
 ## Reproduction and stopping boundary
 

@@ -15,7 +15,6 @@ Trainer owns models, optimizers and training counters. ReplayBuffer owns the sin
 | learning/utils | Checkpointing, distributed context, logging/profiling and tensor helpers |
 | learning/trainer | Training sequence, diagnostics sampling, mutable learning ownership |
 | learning/updates/collection, world_model, actor_critic | Compatibility operation modules used by the explicit algorithm facade |
-| learning/interfaces | Static consumed fields and side effects; no runtime contexts |
 | learning/metrics | Aggregate already-computed values; no sampling or RNG |
 | learning/checkpoint | Snapshot/restore and atomic serialization; resume differs from weight initialization |
 | contracts/execution | Ordered identity and execution compatibility |

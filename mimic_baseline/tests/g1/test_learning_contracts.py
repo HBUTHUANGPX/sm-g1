@@ -54,7 +54,7 @@ assert not any(k.startswith(("isaaclab", "omni.", "newton")) for k in sys.module
 
 def test_serialized_config_defaults_and_checkpoint_schema_preserved():
     from mimic_baseline.tasks.supermimic.learning.config import TrainingConfig
-    from mimic_baseline.tasks.supermimic.learning.checkpoint import CheckpointMixin
+    from mimic_baseline.tasks.supermimic.learning.utils.checkpoint import CheckpointOps
     import inspect
     old = baseline_module("learning/config.py")
     current = TrainingConfig().as_dict()
@@ -65,4 +65,4 @@ def test_serialized_config_defaults_and_checkpoint_schema_preserved():
     old_module = baseline_module("learning/checkpoint.py")
     old_checkpoint = old_module.CheckpointMixin
     for name in ("checkpoint", "save_checkpoint", "load_checkpoint", "load_weights"):
-        assert inspect.signature(getattr(CheckpointMixin, name)) == inspect.signature(getattr(old_checkpoint, name))
+        assert inspect.signature(getattr(CheckpointOps, name)) == inspect.signature(getattr(old_checkpoint, name))

@@ -391,7 +391,3 @@ class CheckpointOps:
                     torch.cuda.set_rng_state(cuda_state.cpu(), device=self.device)
         # Replay tensors are intentionally not checkpointed; train() refills them.
         return checkpoint
-
-
-# Legacy import compatibility; Trainer itself no longer inherits this class.
-CheckpointMixin = CheckpointOps

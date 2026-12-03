@@ -37,7 +37,7 @@ def test_full_restore_restores_saved_python_rng(tmp_path, monkeypatch):
     from types import SimpleNamespace
     import torch
     from mimic_baseline.tasks.supermimic.runtime.configuration import build_models
-    from mimic_baseline.tasks.supermimic.learning.checkpoint import CheckpointMixin
+    from mimic_baseline.tasks.supermimic.learning.utils.checkpoint import CheckpointOps
     spec,layout,cfg,control=fixture()
     cfg.device="cpu"
     cfg.newton_velocity_limits=False  # This fixture represents a pre-execution-contract checkpoint.
@@ -61,7 +61,7 @@ def test_full_restore_restores_saved_python_rng(tmp_path, monkeypatch):
             layout=layout,env=SimpleNamespace(),perception=None,wm=wm,policy=policy,critic=critic,
             opt_wm=opts[0],opt_policy=opts[1],opt_critic=opts[2],sampler=None,distributed=None,
             cuda_cache=SimpleNamespace(reset_clock=lambda: None))
-        CheckpointMixin.load_checkpoint(target,path)
+        CheckpointOps.load_checkpoint(target,path)
         assert random.random()==expected
         assert target.iteration==2 and target.optimizer_steps==6
     finally:

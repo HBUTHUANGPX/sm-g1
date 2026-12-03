@@ -6,15 +6,15 @@ import pytest
 import torch
 
 from mimic_baseline.tasks.supermimic.core.mdp import MDP, OBS_NOISE
-from mimic_baseline.tasks.supermimic.learning.collection import CollectionMixin
-from mimic_baseline.tasks.supermimic.learning.policy_update import PolicyUpdateMixin
+from mimic_baseline.tasks.supermimic.learning.algorithms.operations.collection import CollectionOps
+from mimic_baseline.tasks.supermimic.learning.algorithms.operations.actor_critic import ActorCriticOps
 
 
 class HistoryCaptured(Exception):
     pass
 
 
-class Collector(CollectionMixin):
+class Collector(CollectionOps):
     @property
     def pmg(self):
         # Stop after the production history update, before policy/simulator work.
@@ -29,7 +29,7 @@ def noise_model():
 def initialize(history):
     trainer = SimpleNamespace(_as_state=lambda x: x,
                               _obs=lambda s, a, xi: s, mdp=noise_model())
-    return PolicyUpdateMixin._initial_observation_history(trainer, history)
+    return ActorCriticOps._initial_observation_history(trainer, history)
 
 
 @pytest.mark.parametrize('hist', [1, 2, 10])
