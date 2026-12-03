@@ -26,7 +26,7 @@ def test_original_algorithm_bodies_are_preserved():
         node=cache[file]
         for part in item['symbol'].split('.'):
             node=next(n for n in node.body if isinstance(n,(ast.ClassDef,ast.FunctionDef,ast.AsyncFunctionDef)) and n.name==part)
-        digest=behavior.function_digest(node,MAP)
+        digest=behavior.function_digest(node,MAP,item.get('extraction'))
         assert digest==item['sha256'], (file,item['symbol'])
 
 

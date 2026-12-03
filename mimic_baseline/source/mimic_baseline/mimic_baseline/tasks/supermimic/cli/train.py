@@ -10,7 +10,7 @@ import json
 import sys
 
 
-def main(argv=None):
+def parse_arguments(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     bootstrap = argparse.ArgumentParser(add_help=False)
     bootstrap.add_argument("--config", type=Path)
@@ -88,18 +88,21 @@ def main(argv=None):
         p.error("--training-execution is only valid for training/check mode")
     if args.fk_chunk_size <= 0:
         p.error("--fk-chunk-size must be positive")
+    return args
+
+
+def main(argv=None):
+    args = parse_arguments(argv)
     import torch
-    from mimic_baseline.tasks.supermimic.runtime.configuration import resolve_inputs
+    from mimic_baseline.tasks.supermimic.runtime.preparation import resolve_inputs
     from mimic_baseline.tasks.supermimic.robots.registry import get_robot
-    from functools import partial
 
     data = args.data_root.resolve()
     args.log_dir.mkdir(parents=True, exist_ok=True)
     paths, urdf, usd = resolve_inputs(args)
     output = paths[0] if args.motion_file else paths[0].parent
     if args.mode == "prepare":
-        from mimic_baseline.tasks.supermimic.runtime.configuration import validate_prepared_inputs
-        print(json.dumps(validate_prepared_inputs(args, paths, urdf, usd)))
+        run_prepare(args, paths, urdf, usd)
         return
     from isaaclab.app import launch_simulation
     from mimic_baseline.tasks.supermimic.envs.configs.tracking import TrackingEnvCfg
@@ -108,22 +111,8 @@ def main(argv=None):
         SuperMimicTrainingEnv,
     )
     from mimic_baseline.tasks.supermimic.data.motion import MotionLib
-    from mimic_baseline.tasks.supermimic.core.mdp import (
-        MDP,
-        unflatten_state,
-        normalize_xi,
-        INV_DIM,
-        CRITIC_EXTRA,
-    )
-    from mimic_baseline.tasks.supermimic.learning.models import (
-        WorldModel,
-        Policy,
-        Critic,
-    )
-    from mimic_baseline.tasks.supermimic.learning.replay import ReplayBuffer
-    from mimic_baseline.tasks.supermimic.learning.trainer import Trainer
+    from mimic_baseline.tasks.supermimic.core.mdp import MDP
     from mimic_baseline.tasks.supermimic.learning.config import TrainingConfig
-    from mimic_baseline.tasks.supermimic.learning.instrumentation import JsonlLogger
 
     settings = (
         "newton_velocity_limits",
@@ -159,10 +148,7 @@ def main(argv=None):
         motion_file=str(output),
     )
     if args.resume:
-        from mimic_baseline.tasks.supermimic.runtime.configuration import (
-            restore_run_config,
-            resolve_backend,
-        )
+        from mimic_baseline.tasks.supermimic.runtime.configuration import restore_run_config, resolve_backend
 
         saved = torch.load(args.resume, map_location="cpu", weights_only=False)
         args.backend = resolve_backend(args.backend, saved)
@@ -180,9 +166,7 @@ def main(argv=None):
             raise ValueError("Requested robot differs from checkpoint")
         del saved
     else:
-        from mimic_baseline.tasks.supermimic.runtime.configuration import (
-            resolve_backend,
-        )
+        from mimic_baseline.tasks.supermimic.runtime.configuration import resolve_backend
 
         args.backend = resolve_backend(args.backend, None)
         cfg = TrainingConfig(
@@ -219,7 +203,7 @@ def main(argv=None):
         )
     if args.backend != "newton":
         if args.newton_velocity_limits:
-            p.error("--newton-velocity-limits requires --backend newton")
+            argparse.ArgumentParser().error("--newton-velocity-limits requires --backend newton")
         cfg.newton_velocity_limits = False
     cfg.validate()
     torch.manual_seed(cfg.seed)
@@ -280,147 +264,181 @@ def main(argv=None):
         from mimic_baseline.tasks.supermimic.envs.evaluation import TrackingEvaluationEnv
         env_type = TrackingEvaluationEnv if args.mode == "evaluate" else SuperMimicRLEnv
         managed = env_type(cfg=env_cfg, motion=motion, mdp=mdp)
-        env = SuperMimicTrainingEnv(managed)
-        try:
+        with training_environment(managed, SuperMimicTrainingEnv) as env:
             env.reset()
             if args.mode == "check":
-                from importlib import import_module
-                profile = get_robot(cfg.robot_name).validation_profile
-                module = "g1" if profile == "g1" else "native"
-                checks = import_module("mimic_baseline.tasks.supermimic.validation." + module)
-                check_environment = checks.check_environment
-                check_recovery_environment = checks.check_recovery_environment
-
-                result = (
-                    check_recovery_environment(env)
-                    if cfg.recovery_enabled
-                    else check_environment(env)
-                )
-                (args.log_dir / "environment.json").write_text(
-                    json.dumps(result, indent=2)
-                )
-                print(json.dumps(result))
+                run_check(args, cfg, env)
                 return
-            from mimic_baseline.tasks.supermimic.runtime.configuration import (
-                build_models,
-                validate_robot_contract,
-            )
 
+            from ..learning.networks.factory import build_models
             wm, policy, critic = build_models(cfg, layout=mdp.layout, small_model=args.small_model)
             if args.mode == "evaluate":
-                if not args.resume:
-                    raise ValueError("Evaluation requires --resume")
-                ck = torch.load(
-                    args.resume, map_location=cfg.device, weights_only=False
-                )
-                from ..runtime.configuration import control_signature
-                validate_robot_contract(ck, kin.spec, mdp.layout, config=cfg, control=control_signature(managed), evaluation_profile=args.evaluation_profile)
-                policy.load_state_dict(ck["policy"])
-                policy.eval()
-                from mimic_baseline.tasks.supermimic.evaluation import (
-                    evaluate_tracking,
-                    write_results,
-                )
-
-                from mimic_baseline.tasks.supermimic.evaluation.profiles import (
-                    runtime_profile,
-                )
-
-                audit = runtime_profile(managed, args.evaluation_profile)
-                from mimic_baseline.tasks.supermimic.evaluation.progress import (
-                    RolloutProgress,
-                )
-
-                records = evaluate_tracking(
-                    env,
-                    motion,
-                    mdp,
-                    policy,
-                    goal_frames=cfg.goal_frames,
-                    goal_mode=cfg.goal_mode,
-                    hist=cfg.hist,
-                    use_original_lengths=True,
-                    no_termination=args.evaluation_profile == "full_clean",
-                    progress_callback=RolloutProgress(args.log_dir),
-                )
-                audit["after_rollout"] = runtime_profile(
-                    managed, args.evaluation_profile
-                )
-                (args.log_dir / "runtime_profile.json").write_text(
-                    json.dumps(audit, indent=2), encoding="utf-8"
-                )
-                if args.evaluation_profile == "full_clean":
-                    from mimic_baseline.tasks.supermimic.evaluation.clean_reporting import (
-                        write_clean_results,
-                    )
-
-                    write_results = write_clean_results
-                write_results(
-                    args.log_dir,
-                    records,
-                    metadata={
-                        "evaluation": audit,
-                        "robot": cfg.robot_name,
-                        "environment": "SuperMimicRLEnv",
-                        "backend": args.backend,
-                        "kinematics_execution": args.kinematics_execution,
-                    },
-                )
-                print(
-                    json.dumps(
-                        {
-                            "clips": len(records),
-                            (
-                                "covered_clips"
-                                if args.evaluation_profile == "full_clean"
-                                else "completed"
-                            ): sum(r["completed"] for r in records),
-                        }
-                    )
-                )
+                run_evaluate(args, cfg, managed, env, motion, mdp, policy, kin)
                 return
-            replay = ReplayBuffer(
-                cfg.buffer_steps,
-                cfg.num_envs,
-                cfg.device,
-                layout=mdp.layout,
-                recovery_enabled=cfg.recovery_enabled,
-            )
-            from ..runtime.configuration import input_provenance
-            inputs_identity = input_provenance(motion, urdf, usd)
-            trainer = Trainer(
-                env,
-                replay,
-                motion,
-                mdp,
-                wm,
-                policy,
-                critic,
-                partial(unflatten_state, layout=mdp.layout),
-                partial(normalize_xi, layout=mdp.layout),
-                cfg,
-                logger=JsonlLogger(args.log_dir / "train.jsonl"),
-                provenance={
-                    "inputs": inputs_identity,
-                    "environment": "original SuperMimicRLEnv",
-                    "robot": cfg.robot_name,
-                    "small_model": args.small_model,
-                    "backend": args.backend,
-                    "kinematics_execution": args.kinematics_execution,
-                    "actuator_execution": args.training_execution,
-                    "fk_chunk_size": args.fk_chunk_size if args.kinematics_execution == "bounded" else None,
-                },
-            )
-            if args.resume:
-                trainer.load_checkpoint(args.resume)
-            if args.init_weights:
-                trainer.load_weights(args.init_weights)
-            trainer.train()
-            assert trainer.iteration == cfg.iterations
-            for model in (wm, policy, critic):
-                assert all(torch.isfinite(v).all() for v in model.state_dict().values())
-            print(
-                json.dumps({"iteration": trainer.iteration, "finite_parameters": True})
-            )
-        finally:
+            run_train(args, cfg, env, motion, mdp, wm, policy, critic, urdf, usd)
+
+def run_prepare(args, paths, urdf, usd):
+    from mimic_baseline.tasks.supermimic.runtime.preparation import validate_prepared_inputs
+    print(json.dumps(validate_prepared_inputs(args, paths, urdf, usd)))
+
+
+def run_check(args, cfg, env):
+    from ..robots.registry import get_robot
+    from importlib import import_module
+    profile = get_robot(cfg.robot_name).validation_profile
+    module = "g1" if profile == "g1" else "native"
+    checks = import_module("mimic_baseline.tasks.supermimic.validation." + module)
+    check_environment = checks.check_environment
+    check_recovery_environment = checks.check_recovery_environment
+
+    result = (
+        check_recovery_environment(env)
+        if cfg.recovery_enabled
+        else check_environment(env)
+    )
+    (args.log_dir / "environment.json").write_text(
+        json.dumps(result, indent=2)
+    )
+    print(json.dumps(result))
+
+
+def run_evaluate(args, cfg, managed, env, motion, mdp, policy, kin):
+    import torch
+    from ..contracts.execution import validate_robot_contract
+    if not args.resume:
+        raise ValueError("Evaluation requires --resume")
+    ck = torch.load(
+        args.resume, map_location=cfg.device, weights_only=False
+    )
+    from mimic_baseline.tasks.supermimic.envs.control_contract import control_signature
+    validate_robot_contract(ck, kin.spec, mdp.layout, config=cfg, control=control_signature(managed), evaluation_profile=args.evaluation_profile)
+    policy.load_state_dict(ck["policy"])
+    policy.eval()
+    from mimic_baseline.tasks.supermimic.evaluation import (
+        evaluate_tracking,
+        write_results,
+    )
+
+    from mimic_baseline.tasks.supermimic.evaluation.profiles import (
+        runtime_profile,
+    )
+
+    audit = runtime_profile(managed, args.evaluation_profile)
+    from mimic_baseline.tasks.supermimic.evaluation.progress import (
+        RolloutProgress,
+    )
+
+    records = evaluate_tracking(
+        env,
+        motion,
+        mdp,
+        policy,
+        goal_frames=cfg.goal_frames,
+        goal_mode=cfg.goal_mode,
+        hist=cfg.hist,
+        use_original_lengths=True,
+        no_termination=args.evaluation_profile == "full_clean",
+        progress_callback=RolloutProgress(args.log_dir),
+    )
+    audit["after_rollout"] = runtime_profile(
+        managed, args.evaluation_profile
+    )
+    (args.log_dir / "runtime_profile.json").write_text(
+        json.dumps(audit, indent=2), encoding="utf-8"
+    )
+    if args.evaluation_profile == "full_clean":
+        from mimic_baseline.tasks.supermimic.evaluation.clean_reporting import (
+            write_clean_results,
+        )
+
+        write_results = write_clean_results
+    write_results(
+        args.log_dir,
+        records,
+        metadata={
+            "evaluation": audit,
+            "robot": cfg.robot_name,
+            "environment": "SuperMimicRLEnv",
+            "backend": args.backend,
+            "kinematics_execution": args.kinematics_execution,
+        },
+    )
+    print(
+        json.dumps(
+            {
+                "clips": len(records),
+                (
+                    "covered_clips"
+                    if args.evaluation_profile == "full_clean"
+                    else "completed"
+                ): sum(r["completed"] for r in records),
+            }
+        )
+    )
+
+
+def run_train(args, cfg, env, motion, mdp, wm, policy, critic, urdf, usd):
+    import torch
+    from functools import partial
+    from ..core.mdp import unflatten_state, normalize_xi
+    from ..learning.replay import ReplayBuffer
+    from ..learning.trainer import Trainer
+    from ..learning.instrumentation import JsonlLogger
+    replay = ReplayBuffer(
+        cfg.buffer_steps,
+        cfg.num_envs,
+        cfg.device,
+        layout=mdp.layout,
+        recovery_enabled=cfg.recovery_enabled,
+    )
+    from mimic_baseline.tasks.supermimic.runtime.provenance import input_provenance
+    inputs_identity = input_provenance(motion, urdf, usd)
+    trainer = Trainer(
+        env,
+        replay,
+        motion,
+        mdp,
+        wm,
+        policy,
+        critic,
+        partial(unflatten_state, layout=mdp.layout),
+        partial(normalize_xi, layout=mdp.layout),
+        cfg,
+        logger=JsonlLogger(args.log_dir / "train.jsonl"),
+        provenance={
+            "inputs": inputs_identity,
+            "environment": "original SuperMimicRLEnv",
+            "robot": cfg.robot_name,
+            "small_model": args.small_model,
+            "backend": args.backend,
+            "kinematics_execution": args.kinematics_execution,
+            "actuator_execution": args.training_execution,
+            "fk_chunk_size": args.fk_chunk_size if args.kinematics_execution == "bounded" else None,
+        },
+    )
+    if args.resume:
+        trainer.load_checkpoint(args.resume)
+    if args.init_weights:
+        trainer.load_weights(args.init_weights)
+    trainer.train()
+    assert trainer.iteration == cfg.iterations
+    for model in (wm, policy, critic):
+        assert all(torch.isfinite(v).all() for v in model.state_dict().values())
+    print(
+        json.dumps({"iteration": trainer.iteration, "finite_parameters": True})
+    )
+
+from contextlib import contextmanager
+
+@contextmanager
+def training_environment(managed, wrapper_type):
+    """Own exactly one native environment, including adapter construction failure."""
+    env = None
+    try:
+        env = wrapper_type(managed)
+        yield env
+    finally:
+        if env is None:
+            managed.close()
+        else:
             env.close()

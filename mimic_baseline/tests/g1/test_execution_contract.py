@@ -56,7 +56,7 @@ def test_full_restore_restores_saved_python_rng(tmp_path, monkeypatch):
         expected=random.random()
         path=tmp_path/"saved.pt";torch.save(saved,path)
         random.seed(42)
-        monkeypatch.setattr("mimic_baseline.tasks.supermimic.runtime.configuration.control_signature",lambda env: {})
+        monkeypatch.setattr("mimic_baseline.tasks.supermimic.envs.control_contract.control_signature",lambda env: {})
         target=SimpleNamespace(device=torch.device("cpu"),cfg=cfg,mdp=SimpleNamespace(kin=SimpleNamespace(spec=spec)),
             layout=layout,env=SimpleNamespace(),perception=None,wm=wm,policy=policy,critic=critic,
             opt_wm=opts[0],opt_policy=opts[1],opt_critic=opts[2],sampler=None,distributed=None,

@@ -26,6 +26,14 @@ from mimic_baseline.tasks.supermimic.learning.perception import (
 )
 
 
+def atomic_checkpoint(path: Path, snapshot) -> None:
+    """Evaluate the owner's snapshot once at the original serialization boundary."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".tmp")
+    torch.save(snapshot(), temporary)
+    os.replace(temporary, path)
+
+
 class CheckpointMixin:
     """Original Trainer methods; state is owned by Trainer."""
 
@@ -54,7 +62,8 @@ class CheckpointMixin:
             legacy_rng = local_rng
         else:
             legacy_rng = rank_rng_states[0]
-        from ..runtime.configuration import robot_contract, control_signature
+        from mimic_baseline.tasks.supermimic.contracts.execution import robot_contract
+        from mimic_baseline.tasks.supermimic.envs.control_contract import control_signature
         checkpoint = {
             "robot_contract": robot_contract(self.mdp.kin.spec, self.layout, config=self.cfg, control=control_signature(self.env)),
             "format": ("supermimic-" + self.cfg.robot_name.replace("_", "-") + "-v1"),
@@ -143,15 +152,9 @@ class CheckpointMixin:
             rank_rng_states = None
         if self.distributed is not None and not self.distributed.is_main:
             return
-        path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = path.with_name(path.name + ".tmp")
-        torch.save(
-            self.checkpoint(
-                rank_rng_states=rank_rng_states, sampler_state=sampler_state
-            ),
-            temporary,
-        )
-        os.replace(temporary, path)
+        atomic_checkpoint(path, lambda: self.checkpoint(
+            rank_rng_states=rank_rng_states, sampler_state=sampler_state
+        ))
 
     def load_weights(self, path: str | os.PathLike[str]) -> None:
         """Initialize a fresh run without importing optimizer or old motion-catalog state.
@@ -160,7 +163,8 @@ class CheckpointMixin:
         buffers accompany the weights. Replay, RNG, samplers and clocks stay new.
         """
         checkpoint = torch.load(path, map_location=self.device, weights_only=False)
-        from ..runtime.configuration import validate_robot_contract, control_signature
+        from mimic_baseline.tasks.supermimic.contracts.execution import validate_robot_contract
+        from mimic_baseline.tasks.supermimic.envs.control_contract import control_signature
         validate_robot_contract(checkpoint, self.mdp.kin.spec, self.layout, config=self.cfg, control=control_signature(self.env), weights_only=True)
         if checkpoint.get("format") != (
             "supermimic-" + self.cfg.robot_name.replace("_", "-") + "-v1"
@@ -204,7 +208,8 @@ class CheckpointMixin:
         self, path: str | os.PathLike[str], *, restore_rng: bool = True
     ) -> dict[str, Any]:
         checkpoint = torch.load(path, map_location=self.device, weights_only=False)
-        from ..runtime.configuration import validate_robot_contract, control_signature
+        from mimic_baseline.tasks.supermimic.contracts.execution import validate_robot_contract
+        from mimic_baseline.tasks.supermimic.envs.control_contract import control_signature
         validate_robot_contract(checkpoint, self.mdp.kin.spec, self.layout, config=self.cfg, control=control_signature(self.env))
         if checkpoint.get("format") != (
             "supermimic-" + self.cfg.robot_name.replace("_", "-") + "-v1"

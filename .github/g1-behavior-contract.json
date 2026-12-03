@@ -347,212 +347,299 @@
       "sha256": "1114dd69935caab691c36e869e69d67fa0aed6906ccbe1a2701f7f8c2e0fec0a"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/models.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/networks/normalization.py",
       "symbol": "RunningNorm.__init__",
       "sha256": "c4d3eb9eb6ce841eefdcb53f8ca86198bd946c489b5f210fe07541aebf09f265"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/models.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/networks/normalization.py",
       "symbol": "RunningNorm.update",
       "sha256": "ada216c92806823a70293bbf99b5f61d3f11a46b77936e79cee8ba583423740c"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/models.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/networks/normalization.py",
       "symbol": "RunningNorm.update_moments",
       "sha256": "ba72c2c73cec51d81f6bfa09c40daf6990126f106746e60a1e053f168dca5516"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/models.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/networks/normalization.py",
       "symbol": "RunningNorm.forward",
       "sha256": "19522fe76e80ebe4ddc36b03b6f4254067bf36585f401de07d79e06483a604b9"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/models.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/networks/normalization.py",
       "symbol": "RunningNorm.std",
       "sha256": "b1dd8d872b40bb70143871fbdee2e9884702a0f0632609e7d7c6f47e55ffaf59"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/models.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/networks/layers.py",
       "symbol": "_mlp",
       "sha256": "3734b2a0c625d106f454c3e0823be99cb9bee878273832443916f3bfee39dbc7"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/models.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/networks/world_model.py",
       "symbol": "WorldModel.inputs",
       "sha256": "fd02ca2d7e20749280f9b17fc9a94f8f871dbf33c0140b5ba41dbd1ad2e39ea7"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/models.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/networks/world_model.py",
       "symbol": "WorldModel.targets",
       "sha256": "8c3b506c213019f651367d40a4948cf031df332645a7e52ee38ed64b3158f911"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/models.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/networks/world_model.py",
       "symbol": "WorldModel.physical_targets",
       "sha256": "144ebefe1b40c001b281ac1e9b2ddc744843a02364bd4c3ef85aa14a7c014afa"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/models.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/networks/world_model.py",
       "symbol": "WorldModel.state_error",
       "sha256": "ab44c9bb099efd574fe7813439e1d75e7c84f28852de4a20c8334931e80a1272"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/models.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/networks/world_model.py",
       "symbol": "RecurrentWorldModel.inputs",
       "sha256": "4c5b75a683c9bc318c01706bc1c21823d6a92a83b9d63fef827d4d62b480a1d2"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/models.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/networks/world_model.py",
       "symbol": "RecurrentWorldModel.step",
       "sha256": "20d23aa4e44157e2b5f28e175fb9a4c87528f2fd30a99ff7fa26d65575c3b94f"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/models.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/networks/policy.py",
       "symbol": "Policy.forward",
       "sha256": "0b848b71e8ebe29ffbf11b8f7bf32bb406a26dd18642d31ba8247485da646c26"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/models.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/networks/policy.py",
       "symbol": "DepthPolicy.__init__",
       "sha256": "dd0a001e912ae30fb374486edbc05e2e650d39039c52416ee52ca22b1148f8fa"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/models.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/networks/policy.py",
       "symbol": "DepthPolicy.encode_perception",
       "sha256": "0a1c22774fe41ef62017483f937f1ee233ec7210d744d9385e11bb42809e1ba2"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/models.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/networks/policy.py",
       "symbol": "DepthPolicy.forward",
       "sha256": "5729d5e0cc97a709c9c6573adc76ff4888e73549086068b770ce08ab9c260cb9"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/models.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/networks/critic.py",
       "symbol": "Critic.__init__",
       "sha256": "efb3aa1b2ccec51f886148fe5573964a0d3aec98bcf624f58a40fe7428317a22"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/models.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/networks/critic.py",
       "symbol": "Critic.forward",
       "sha256": "767cdaa1e3b265a63c8b4f0a90b7470b43aaf9bde82a4fd9c6d39dfa99c846e5"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/models.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/networks/critic.py",
       "symbol": "HeightCritic.__init__",
       "sha256": "056240046e6b0c6b42cd03f5ec8277ca44bc3ba44a9d35a6a18beac7a234c393"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/models.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/networks/critic.py",
       "symbol": "HeightCritic.normalization_features",
       "sha256": "877d4eeb6cf1a0b41687d258f07720f0fd396fe920935910e8a0d7074b09e223"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/models.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/networks/critic.py",
       "symbol": "HeightCritic.forward",
       "sha256": "df692a2f631027c99ed93fb78f021ef82738a1c5cd1004077276068f5202a6f8"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/buffer.py",
       "symbol": "ReplayBuffer.attach_pmg",
       "sha256": "b6efc05871636c0902b6489c4e0f8238eef1021f74faa580c205bc57206acd8d"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/buffer.py",
       "symbol": "ReplayBuffer.clear",
       "sha256": "0407b8b1f6fd64218faaa0016181cb7ea3670d2ecd50adb098a19768028ea67d"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/buffer.py",
       "symbol": "ReplayBuffer.close",
       "sha256": "64a2435514be0dc8a516f91be81bfde09952f177b7027e1d7306397d89fb1a2b"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/buffer.py",
       "symbol": "ReplayBuffer.steps",
       "sha256": "8802069c3e4f94abd720c992a0ade39e70267148e53e25a6315b776ccf45b3bf"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/buffer.py",
       "symbol": "ReplayBuffer.num_envs",
       "sha256": "3ddfcc6d40c30282e59c226eaed6f6f27f2451d228d6d73702c98141c8284308"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/buffer.py",
       "symbol": "ReplayBuffer.__len__",
       "sha256": "a8339d5954b0dc6bde0a9a7a0cbcaaaf7a93bea6693737b70d9ff50010564f3c"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/buffer.py",
       "symbol": "ReplayBuffer._check_transition",
       "sha256": "5b4646c1c12335ca78a524dd42bc6c17f7ac0043567827b532857fb215567757"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/buffer.py",
       "symbol": "ReplayBuffer.add",
       "sha256": "f355878a144442b8575bb07b48d3ffc24558393be65ab31710f9c88f5c3d8c11"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/buffer.py",
       "symbol": "ReplayBuffer._decision_candidates",
       "sha256": "999152b871cc60938ae059ec3811eb0e47137ca4a2192311368b7eec03e63e5a"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/buffer.py",
       "symbol": "ReplayBuffer.pmg_decision_count",
       "sha256": "6589cfa01ef2e485fa43ecc5390206ade7e5c13ae566289f816b111d0b69ff3b"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
-      "symbol": "ReplayBuffer._rows_for_ages",
-      "sha256": "477c7e83426804a3d8bb216cd4e7d591405320987ca2bdc445ae131beca499c7"
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/indexing.py",
+      "symbol": "rows_for_ages",
+      "sha256": "477c7e83426804a3d8bb216cd4e7d591405320987ca2bdc445ae131beca499c7",
+      "extraction": {
+        "original_name": "_rows_for_ages",
+        "original_arguments": "self, ages: torch.Tensor",
+        "owner_fields": [
+          "T",
+          "ptr",
+          "size"
+        ]
+      }
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
-      "symbol": "ReplayBuffer._gather",
-      "sha256": "b66ff631d025d5ab6bfad9e15652a23f54ac1b2fc8e504063393c8c0e251f7f4"
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/indexing.py",
+      "symbol": "gather",
+      "sha256": "b66ff631d025d5ab6bfad9e15652a23f54ac1b2fc8e504063393c8c0e251f7f4",
+      "extraction": {
+        "original_name": "_gather",
+        "original_arguments": "self, fields: tuple[str, ...], rows: torch.Tensor, envs: torch.Tensor",
+        "owner_fields": [
+          "data"
+        ]
+      }
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
-      "symbol": "ReplayBuffer._burnin",
-      "sha256": "445d1a25668de6eeb092c77ffbce36395963699c7ac1976df42955b506b53e84"
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/indexing.py",
+      "symbol": "burnin",
+      "sha256": "445d1a25668de6eeb092c77ffbce36395963699c7ac1976df42955b506b53e84",
+      "extraction": {
+        "original_name": "_burnin",
+        "original_arguments": "self, age: torch.Tensor, env: torch.Tensor, ep_step: torch.Tensor",
+        "owner_fields": [
+          "_gather",
+          "_rows_for_ages",
+          "burn_in",
+          "device"
+        ]
+      }
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/buffer.py",
       "symbol": "ReplayBuffer.sampling_scale",
       "sha256": "4f7b7dede0011ecc8256dc419335cedec44afc60a2be47e0c8ebb667e8d26a76"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
-      "symbol": "ReplayBuffer._weighted_logical",
-      "sha256": "bb0b40c8bf6c37217c94bc72a0b6f1aa15fd818c675587df1685fde034794129"
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/sampling.py",
+      "symbol": "weighted_logical",
+      "sha256": "bb0b40c8bf6c37217c94bc72a0b6f1aa15fd818c675587df1685fde034794129",
+      "extraction": {
+        "original_name": "_weighted_logical",
+        "original_arguments": "self, B: int, kind: str, window: int, motion: object, probabilities: torch.Tensor, generator: torch.Generator | None",
+        "owner_fields": [
+          "_generation",
+          "_motion_clip_end",
+          "_rows_for_ages",
+          "_sampling_cache",
+          "burn_in",
+          "camera_capacity",
+          "data",
+          "device",
+          "distributed",
+          "recurrent",
+          "sampling_metrics",
+          "size"
+        ]
+      }
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
-      "symbol": "ReplayBuffer._require_mixed_support",
-      "sha256": "3d66b78485b1c073d7fc2438c15f045bab8ec14de0cba92ad2a5412ed6a07862"
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/sampling.py",
+      "symbol": "require_mixed_support",
+      "sha256": "3d66b78485b1c073d7fc2438c15f045bab8ec14de0cba92ad2a5412ed6a07862",
+      "extraction": {
+        "original_name": "_require_mixed_support",
+        "original_arguments": "self, ready, message",
+        "owner_fields": [
+          "device"
+        ]
+      }
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
-      "symbol": "ReplayBuffer._mixed_logical",
-      "sha256": "a94c7daf94dc8e11aae03909690ce5e6284c36e7d2fcbb6798705907a754f93c"
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/sampling.py",
+      "symbol": "mixed_logical",
+      "sha256": "a94c7daf94dc8e11aae03909690ce5e6284c36e7d2fcbb6798705907a754f93c",
+      "extraction": {
+        "original_name": "_mixed_logical",
+        "original_arguments": "self, B, kind, window, horizon, motion, probabilities, generator, *, decision_only=False, decision_weight=None",
+        "owner_fields": [
+          "_decision_candidates",
+          "_generation",
+          "_motion_clip_end",
+          "_pmg_goal_frames",
+          "_require_mixed_support",
+          "_rows_for_ages",
+          "_sampling_cache",
+          "burn_in",
+          "camera_capacity",
+          "data",
+          "device",
+          "distributed",
+          "pmg_fraction",
+          "recurrent",
+          "sampling_metrics",
+          "size"
+        ]
+      }
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
-      "symbol": "ReplayBuffer._mixed_clip_mask",
-      "sha256": "de2d95a2915231db7f55585d9d4b5aa42556f298ead2a3b79675a494777f3fd2"
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/indexing.py",
+      "symbol": "mixed_clip_mask",
+      "sha256": "de2d95a2915231db7f55585d9d4b5aa42556f298ead2a3b79675a494777f3fd2",
+      "extraction": {
+        "original_name": "_mixed_clip_mask",
+        "original_arguments": "self, out, motion",
+        "owner_fields": [
+          "_motion_clip_end"
+        ]
+      }
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/buffer.py",
       "symbol": "ReplayBuffer.sample_windows",
       "sha256": "ba20e620a0a6241a5a8b4fa2c6ea2822889cf462cf3c1a641bf00663e440a977"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
-      "symbol": "ReplayBuffer._motion_clip_end",
-      "sha256": "3bacbf322aa3260f771870753746a4867b4c8bcb1cbdc8c520be192736676428"
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/indexing.py",
+      "symbol": "motion_clip_end",
+      "sha256": "3bacbf322aa3260f771870753746a4867b4c8bcb1cbdc8c520be192736676428",
+      "extraction": {
+        "original_name": "_motion_clip_end",
+        "original_arguments": "self, motion: object, frames: torch.Tensor",
+        "owner_fields": [
+          "device"
+        ]
+      }
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/buffer.py",
       "symbol": "ReplayBuffer.sample_starts",
       "sha256": "7c41412f39f7601dedaf23c439d5b75f71c6d026f50ae71eedefb8a19ca9bc34"
     },
@@ -687,86 +774,86 @@
       "sha256": "604cfebcdcd5d70705b33633aea08848b9c78345e5a62569ea7be6f0c9cac426"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/collection.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/updates/collection.py",
       "symbol": "CollectionMixin._check_physics",
       "sha256": "bd078956630cb9171157b695b180fb237c6e887f3d3a3ed3939c7866f14d9127"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/world_model_update.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/updates/world_model.py",
       "symbol": "WorldModelUpdateMixin._encode_clean_perception",
       "sha256": "aea9af12b619401b506363ab862e9d84fed2f0d15fbcc08707133f436fae79d0"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/world_model_update.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/updates/world_model.py",
       "symbol": "WorldModelUpdateMixin._burnin_hidden",
       "sha256": "4ddf8a5e521220cef53b5bf0b6cd1fc37f85e4f068746a0f1cd9b07ad8d8b430"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/world_model_update.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/updates/world_model.py",
       "symbol": "WorldModelUpdateMixin._clean_prediction",
       "sha256": "2fb7cc3529124f28bb4c4ad4be4186b7dd13a7dcc70042677892124ddeef981d"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/world_model_update.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/updates/world_model.py",
       "symbol": "WorldModelUpdateMixin._perception_errors",
       "sha256": "1d87408ec2f7d59d2e9496290bc93c18e388c02e476a51dc693880eea91ec82f"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/world_model_update.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/updates/world_model.py",
       "symbol": "WorldModelUpdateMixin._clean_world_model_rollout",
       "sha256": "c3e52bd1bef3e54dc9c7bbea635941635a1b0aff61cdfdfa2273c3873811f455"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/world_model_update.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/updates/world_model.py",
       "symbol": "WorldModelUpdateMixin._latent_at",
       "sha256": "86bee6a703b4d13a9bd2f74420db8f36f218c80e584b8765efbdc8cac152ed3b"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/world_model_update.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/updates/world_model.py",
       "symbol": "WorldModelUpdateMixin._reconstruction_loss",
       "sha256": "946edceecb29879e882603c2fb57028405e4035b5521962df8b8231d8d95577e"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/world_model_update.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/updates/world_model.py",
       "symbol": "WorldModelUpdateMixin._scan_metrics",
       "sha256": "e10009055f457055095c0f9c0b7401b29d60b86d4b0a27e9c2157b5c7d1a16d0"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/world_model_update.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/updates/world_model.py",
       "symbol": "WorldModelUpdateMixin.update_world_model",
       "sha256": "2d4f3a805db572601f694fbc33963370ae0a2862726d21d6c13a2a5c26dd6567"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/policy_update.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/updates/actor_critic.py",
       "symbol": "PolicyUpdateMixin._critic_input",
-      "sha256": "fb8c492eb96a3b7aa3b069b9bb7bfe06728f1287b43293e9e2a41581ab5f4878"
+      "sha256": "0f9a8d440432dd2ab5715245da25e388ccf886f3e251d29c672b7a571c8dc958"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/policy_update.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/updates/actor_critic.py",
       "symbol": "PolicyUpdateMixin._wm_modules",
       "sha256": "97eb0875577669798fc4a626f30aee3c4450bc1fc2e739254e44aa94546ca245"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/policy_update.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/updates/actor_critic.py",
       "symbol": "PolicyUpdateMixin._set_requires_grad",
       "sha256": "b1e492e074f95ae458466f7ce36df86abd4c4ebfdd4a45bc1fcf6fc6625ce7d3"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/policy_update.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/updates/actor_critic.py",
       "symbol": "PolicyUpdateMixin._bootstrap_value",
       "sha256": "a26d7c250619c0335907c816cf1d6eb3281373f04682befc7d37f1e03f626014"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/policy_update.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/updates/actor_critic.py",
       "symbol": "PolicyUpdateMixin.update_policy_and_critic",
-      "sha256": "347428e113153d1b6af03bdb1398f9748cf2f06cf5c6714bf10f6390946bbe95",
+      "sha256": "ef463b1b840830376e4bad66c905fc41499ce6eb780c3c2fa52ec06354571dae",
       "previous_sha256": "70a7ea0a4922e37667e31b72a33c4c75e455db14467568b7825fa10e994dad57",
       "change_reason": "2026-11-12 user-authorized reset-history noise fix: share padded observations, preserve nonpadding draws and RNG budget; regression test_reset_history_noise.py."
     },
     {
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/trainer.py",
       "symbol": "Trainer._log",
-      "sha256": "d80a9eac16b98c5a57a85b9d9bdd73f331871699f0988154075f348fc4e72afc"
+      "sha256": "6ed9849ef12647ac980dc9b194b6027c32a50f2f177878d97bc238bc3cccc463"
     },
     {
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/trainer.py",
@@ -786,7 +873,7 @@
     {
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/checkpoint.py",
       "symbol": "CheckpointMixin.save_checkpoint",
-      "sha256": "678113b1ddd82f1fcc09d3b0a5d171f4dae8fe7cd6b73e696c42a42b40efa9f8"
+      "sha256": "4cb09dc87a5e64d82891b8b31a3f744fc6cc0569183e7d6300439eb2636c0f8a"
     },
     {
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/distributed.py",
@@ -1564,7 +1651,7 @@
       "sha256": "37f8dc38072e84526f1bf105c6e7dbe4a537895773e6ae3daef94f6e0de6833a"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/policy_update.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/updates/actor_critic.py",
       "symbol": "PolicyUpdateMixin._initial_observation_history",
       "sha256": "a9f64612fa54dd5db15782b582b4355395e1b1ecc05ba72523910fc56c1a7f50",
       "change_reason": "2026-11-12 user-authorized reset-history noise fix: share padded observations, preserve nonpadding draws and RNG budget; regression test_reset_history_noise.py."
@@ -2040,6 +2127,36 @@
           "sha256": "8166d5886c6da01f8aa6e25d10689b98467da127a1588b1db7b99a36d6258fd3"
         }
       ]
+    }
+  ],
+  "learning_structural_extractions": [
+    {
+      "symbol": "Trainer._log",
+      "before": "d80a9eac16b98c5a57a85b9d9bdd73f331871699f0988154075f348fc4e72afc",
+      "after": "6ed9849ef12647ac980dc9b194b6027c32a50f2f177878d97bc238bc3cccc463",
+      "reason": "cold aggregation/atomic I/O extraction; original snapshot/diagnostic order retained",
+      "test": "test_training_cycle_parity.py"
+    },
+    {
+      "symbol": "CheckpointMixin.save_checkpoint",
+      "before": "678113b1ddd82f1fcc09d3b0a5d171f4dae8fe7cd6b73e696c42a42b40efa9f8",
+      "after": "4cb09dc87a5e64d82891b8b31a3f744fc6cc0569183e7d6300439eb2636c0f8a",
+      "reason": "cold aggregation/atomic I/O extraction; original snapshot/diagnostic order retained",
+      "test": "test_training_cycle_parity.py"
+    },
+    {
+      "symbol": "PolicyUpdateMixin._critic_input",
+      "before": "fb8c492eb96a3b7aa3b069b9bb7bfe06728f1287b43293e9e2a41581ab5f4878",
+      "after": "0f9a8d440432dd2ab5715245da25e388ccf886f3e251d29c672b7a571c8dc958",
+      "reason": "Only identity typing.cast narrows existing recurrent-only branches; stripping casts exactly reproduces old digest",
+      "test": "test_static_hosts_require_network_members and training-cycle parity"
+    },
+    {
+      "symbol": "PolicyUpdateMixin.update_policy_and_critic",
+      "before": "347428e113153d1b6af03bdb1398f9748cf2f06cf5c6714bf10f6390946bbe95",
+      "after": "ef463b1b840830376e4bad66c905fc41499ce6eb780c3c2fa52ec06354571dae",
+      "reason": "Only identity typing.cast narrows existing recurrent-only branches; stripping casts exactly reproduces old digest",
+      "test": "test_static_hosts_require_network_members and training-cycle parity"
     }
   ]
 }

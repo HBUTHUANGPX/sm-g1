@@ -36,12 +36,13 @@ from mimic_baseline.tasks.supermimic.data.reference import ReferenceBatch
 
 from mimic_baseline.tasks.supermimic.runtime.safety import PeriodicCudaCache
 
+from .metrics import reduce_pending, scalar_metrics, format_metrics
 from .config import TrainingConfig
 from .instrumentation import Profiler, JsonlLogger
 from .common import _as_modules
-from .world_model_update import WorldModelUpdateMixin
-from .policy_update import PolicyUpdateMixin
-from .collection import CollectionMixin
+from .updates.world_model import WorldModelUpdateMixin
+from .updates.actor_critic import PolicyUpdateMixin
+from .updates.collection import CollectionMixin
 from .checkpoint import CheckpointMixin
 
 _PAPER = "SuperMimic, arXiv:2610.28480"
@@ -430,21 +431,7 @@ class Trainer(
     def _log(self, *, final: bool = False) -> None:
         if not self._pending and not final:
             return
-        local_sums = {
-            name: torch.stack(values).sum() for name, values in self._pending.items()
-        }
-        local_counts = {
-            name: (
-                torch.stack(self._pending_counts[name]).sum()
-                if name in self._pending_counts
-                else torch.tensor(
-                    len(values),
-                    dtype=torch.float32,
-                    device=local_sums[name].device,
-                )
-            )
-            for name, values in self._pending.items()
-        }
+        local_sums, local_counts = reduce_pending(self._pending, self._pending_counts)
         self._pending.clear()
         self._pending_counts.clear()
         diagnostics = self.world_model_diagnostics()
@@ -519,25 +506,7 @@ class Trainer(
                     metric_sums,
                     metric_counts,
                 )
-            values = (
-                torch.stack(
-                    tuple(
-                        value
-                        if name in summed_diagnostics
-                        else value / count.clamp_min(1.0)
-                        for name, value, count in zip(
-                            metric_names,
-                            metric_sums,
-                            metric_counts,
-                            strict=True,
-                        )
-                    )
-                )
-                .detach()
-                .cpu()
-                .tolist()
-            )
-            metrics = dict(zip(metric_names, values, strict=True))
+            metrics = scalar_metrics(metric_names, metric_sums, metric_counts, summed_diagnostics)
         else:
             metrics = {}
         metrics.update(
@@ -613,13 +582,7 @@ class Trainer(
         if self.logger is not None and is_main:
             self.logger.log(metrics, self.iteration)
         if is_main:
-            printable = " | ".join(
-                f"{key} {value:.4g}"
-                for key, value in metrics.items()
-                if key.startswith(
-                    ("Train/", "Model/loss", "Loss/", "Training/", "Counts/")
-                )
-            )
+            printable = format_metrics(metrics)
             print(f"iteration {self.iteration} | {printable}", flush=True)
 
     def train(self, *, refill_replay: bool = True) -> None:
