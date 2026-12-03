@@ -211,3 +211,7 @@ Common native validation lives in `validation/native.py`; G1 wrappers preserve
 its armature and self-contact assertions. The native synthetic test invokes real
 CLI preparation, ManagerBased, Trainer, restore and evaluation subprocesses.
 See [the engineering acceptance record](results/2026-12-02-engineering.md).
+
+## Newton integration velocity policy
+
+The shared TrackingEnvCfg selects the project-local pre-integration limiter for fresh Newton jobs. Robot descriptions continue to supply velocity bounds; no robot-specific Trainer branch is required. Full restores preserve historical physics. See [configuration and compatibility](newton-velocity-limits.md).

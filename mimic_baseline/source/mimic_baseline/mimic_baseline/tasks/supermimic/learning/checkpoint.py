@@ -161,7 +161,7 @@ class CheckpointMixin:
         """
         checkpoint = torch.load(path, map_location=self.device, weights_only=False)
         from ..runtime.configuration import validate_robot_contract, control_signature
-        validate_robot_contract(checkpoint, self.mdp.kin.spec, self.layout, config=self.cfg, control=control_signature(self.env))
+        validate_robot_contract(checkpoint, self.mdp.kin.spec, self.layout, config=self.cfg, control=control_signature(self.env), weights_only=True)
         if checkpoint.get("format") != (
             "supermimic-" + self.cfg.robot_name.replace("_", "-") + "-v1"
         ):
@@ -194,6 +194,8 @@ class CheckpointMixin:
         self.provenance["weights_initialization"] = {
             "checkpoint": str(Path(path).resolve()),
             "source_iteration": checkpoint["iteration"],
+            "source_newton_velocity_limits": checkpoint["config"].get("newton_velocity_limits", False),
+            "target_newton_velocity_limits": self.cfg.newton_velocity_limits,
             "normalization": "inherited",
             "training_state": "fresh",
         }

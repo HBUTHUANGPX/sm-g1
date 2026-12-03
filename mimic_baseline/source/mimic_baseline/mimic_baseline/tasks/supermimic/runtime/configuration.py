@@ -6,6 +6,7 @@ def restore_run_config(checkpoint, overrides, *, small_model=None):
     robot = config.get("robot_name", "")
     if checkpoint.get("format") != "supermimic-" + robot.replace("_", "-") + "-v1":
         raise ValueError("Expected an original ManagerBased checkpoint")
+    config.setdefault("newton_velocity_limits", False)
     config.setdefault("recovery_enabled", False)
     config.setdefault("self_collisions", checkpoint.get("provenance", {}).get("backend", "ovphysx") != "newton")
     if config.get("perception", False):
@@ -46,9 +47,12 @@ def robot_contract(spec, layout, *, config=None, control=None):
     return result
 
 
-def validate_robot_contract(checkpoint, spec, layout, *, config=None, control=None, allow_unbound_control=False, evaluation_profile=None):
+def validate_robot_contract(checkpoint, spec, layout, *, config=None, control=None, allow_unbound_control=False, evaluation_profile=None, weights_only=False):
     expected = robot_contract(spec, layout)
     saved = checkpoint.get('robot_contract')
+    enabled = bool(getattr(config, 'newton_velocity_limits', False))
+    if enabled and not weights_only and (saved is None or 'execution' not in saved):
+        raise ValueError('Checkpoint lacks a velocity-policy execution contract')
     if saved is not None:
         saved = dict(saved)
         execution = saved.pop('execution', None)
@@ -59,7 +63,17 @@ def validate_robot_contract(checkpoint, spec, layout, *, config=None, control=No
                 raise ValueError('Execution contract requires resolved configuration')
             stored = dict(execution)
             saved_control = stored.pop('control', None)
-            if stored != execution_contract(config):
+            current = execution_contract(config)
+            if weights_only:
+                stored.pop('newton_velocity_limits', None)
+                current.pop('newton_velocity_limits', None)
+                if saved_control is not None:
+                    saved_control = dict(saved_control)
+                    saved_control.pop('newton_velocity_limits', None)
+                if control is not None:
+                    control = dict(control)
+                    control.pop('newton_velocity_limits', None)
+            if stored != current:
                 raise ValueError('Execution contract differs from checkpoint')
             if saved_control is not None:
                 if control is None and not allow_unbound_control:
@@ -153,7 +167,7 @@ _TASK_CONFIG_FIELDS = {
                   "warmup_steps", "critic_epochs", "critic_minibatches"},
     "execution": {"mode", "backend", "num_envs", "iterations", "log_dir", "resume",
                   "small_model", "init_weights", "save_every", "log_every", "kinematics_execution",
-                  "training_execution", "fk_chunk_size"},
+                  "training_execution", "fk_chunk_size", "newton_velocity_limits"},
     "evaluation": {"evaluation_profile", "evaluation_execution"},
 }
 
@@ -173,7 +187,7 @@ def task_config_arguments(path):
             raise ValueError(f"Unknown or misplaced fields in {section}")
         for key, value in values.items():
             flag = aliases.get(key, key.replace("_", "-"))
-            if key in ("recovery_enabled", "small_model"):
+            if key in ("recovery_enabled", "small_model", "newton_velocity_limits"):
                 if not isinstance(value, bool):
                     raise ValueError(f"{key} must be a JSON boolean")
                 result.append("--" + ("" if value else "no-") + flag)
@@ -191,10 +205,13 @@ _EXECUTION_FIELDS = ("hist", "goal_frames", "goal_mode", "wm_target_mode",
     "self_collisions", "perception")
 
 def execution_contract(config):
-    return {"task_version": 1, "control_version": 1,
+    result = {"task_version": 1, "control_version": 1,
             "physics_dt": .005, "control_dt": .02,
             "action_semantics": "default_q + calibration + action_scale * action; fixed servos override calibration",
             "settings": {key: getattr(config, key) for key in _EXECUTION_FIELDS}}
+    if getattr(config, "newton_velocity_limits", False):
+        result["newton_velocity_limits"] = {"version":1,"stage":"after_velocity_before_position"}
+    return result
 
 def control_signature(env):
     """Nominal controller ABI, resolved by joint name outside every hot path."""
@@ -232,9 +249,25 @@ def control_signature(env):
                 value=candidates[0]
             values[key]=value
         rows.append(values)
-    return {"default_q":env.default_q.detach().cpu().tolist(),
+    result = {"default_q":env.default_q.detach().cpu().tolist(),
             "action_scale":env.action_scale.detach().cpu().tolist(),
             "joint_controller_parameters":rows}
+    if getattr(env.cfg, "backend", None) == "newton" and getattr(env.cfg, "newton_velocity_limits", False):
+        from isaaclab_newton.physics.newton_manager import NewtonManager
+        policy = NewtonManager._solver.velocity_limit_policy
+        roots = policy["root_limits"]
+        if roots and any(row != roots[0] for row in roots):
+            raise ValueError("Per-world root velocity limits cannot share a checkpoint contract")
+        joint_ids = env.command_manager.get_term("motion").joint_ids
+        bounds = env.scene["robot"].data.joint_vel_limits.torch[:, joint_ids]
+        if not (bounds == bounds[:1]).all():
+            raise ValueError("Per-world joint velocity limits cannot share a checkpoint contract")
+        result["newton_velocity_limits"] = {
+            "version":policy["version"], "root_units":policy["root_units"],
+            "root_limits":roots[0] if roots else [],
+            "joint_limits":bounds[0].detach().cpu().tolist(),
+        }
+    return result
 
 def input_provenance(motion, urdf, usd):
     """Content identity is evidence, separate from checkpoint compatibility."""

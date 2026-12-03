@@ -28,7 +28,7 @@ def fixture(tmp_path):
         asset = data / name
         asset.parent.mkdir(parents=True, exist_ok=True)
         asset.write_text("fixture")
-    cfg = TrainingConfig(robot_name="g1", device="cpu", actuator_type="delayed_pd")
+    cfg = TrainingConfig(robot_name="g1", device="cpu", actuator_type="delayed_pd", newton_velocity_limits=False)
     policy = Policy(
         93,
         73 * cfg.goal_frames,

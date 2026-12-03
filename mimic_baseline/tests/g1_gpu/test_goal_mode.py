@@ -18,7 +18,7 @@ def test_generic_cli_evaluates_state_relative_checkpoint(tmp_path):
     from mimic_baseline.tasks.supermimic.learning.config import TrainingConfig
     from mimic_baseline.tasks.supermimic.runtime.configuration import build_models
 
-    cfg = TrainingConfig(robot_name="g1", device="cpu", goal_mode="state_relative",
+    cfg = TrainingConfig(newton_velocity_limits=False, robot_name="g1", device="cpu", goal_mode="state_relative",
                          recovery_enabled=True, self_collisions=True,
                          actuator_type="delayed_pd", num_envs=1)
     layout = TaskLayout(29, tuple(range(29)), 14)

@@ -83,6 +83,7 @@ def check_environment(env):
         if done.any():
             terminal_distinct |= bool((tr["s1"][done] - flatten_state(env.state())[done]).abs().max() > 1e-5)
     assert terminal_count > 0 and terminal_distinct, "Terminal transitions replaced by reset or no reset exercised"
+    velocity_policy = None
     self_collision_values = []
     solver_exclusions = None
     solver_friction_error = None
@@ -97,6 +98,11 @@ def check_environment(env):
             if attr and "/Robot/" in str(prim.GetPath()):
                 self_collision_values.append(bool(attr.Get()))
         assert self_collision_values and all(v == env.env.cfg.self_collisions for v in self_collision_values)
+        velocity_policy = getattr(solver, "velocity_limit_policy", None)
+        if env.env.cfg.newton_velocity_limits:
+            assert velocity_policy is not None, "Configured velocity limiter is not active"
+        else:
+            assert velocity_policy is None, "Legacy run unexpectedly enabled velocity limits"
         solver_exclusions = int(solver.mj_model.nexclude)
         # Deliberate endpoints detect a fixed ground coefficient masking the
         # low end. This runs only in the disposable check environment.
@@ -120,6 +126,7 @@ def check_environment(env):
         "control_dt": env.env.step_dt,
         "actual_control_dt": actual_control_dt,
         "newton_self_collision_values": self_collision_values,
+        "newton_velocity_policy": velocity_policy,
         "solver_excluded_body_pairs": solver_exclusions,
         "solver_friction_max_error": solver_friction_error,
         "torso_com_max_error": com_error,

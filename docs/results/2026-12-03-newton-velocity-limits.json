@@ -1,0 +1,223 @@
+{
+  "date": "2026-12-03",
+  "source_revision": "67e1866da9961cef92d4922201dc4611f1fe67ec",
+  "policy_version": 1,
+  "runtime": {
+    "newton": "1.6.1",
+    "mujoco_warp": "3.12.0",
+    "warp": "1.17.0",
+    "torch": "2.11.0+cu128"
+  },
+  "tests": {
+    "source_passed": 297,
+    "adapter_native_passed": 11,
+    "g1_native_regressions_passed": 6,
+    "synthetic_native_passed": 4
+  },
+  "synthetic_evaluations": [
+    {
+      "checkpoint_sha256": "9eb25ac3c9f9037325dad0b8e2fca9568d348495840ed34ba6d64f0e4a543684",
+      "source": "67e1866da9961cef92d4922201dc4611f1fe67ec",
+      "profile_clips": {
+        "strict": 2,
+        "full_clean": 2
+      },
+      "status": "complete"
+    },
+    {
+      "checkpoint_sha256": "4c99d1b0e2af357030714b7d67bec68a55f3ed12b46eeee72508f76525df3c6e",
+      "source": "67e1866da9961cef92d4922201dc4611f1fe67ec",
+      "profile_clips": {
+        "strict": 2,
+        "full_clean": 2
+      },
+      "status": "complete"
+    }
+  ],
+  "g1_recovery": {
+    "backend": "newton",
+    "num_envs": 64,
+    "recovery_reset_fraction": 0.14453125,
+    "upside_down_resets": 33,
+    "clearance_max_error_m": 1.7881393432617188e-07,
+    "observed_delay_ticks": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "manager_group_acceptance_rates": [
+      0.006562499795109034,
+      0.007109374739229679,
+      0.03890625014901161,
+      0.03804687410593033
+    ],
+    "protected_boundary_passed": true,
+    "deterministic_eval_passed": true,
+    "partial_reset_passed": true,
+    "finite_rollout_steps": 205,
+    "simulated_seconds": 4.099999999999935,
+    "terminal_transitions": 276,
+    "self_contact_samples": 3729,
+    "timeouts_bypass_protection": true
+  },
+  "rxp2": [
+    {
+      "backend": "newton",
+      "mode": "controlled",
+      "asset_kind": "restored",
+      "joint_count": 27,
+      "body_count": 28,
+      "dt": 0.005,
+      "decimation": 4,
+      "finite_control_steps": 2500,
+      "environments": 4,
+      "partial_resets": 9,
+      "unselected_state_max_error": 0.0,
+      "joint_speed_max": 17.506473541259766,
+      "body_linear_speed_max": 3.3080601692199707,
+      "body_angular_speed_max": 19.40879249572754,
+      "contact_force_max_N": 579.9176635742188,
+      "per_physics_statistics": {
+        "steps": 10000,
+        "max_qvel": 17.506473541259766,
+        "max_qacc": 2407.29638671875,
+        "max_contact_count": 124,
+        "min_contact_distance": -0.021526392549276352
+      },
+      "source_sha256": "26f22f8f0e60a4f0029eefa8fe4f32b0dd15b11966cb9d810ea92f1aa57824a6"
+    },
+    {
+      "backend": "newton",
+      "mode": "passive",
+      "asset_kind": "restored",
+      "joint_count": 27,
+      "body_count": 28,
+      "dt": 0.005,
+      "decimation": 4,
+      "finite_control_steps": 2500,
+      "environments": 4,
+      "partial_resets": 9,
+      "unselected_state_max_error": 0.0,
+      "joint_speed_max": 100.0,
+      "body_linear_speed_max": 13.010741233825684,
+      "body_angular_speed_max": 176.37428283691406,
+      "contact_force_max_N": 863.2777709960938,
+      "per_physics_statistics": {
+        "steps": 10000,
+        "max_qvel": 100.0,
+        "max_qacc": 119387.0390625,
+        "max_contact_count": 133,
+        "min_contact_distance": -0.04535290226340294
+      },
+      "source_sha256": "bae33ff5d3a4ba83546533000eb60139c04c4c89105e02a8a2213d86fb4c6f51"
+    },
+    {
+      "backend": "ovphysx",
+      "mode": "controlled",
+      "asset_kind": "restored",
+      "joint_count": 27,
+      "body_count": 28,
+      "dt": 0.005,
+      "decimation": 4,
+      "finite_control_steps": 2500,
+      "environments": 4,
+      "partial_resets": 9,
+      "unselected_state_max_error": 0.0,
+      "joint_speed_max": 33.888153076171875,
+      "body_linear_speed_max": 4.7573041915893555,
+      "body_angular_speed_max": 46.016639709472656,
+      "contact_force_max_N": 103.64328002929688,
+      "per_physics_statistics": null,
+      "source_sha256": "69c67125c087d0907871c99e32fe79278fde70c98d9742147f5c4afd7e614e65"
+    },
+    {
+      "backend": "ovphysx",
+      "mode": "passive",
+      "asset_kind": "restored",
+      "joint_count": 27,
+      "body_count": 28,
+      "dt": 0.005,
+      "decimation": 4,
+      "finite_control_steps": 2500,
+      "environments": 4,
+      "partial_resets": 9,
+      "unselected_state_max_error": 0.0,
+      "joint_speed_max": 24.852474212646484,
+      "body_linear_speed_max": 3.645691156387329,
+      "body_angular_speed_max": 35.115901947021484,
+      "contact_force_max_N": 1055.3460693359375,
+      "per_physics_statistics": null,
+      "source_sha256": "423112c2a57c4ab69a9bed610cb2a96ba2718a749ea0117c45e574db1d1875fa"
+    }
+  ],
+  "original_private_files": {
+    "count": 39,
+    "unchanged": true,
+    "hashes_digest": "8838a4c262e2729ec19be7cb4eada4ddf27030e9446fdbce338837d6ea2d12cd"
+  },
+  "legacy_compatibility": {
+    "baseline_revision": "07273483c0e295fa2e969d9f9c1a60f343fcfebb",
+    "baseline_checkpoint_sha256": "860e6334439bcd37aa1fbbb39593b6a517c84baead04edbd4470bc5bf34bf734",
+    "restored_iteration": 3,
+    "restored_velocity_policy": false,
+    "weight_initialization_iteration": 2,
+    "weight_initialization_velocity_policy": true
+  },
+  "performance": {
+    "scope": "isolated 2560-world G1 solver, gravity zero, no ground/self-contact, fixed-state one-step replay per graph; not a dynamic stability test or whole-training throughput",
+    "rows": [
+      {
+        "trial": 0,
+        "variant": "legacy",
+        "physics_steps": 200,
+        "seconds": 0.16087209060788155,
+        "ms_per_tick": 0.8043604530394077
+      },
+      {
+        "trial": 0,
+        "variant": "limited",
+        "physics_steps": 200,
+        "seconds": 0.15614666044712067,
+        "ms_per_tick": 0.7807333022356033
+      },
+      {
+        "trial": 1,
+        "variant": "limited",
+        "physics_steps": 200,
+        "seconds": 0.15360744670033455,
+        "ms_per_tick": 0.7680372335016727
+      },
+      {
+        "trial": 1,
+        "variant": "legacy",
+        "physics_steps": 200,
+        "seconds": 0.1527387835085392,
+        "ms_per_tick": 0.763693917542696
+      },
+      {
+        "trial": 2,
+        "variant": "legacy",
+        "physics_steps": 200,
+        "seconds": 0.1527641974389553,
+        "ms_per_tick": 0.7638209871947765
+      },
+      {
+        "trial": 2,
+        "variant": "limited",
+        "physics_steps": 200,
+        "seconds": 0.1536739356815815,
+        "ms_per_tick": 0.7683696784079075
+      }
+    ],
+    "median_ratio": 1.0059551796682578
+  },
+  "limitations": [
+    "RX-P2 true-motion training/resume/evaluation unavailable without matching motions",
+    "Finite state does not establish PhysX equivalence; passive Newton impacts remain larger",
+    "Unchanged frozen G1 formal training is separate, not evaluated with this new physics",
+    "Older intermediate experimental control-contract schema rejected; no inferred migration",
+    "Initial uncontrolled continuous G1 direct-solver benchmark became nonfinite and was discarded; accepted timings use fixed-state replay"
+  ]
+}

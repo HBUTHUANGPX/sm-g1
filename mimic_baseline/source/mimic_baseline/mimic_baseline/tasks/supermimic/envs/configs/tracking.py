@@ -7,6 +7,7 @@ from .base import SuperMimicEnvCfg
 class TrackingEnvCfg(SuperMimicEnvCfg):
     backend: str = "ovphysx"
     self_collisions: bool = True
+    newton_velocity_limits: bool = True
 
     def __post_init__(self):
         super().__post_init__()
@@ -17,12 +18,15 @@ class TrackingEnvCfg(SuperMimicEnvCfg):
         elif self.backend == "newton":
             from isaaclab_newton.physics import NewtonCfg, MJWarpSolverCfg
 
-            self.sim.physics = NewtonCfg(
-                solver_cfg=MJWarpSolverCfg(
-                    njmax=500, nconmax=128, cone="pyramidal", integrator="implicitfast", use_mujoco_contacts=True
-                ),
-                num_substeps=1,
+            solver = MJWarpSolverCfg(
+                njmax=500, nconmax=128, cone="pyramidal", integrator="implicitfast", use_mujoco_contacts=True
             )
+            if self.newton_velocity_limits:
+                solver.class_type = (
+                    "mimic_baseline.tasks.supermimic.envs.newton_velocity_manager:"
+                    "NewtonVelocityLimitedMJWarpManager"
+                )
+            self.sim.physics = NewtonCfg(solver_cfg=solver, num_substeps=1)
             # Custom delay buffers execute in Lab on every physics tick.
             self.sim.use_newton_actuators = self.actuator_type == "implicit"
             self.scene.robot.spawn.variants = {"Physics": "mujoco"}
