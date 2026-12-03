@@ -32,10 +32,6 @@ def resolve_backend(requested, checkpoint):
     return backend
 
 
-def build_g1_models(cfg, *, small_model=False):
-    """Construct the original networks, including recovery's privileged clock."""
-    from ..contracts.layouts import TaskLayout
-    return build_models(cfg, layout=TaskLayout(29, tuple(range(29)), 14), small_model=small_model)
 
 
 def robot_contract(spec, layout, *, config=None, control=None):
@@ -125,16 +121,6 @@ def validate_robot_contract(checkpoint, spec, layout, *, config=None, control=No
         raise ValueError('Legacy checkpoint robot/task contract differs')
 
 
-def build_models(cfg, *, layout, small_model=False):
-    from ..learning.models import WorldModel, Policy, Critic
-    kwargs = {'hidden': (64, 64)} if small_model else {}
-    wm = WorldModel(target_mode=cfg.wm_target_mode, layout=layout,
-                    recovery_enabled=cfg.recovery_enabled, **kwargs).to(cfg.device)
-    goal = layout.goal_width(getattr(cfg, 'goal_mode', 'reference')) * cfg.goal_frames
-    policy = Policy(layout.obs_dim, goal, hist=cfg.hist, layout=layout,
-                    actor_relative_orientation=cfg.actor_relative_orientation, **kwargs).to(cfg.device)
-    critic = Critic(layout.critic_dim + goal + int(cfg.recovery_enabled)).to(cfg.device)
-    return wm, policy, critic
 
 
 def resolve_inputs(args):
@@ -325,3 +311,5 @@ def input_provenance(motion, urdf, usd):
         "padding":"repeat final pose to 25-transition bins; padding velocities zero; evaluation uses original endpoints",
         "motions":motions,"assets_sha256":assets,"execution_code_sha256":hashlib.sha256(json.dumps(code,sort_keys=True).encode()).hexdigest(),
         "converter_sha256":code.get("data/lafan1.py")}
+
+from ..learning.networks.factory import build_models, build_g1_models

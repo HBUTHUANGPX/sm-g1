@@ -115,11 +115,9 @@ def main(argv=None):
         INV_DIM,
         CRITIC_EXTRA,
     )
-    from mimic_baseline.tasks.supermimic.learning.models import (
-        WorldModel,
-        Policy,
-        Critic,
-    )
+    from mimic_baseline.tasks.supermimic.learning.networks.world_model import WorldModel
+    from mimic_baseline.tasks.supermimic.learning.networks.policy import Policy
+    from mimic_baseline.tasks.supermimic.learning.networks.critic import Critic
     from mimic_baseline.tasks.supermimic.learning.replay import ReplayBuffer
     from mimic_baseline.tasks.supermimic.learning.trainer import Trainer
     from mimic_baseline.tasks.supermimic.learning.config import TrainingConfig
@@ -302,10 +300,10 @@ def main(argv=None):
                 print(json.dumps(result))
                 return
             from mimic_baseline.tasks.supermimic.runtime.configuration import (
-                build_models,
                 validate_robot_contract,
             )
 
+            from ..learning.networks.factory import build_models
             wm, policy, critic = build_models(cfg, layout=mdp.layout, small_model=args.small_model)
             if args.mode == "evaluate":
                 if not args.resume:

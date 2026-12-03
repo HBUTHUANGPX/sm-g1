@@ -6,3 +6,6 @@
 - Ruling: frozen test modules load from Git history and CI fetches history, rather than shipping duplicate implementation fixtures. Release-only tests skip the Git comparisons explicitly; native acceptance runs from a checkout.
 
 - Pre-flight interfaces: Task 2 model/factory ABI feeds 4/5; Task 3 Replay API feeds 4; Task 4 ownership feeds 5/6. No signature conflict; keep thin old exports and one owner. Task 1 fresh baseline: 299 passed; focused ABI/import/architecture tests 28 passed.
+
+- Task 1 complete: b3a427e; baseline 299 and new suite 301 passed. Publication hygiene passed with python3 (bare python unavailable outside activated env).
+- Task 2: network ownership test RED (missing package), 16 baseline math/ABI cases GREEN before move; after move focused 26 passed. Existing behavior SHA256 values unchanged; only model function locations relocated. Shared _mlp lives once in networks/layers.py because three network families consume it.
