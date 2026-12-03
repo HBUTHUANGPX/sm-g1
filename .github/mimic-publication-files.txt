@@ -52,6 +52,7 @@ mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/contracts/r
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/core/__init__.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/core/action_bounds.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/core/kinematics.py
+mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/core/configuration.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/core/kinematics_execution.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/core/mdp.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/core/recovery.py
