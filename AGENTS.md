@@ -16,6 +16,8 @@
 
 - On 2026-12-03 the user authorized a focused RX-P2 Newton/PhysX diagnostic comparison and velocity-limit root-cause investigation. This permits isolated diagnostic interventions, not a new multi-backend product or changes to the frozen G1 formal run. Preserve original physical inputs and report effective importer/default differences.
 
+- On 2026-12-03 the user authorized shared Newton pre-integration velocity limiting for all supported robots, preserving inertia, PD and joint position limits. Validate collisions, selective reset and sustained dynamics against PhysX in isolated jobs. The frozen running G1 formal job and its automatic evaluation must remain untouched. Historical checkpoint restores must not silently acquire new physics.
+
 ## Required commit and push cycle
 The user explicitly authorizes ongoing commits and pushes for this project.
 1. Check Git status and preserve unrelated user work.
