@@ -195,6 +195,7 @@ mimic_baseline/tests/g1/test_learning_contracts.py
 mimic_baseline/tests/g1/test_motion_goal_widths.py
 mimic_baseline/tests/g1/test_network_relocation.py
 mimic_baseline/tests/g1/test_phase3_modules.py
+mimic_baseline/tests/g1/test_phase4_algorithms.py
 mimic_baseline/tests/g1/test_preparation_validation.py
 mimic_baseline/tests/g1/test_recovery_contracts.py
 mimic_baseline/tests/g1/test_recovery_geometry.py
