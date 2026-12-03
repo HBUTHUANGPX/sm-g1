@@ -81,3 +81,33 @@ def test_evaluation_rejects_same_length_input_change_during_child(tmp_path,monke
         cli.evaluate(checkpoint,data,out)
     assert (out/"failure.json").is_file()
     assert not (out/"summary.json").exists()
+
+def test_controller_class_aliases_preserve_signature_and_unknown_classes_do_not():
+    env=env_config()
+    reference="mimic_baseline.tasks.supermimic.envs.actuators.ResetSafeDelayedPDActuator"
+    grouped="mimic_baseline.tasks.supermimic.envs.grouped_actuators.GroupedDelayedPD"
+    for a in env.cfg.scene.robot.actuators.values():a.class_type=reference
+    expected=control_signature(env)
+    for a in env.cfg.scene.robot.actuators.values():a.class_type=grouped
+    assert control_signature(env)==expected
+    for a in env.cfg.scene.robot.actuators.values():a.class_type="unrelated.GroupedDelayedPD"
+    assert control_signature(env)!=expected
+
+def test_historical_grouped_alias_is_compatible_without_weakening_parameters():
+    from mimic_baseline.tasks.supermimic.runtime.configuration import robot_contract,validate_robot_contract
+    from mimic_baseline.tasks.supermimic.learning.config import TrainingConfig
+    from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
+    env=env_config();spec=env.mdp.kin.spec;layout=TaskLayout(5,spec.action_indices,6)
+    cfg=TrainingConfig(robot_name="synthetic",newton_velocity_limits=False)
+    for a in env.cfg.scene.robot.actuators.values():
+        a.class_type="mimic_baseline.tasks.supermimic.envs.actuators.ResetSafeDelayedPDActuator"
+    actual=control_signature(env);saved=copy.deepcopy(actual)
+    for row in saved["joint_controller_parameters"]:
+        row["controller"]="mimic_baseline.tasks.supermimic.envs.actuators.G1DelayedPDActuator"
+    ck={"robot_contract":robot_contract(spec,layout,config=cfg,control=saved)}
+    before=copy.deepcopy(ck)
+    validate_robot_contract(ck,spec,layout,config=cfg,control=actual)
+    assert ck==before
+    changed=copy.deepcopy(actual);changed["joint_controller_parameters"][0]["stiffness"]+=1
+    with pytest.raises(ValueError,match="Control contract"):
+        validate_robot_contract(ck,spec,layout,config=cfg,control=changed)
