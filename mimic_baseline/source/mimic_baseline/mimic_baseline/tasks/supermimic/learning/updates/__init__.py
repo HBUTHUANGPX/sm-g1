@@ -1,8 +1,12 @@
-"""Numerical operation groups used by the explicit algorithm facade."""
-
-from .actor_critic import ActorCriticOps, PolicyUpdateMixin
-from .collection import CollectionOps, CollectionMixin
-from .world_model import WorldModelOps, WorldModelUpdateMixin
+"""Compatibility exports for algorithm operation components."""
+from ..algorithms.operations import (
+    ActorCriticOps,
+    CollectionOps,
+    WorldModelOps,
+)
+PolicyUpdateMixin = ActorCriticOps
+CollectionMixin = CollectionOps
+WorldModelUpdateMixin = WorldModelOps
 
 __all__ = [
     "ActorCriticOps", "PolicyUpdateMixin", "CollectionOps", "CollectionMixin",

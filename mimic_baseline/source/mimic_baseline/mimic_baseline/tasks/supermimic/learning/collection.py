@@ -1,8 +1,4 @@
-"""Finite compatibility export; implementation lives in updates."""
-from .updates.collection import CollectionOps
-
-# Compatibility import for legacy callers; production Trainer uses
-# ``algorithms.SuperMimicAlgorithm`` and no longer inherits a mixin.
+"""Compatibility export for collection algorithm operations."""
+from .algorithms.operations.collection import CollectionOps
 CollectionMixin = CollectionOps
-
 __all__ = ["CollectionOps", "CollectionMixin"]

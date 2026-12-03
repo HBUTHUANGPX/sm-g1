@@ -9,9 +9,9 @@ from __future__ import annotations
 from typing import Any
 
 from ..checkpoint import CheckpointOps
-from ..updates.actor_critic import ActorCriticOps
-from ..updates.collection import CollectionOps
-from ..updates.world_model import WorldModelOps
+from .operations.actor_critic import ActorCriticOps
+from .operations.collection import CollectionOps
+from .operations.world_model import WorldModelOps
 
 
 class _BoundOperations:
