@@ -20,7 +20,7 @@ from mimic_baseline.tasks.supermimic.learning.modules.perception.losses import (
 )
 
 
-from ...common import _valid_depth
+from ...utils.tensor import _valid_depth
 
 
 class WorldModelOps:

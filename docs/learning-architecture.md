@@ -12,6 +12,7 @@ Trainer owns models, optimizers and training counters. ReplayBuffer owns the sin
 | learning/modules/perception | Optional perception/recurrent branch, isolated from the core path |
 | learning/storage/{replay_buffer,schema,indexing,sampling} | Sole replay storage owner and sampling operations |
 | learning/replay | Finite compatibility facade for historical imports |
+| learning/utils | Checkpointing, distributed context, logging/profiling and tensor helpers |
 | learning/trainer | Training sequence, diagnostics sampling, mutable learning ownership |
 | learning/updates/collection, world_model, actor_critic | Compatibility operation modules used by the explicit algorithm facade |
 | learning/interfaces | Static consumed fields and side effects; no runtime contexts |

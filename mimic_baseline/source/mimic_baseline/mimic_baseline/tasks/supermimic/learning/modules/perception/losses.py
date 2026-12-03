@@ -6,7 +6,7 @@ import torch
 import torch.distributed as dist
 import torch.nn as nn
 
-from mimic_baseline.tasks.supermimic.learning.distributed import DistributedContext
+from mimic_baseline.tasks.supermimic.learning.utils.distributed import DistributedContext
 
 
 @torch.no_grad()

@@ -20,7 +20,7 @@ from torch.utils.checkpoint import checkpoint
 
 from mimic_baseline.tasks.supermimic.core.action_bounds import ACTION_LIMIT as _COLLECTION_ACTION_LIMIT
 
-from mimic_baseline.tasks.supermimic.learning.distributed import DistributedContext
+from mimic_baseline.tasks.supermimic.learning.utils.distributed import DistributedContext
 
 from mimic_baseline.tasks.supermimic.core.mdp import (
     MAX_STEP_REWARD,
@@ -36,10 +36,11 @@ from mimic_baseline.tasks.supermimic.data.reference import ReferenceBatch
 
 from mimic_baseline.tasks.supermimic.runtime.safety import PeriodicCudaCache
 
-from .metrics import reduce_pending, scalar_metrics, format_metrics
+from .utils.logger import reduce_pending, scalar_metrics, format_metrics
 from .config import TrainingConfig
-from .instrumentation import Profiler, JsonlLogger
-from .common import _as_modules
+from .utils.profiler import Profiler
+from .utils.logger import JsonlLogger
+from .utils.tensor import _as_modules
 from .algorithms.supermimic import SuperMimicAlgorithm
 
 _PAPER = "SuperMimic, arXiv:2610.28480"

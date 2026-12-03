@@ -383,7 +383,7 @@ def run_train(args, cfg, env, motion, mdp, wm, policy, critic, urdf, usd):
     from ..core.mdp import unflatten_state, normalize_xi
     from ..learning.storage import ReplayBuffer
     from ..learning.trainer import Trainer
-    from ..learning.instrumentation import JsonlLogger
+    from ..learning.utils.logger import JsonlLogger
     replay = ReplayBuffer(
         cfg.buffer_steps,
         cfg.num_envs,

@@ -145,6 +145,12 @@ mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/st
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/storage/replay_buffer.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/storage/sampling.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/storage/schema.py
+mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/utils/__init__.py
+mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/utils/checkpoint.py
+mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/utils/distributed.py
+mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/utils/logger.py
+mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/utils/profiler.py
+mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/utils/tensor.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/trainer.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/updates/__init__.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/updates/actor_critic.py

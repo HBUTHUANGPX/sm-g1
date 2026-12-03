@@ -31,7 +31,7 @@ from mimic_baseline.tasks.supermimic.core.recovery import remaining_protection
 from mimic_baseline.tasks.supermimic.data.reference import ReferenceBatch
 
 
-from ...common import _valid_depth
+from ...utils.tensor import _valid_depth
 
 
 from typing import TYPE_CHECKING, cast
