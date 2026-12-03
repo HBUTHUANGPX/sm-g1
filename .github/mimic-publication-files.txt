@@ -220,3 +220,4 @@ tools/assets/download_lafan1.py
 tools/assets/mjcf_to_usd.py
 tools/assets/urdf_to_mjcf.py
 tools/assets/urdf_to_usd.py
+mimic_baseline/tests/g1/test_refactor_numerical_parity.py
