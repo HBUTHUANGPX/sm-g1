@@ -108,7 +108,7 @@ operations. A fixed position servo is actively held, not a passive joint.
 | URDF | fl_joint, fr_joint, bl_joint, br_joint, mast_joint |
 | Observed simulator | bl_joint, br_joint, fl_joint, fr_joint, mast_joint |
 | Fixed servo | mast_joint = 0.2 rad |
-| Default goals | All five state joints in canonical order |
+| Default goals | Four action joints in action order: fr_joint, br_joint, bl_joint, fl_joint |
 | Tracked bodies | br, root, mast, fl, bl, fr |
 | Recovery roles | anchor=root; feet=bl,br; hands=fl,fr; required=mast |
 | Control | 0.005 s physics, 0.02 s policy; joint-position PD targets |
@@ -190,3 +190,6 @@ grouped recovery. G1-specific delay, collisions and state-relative checks remain
 in `mimic_baseline/tests/g1_gpu`; generic validation does not remove them.
 See the [support matrix](supported-scope.md) and
 [actual results and limits](results/2026-12-02-engineering.md).
+
+For actual RX-P2 inputs and mature G1 checkpoint receipt requirements, see the
+[remaining acceptance audit](results/2026-12-03-acceptance-followup.md).

@@ -44,3 +44,22 @@ def test_prepare_rejects_invalid_input(tmp_path,monkeypatch,damage):
     elif damage == "usd": usd.write_bytes(b"")
     with pytest.raises((ValueError,OSError,EOFError)):
         configuration.validate_prepared_inputs(args,[path],urdf,usd)
+
+@pytest.mark.parametrize("fps", [[], [50., 60.], [50., float("nan")]])
+def test_prepare_rejects_non_scalar_sampling_rate(tmp_path, monkeypatch, fps):
+    args,path,urdf,usd=inputs(tmp_path,monkeypatch)
+    with np.load(path) as data:
+        values=dict(data)
+    values["fps"]=np.asarray(fps)
+    np.savez(path,**values)
+    with pytest.raises(ValueError, match="fps.*scalar"):
+        configuration.validate_prepared_inputs(args,[path],urdf,usd)
+
+@pytest.mark.parametrize("fps", [50., [50.]])
+def test_prepare_retains_scalar_sampling_rate_encodings(tmp_path, monkeypatch, fps):
+    args,path,urdf,usd=inputs(tmp_path,monkeypatch)
+    with np.load(path) as data:
+        values=dict(data)
+    values["fps"]=np.asarray(fps)
+    np.savez(path,**values)
+    assert configuration.validate_prepared_inputs(args,[path],urdf,usd)["validated_clips"]==1

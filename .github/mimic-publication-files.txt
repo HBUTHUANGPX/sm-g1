@@ -178,3 +178,6 @@ docs/examples/synthetic-task.json
 docs/results/2026-12-02-engineering.md
 docs/results/2026-12-02-engineering.json
 docs/superpowers/plans/2026-12-02-engineering-closure.md
+docs/results/2026-12-03-acceptance-followup.md
+docs/results/2026-12-03-acceptance-followup.json
+docs/superpowers/plans/2026-12-03-acceptance-followup.md
