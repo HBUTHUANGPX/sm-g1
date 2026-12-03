@@ -376,7 +376,7 @@ class MotionLib:
                 raise ValueError(f"Motion {field} must be finite with shape {shape}: {path}")
         if (np.linalg.norm(data["body_quat_w"], axis=-1) < 1e-8).any():
             raise ValueError(f"Zero quaternion in {path}")
-        fps = float(np.asarray(data["fps"]).reshape(-1)[0])
+        fps = float(_scalar(data, "fps"))
         if not np.isclose(fps, 50.0):
             raise ValueError(f"Motion file {path} has fps={fps}, expected 50.")
         if _scalar(data, "robot_name") != robot_name:
