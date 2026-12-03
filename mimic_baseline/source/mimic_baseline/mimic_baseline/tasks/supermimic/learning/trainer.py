@@ -40,17 +40,12 @@ from .metrics import reduce_pending, scalar_metrics, format_metrics
 from .config import TrainingConfig
 from .instrumentation import Profiler, JsonlLogger
 from .common import _as_modules
-from .updates.world_model import WorldModelUpdateMixin
-from .updates.actor_critic import PolicyUpdateMixin
-from .updates.collection import CollectionMixin
-from .checkpoint import CheckpointMixin
+from .algorithms.supermimic import SuperMimicAlgorithm
 
 _PAPER = "SuperMimic, arXiv:2610.28480"
 _SOURCE_COMMIT = "27126bddd74381d164118ef83ee78edb58484a6b"
 
-class Trainer(
-    WorldModelUpdateMixin, PolicyUpdateMixin, CollectionMixin, CheckpointMixin
-):
+class Trainer:
     """Pure collect/fit-world-model/actor-critic loop over injected objects."""
 
     # 73-D layout: p(3), 6-D rotation(6), v(3), w(3), q(29), qd(29).
@@ -93,6 +88,10 @@ class Trainer(
     ):
         cfg.validate()
         self.cfg = cfg
+        # One explicit algorithm owner replaces the historical multiple-
+        # inheritance Trainer while retaining every public method and update
+        # ordering through bound operation groups.
+        self.algorithm = SuperMimicAlgorithm(self)
         self.recurrent = cfg.perception and cfg.perception_arch == "recurrent"
         self.device = torch.device(cfg.device)
         self.physics_health = physics_health
@@ -145,6 +144,7 @@ class Trainer(
             raise ValueError(
                 "policy relative_orientation input must match config.actor_relative_orientation"
             )
+
         self.critic = critic
         self.unflatten = unflatten_state
         self.normalize_xi = normalize_xi
@@ -293,6 +293,19 @@ class Trainer(
             raise ValueError(
                 f"policy goal dimension {self.policy.goal_norm.mean.numel()} does not match {per_frame}*goal_frames={goal_dim}"
             )
+
+    def __getattr__(self, name: str) -> Any:
+        """Resolve legacy Trainer operations through the composed algorithm."""
+        algorithm = self.__dict__.get("algorithm")
+        if algorithm is None:
+            algorithm = SuperMimicAlgorithm(self)
+            object.__setattr__(self, "algorithm", algorithm)
+        if algorithm is not None:
+            try:
+                return getattr(algorithm, name)
+            except AttributeError:
+                pass
+        raise AttributeError(name)
 
     def _goal(
         self, reference: ReferenceBatch, state: tuple[torch.Tensor, ...]

@@ -37,12 +37,11 @@ from ..common import _valid_depth
 from typing import TYPE_CHECKING, cast
 if TYPE_CHECKING:
     from ..networks.critic import HeightCritic
-    from ..interfaces import ActorCriticHost as _Host
-else:
-    _Host = object
 
-class PolicyUpdateMixin(_Host):
-    """Original Trainer methods; state is owned by Trainer."""
+_Host = object
+
+class ActorCriticOps(_Host):
+    """Actor/critic update operations bound to a Trainer by composition."""
 
     def _initial_observation_history(self, history):
         """Reconstruct the actor's sensor history from sampled replay states."""

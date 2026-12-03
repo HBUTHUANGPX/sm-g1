@@ -23,14 +23,10 @@ from mimic_baseline.tasks.supermimic.learning.perception_loss import (
 from ..common import _valid_depth
 
 
-from typing import TYPE_CHECKING
-if TYPE_CHECKING:
-    from ..interfaces import WorldModelHost as _Host
-else:
-    _Host = object
+_Host = object
 
-class WorldModelUpdateMixin(_Host):
-    """Original Trainer methods; state is owned by Trainer."""
+class WorldModelOps(_Host):
+    """World-model update operations bound to a Trainer by composition."""
 
     def _encode_clean_perception(self, state, scan, hit, depth):
         if getattr(self.perception, "world_frame", False):

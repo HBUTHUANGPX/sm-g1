@@ -34,8 +34,8 @@ def atomic_checkpoint(path: Path, snapshot) -> None:
     os.replace(temporary, path)
 
 
-class CheckpointMixin:
-    """Original Trainer methods; state is owned by Trainer."""
+class CheckpointOps:
+    """Checkpoint operations bound to a Trainer by composition."""
 
     def _environment_stats(self) -> dict[str, torch.Tensor]:
         result: dict[str, torch.Tensor] = {}
@@ -391,3 +391,7 @@ class CheckpointMixin:
                     torch.cuda.set_rng_state(cuda_state.cpu(), device=self.device)
         # Replay tensors are intentionally not checkpointed; train() refills them.
         return checkpoint
+
+
+# Legacy import compatibility; Trainer itself no longer inherits this class.
+CheckpointMixin = CheckpointOps

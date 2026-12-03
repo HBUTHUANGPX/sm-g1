@@ -13,12 +13,11 @@ from mimic_baseline.tasks.supermimic.core.action_bounds import (
 from typing import TYPE_CHECKING, cast
 if TYPE_CHECKING:
     from ..networks.policy import DepthPolicy
-    from ..interfaces import CollectionHost as _Host
-else:
-    _Host = object
 
-class CollectionMixin(_Host):
-    """Original Trainer methods; state is owned by Trainer."""
+_Host = object
+
+class CollectionOps(_Host):
+    """Collection operations bound to a Trainer by the algorithm facade."""
 
     def _check_physics(self) -> None:
         if self.physics_health is not None:
