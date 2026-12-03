@@ -92,7 +92,7 @@ class SuperMimicRLEnv(ManagerBasedRLEnv):
         ):
             raise ValueError("Environment and MDP must share motion and reference")
         if mdp is not None:
-            from mimic_baseline.tasks.supermimic.runtime.configuration import validate_mdp_contract
+            from mimic_baseline.tasks.supermimic.runtime.preparation import validate_mdp_contract
             validate_mdp_contract(mdp, motion)
         self.motion = motion
         self.reference = reference

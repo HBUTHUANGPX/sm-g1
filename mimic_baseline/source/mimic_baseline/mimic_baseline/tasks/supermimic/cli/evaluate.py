@@ -80,7 +80,7 @@ def preflight_inputs(saved, data_root):
     resolve_backend(None, saved)
     from ..robots.registry import get_robot
     from ..contracts.layouts import TrackingTaskSpec
-    from ..runtime.configuration import validate_robot_contract
+    from mimic_baseline.tasks.supermimic.contracts.execution import validate_robot_contract
     if cfg.robot_name != "g1":
         raise ValueError("This fixed LAFAN1 job requires the G1 preset; use the generic training/evaluation CLI for other robots")
     spec, layout = TrackingTaskSpec(cfg.goal_joint_names, cfg.tracked_body_names).bind(get_robot('g1').specification(cfg))
@@ -129,7 +129,9 @@ def preflight_normalized(saved, data_root, *, robot, motion_file, robot_urdf, ro
     from ..learning.networks.policy import Policy
     from ..data.motion import MotionLib
     from ..robots.registry import get_robot
-    from ..runtime.configuration import restore_run_config, resolve_backend, validate_robot_contract, validate_prepared_inputs
+    from ..runtime.configuration import restore_run_config, resolve_backend
+    from mimic_baseline.tasks.supermimic.contracts.execution import validate_robot_contract
+    from mimic_baseline.tasks.supermimic.runtime.preparation import validate_prepared_inputs
     if not all((motion_file, robot_urdf, robot_usd)):
         raise ValueError("Generic evaluation requires normalized motion, URDF and USD")
     values, small = restore_run_config(saved, {"device": "cpu"})

@@ -8,8 +8,11 @@ import torch
 
 from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
 
-from mimic_baseline.tasks.supermimic.core.kinematics import RXP2Kinematics
-from mimic_baseline.tasks.supermimic.data.motion import CONTROL_DT, MotionLib
+from typing import TYPE_CHECKING
+from mimic_baseline.tasks.supermimic.data.motion import CONTROL_DT
+if TYPE_CHECKING:
+    from mimic_baseline.tasks.supermimic.core.kinematics import RXP2Kinematics
+    from mimic_baseline.tasks.supermimic.data.motion import MotionLib
 from mimic_baseline.tasks.supermimic.data.reference import ReferenceBatch, ensure_static_reference
 from mimic_baseline.tasks.supermimic.core.rotations import mat_to_6d, rot6d_to_mat, rot_angle_sq, yaw_mat
 

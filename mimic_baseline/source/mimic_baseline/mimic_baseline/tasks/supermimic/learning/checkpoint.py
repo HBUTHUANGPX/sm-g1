@@ -62,7 +62,8 @@ class CheckpointMixin:
             legacy_rng = local_rng
         else:
             legacy_rng = rank_rng_states[0]
-        from ..runtime.configuration import robot_contract, control_signature
+        from mimic_baseline.tasks.supermimic.contracts.execution import robot_contract
+        from mimic_baseline.tasks.supermimic.envs.control_contract import control_signature
         checkpoint = {
             "robot_contract": robot_contract(self.mdp.kin.spec, self.layout, config=self.cfg, control=control_signature(self.env)),
             "format": ("supermimic-" + self.cfg.robot_name.replace("_", "-") + "-v1"),
@@ -162,7 +163,8 @@ class CheckpointMixin:
         buffers accompany the weights. Replay, RNG, samplers and clocks stay new.
         """
         checkpoint = torch.load(path, map_location=self.device, weights_only=False)
-        from ..runtime.configuration import validate_robot_contract, control_signature
+        from mimic_baseline.tasks.supermimic.contracts.execution import validate_robot_contract
+        from mimic_baseline.tasks.supermimic.envs.control_contract import control_signature
         validate_robot_contract(checkpoint, self.mdp.kin.spec, self.layout, config=self.cfg, control=control_signature(self.env), weights_only=True)
         if checkpoint.get("format") != (
             "supermimic-" + self.cfg.robot_name.replace("_", "-") + "-v1"
@@ -206,7 +208,8 @@ class CheckpointMixin:
         self, path: str | os.PathLike[str], *, restore_rng: bool = True
     ) -> dict[str, Any]:
         checkpoint = torch.load(path, map_location=self.device, weights_only=False)
-        from ..runtime.configuration import validate_robot_contract, control_signature
+        from mimic_baseline.tasks.supermimic.contracts.execution import validate_robot_contract
+        from mimic_baseline.tasks.supermimic.envs.control_contract import control_signature
         validate_robot_contract(checkpoint, self.mdp.kin.spec, self.layout, config=self.cfg, control=control_signature(self.env))
         if checkpoint.get("format") != (
             "supermimic-" + self.cfg.robot_name.replace("_", "-") + "-v1"
