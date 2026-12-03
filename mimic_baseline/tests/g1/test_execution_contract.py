@@ -40,6 +40,7 @@ def test_full_restore_restores_saved_python_rng(tmp_path, monkeypatch):
     from mimic_baseline.tasks.supermimic.learning.checkpoint import CheckpointMixin
     spec,layout,cfg,control=fixture()
     cfg.device="cpu"
+    cfg.newton_velocity_limits=False  # This fixture represents a pre-execution-contract checkpoint.
     wm,policy,critic=build_models(cfg,layout=layout,small_model=True)
     opts=[torch.optim.Adam(m.parameters()) for m in (wm,policy,critic)]
     saved={"format":"supermimic-synthetic-v1","config":cfg.as_dict(),

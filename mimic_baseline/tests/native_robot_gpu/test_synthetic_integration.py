@@ -26,6 +26,7 @@ def test_native_synthetic_prepare_train_resume_and_full_evaluation(tmp_path,goal
         "--num-envs","4","--log-dir",tmp_path/"check")
     checked=json.loads((tmp_path/"check/environment.json").read_text())
     assert checked["managerbased"] and checked["action_dim"]==4
+    assert checked["newton_velocity_policy"]["version"]==1
     assert checked["native_analytic_observation_max_error"]<1e-6
     assert checked["action_target_max_error"]<1e-6
     assert checked["canonical_joint_names"]!=checked["simulator_joint_names"]
@@ -36,6 +37,8 @@ def test_native_synthetic_prepare_train_resume_and_full_evaluation(tmp_path,goal
         "--resume",first,"--log-dir",tmp_path/"resume")
     saved=torch.load(first,map_location="cpu",weights_only=False)
     resumed=torch.load(tmp_path/"resume/model_3.pt",map_location="cpu",weights_only=False)
+    assert saved["config"]["newton_velocity_limits"] is True
+    assert saved["robot_contract"]["execution"]["control"]["newton_velocity_limits"]["version"]==1
     assert resumed["iteration"]==3 and resumed["optimizer_steps"]>saved["optimizer_steps"]
     assert resumed["rng"]["python"]==saved["rng"]["python"]
     assert resumed["robot_contract"]["execution"]["control"]==saved["robot_contract"]["execution"]["control"]

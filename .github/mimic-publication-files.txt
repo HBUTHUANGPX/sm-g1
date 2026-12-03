@@ -192,3 +192,5 @@ mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/newton
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/newton_advance.py
 mimic_baseline/tests/native_robot_gpu/test_newton_velocity_limits.py
 licenses/mujoco-warp-Apache-2.0.txt
+mimic_baseline/tests/g1/test_velocity_policy.py
+mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/newton_velocity_manager.py

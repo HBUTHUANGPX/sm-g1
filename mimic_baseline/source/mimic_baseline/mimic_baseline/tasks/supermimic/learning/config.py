@@ -24,6 +24,7 @@ class TrainingConfig:
     """Paper optimization defaults plus explicit RX-P2 environment settings."""
 
     self_collisions: bool = True
+    newton_velocity_limits: bool = True
     robot_name: str = "rx_p2"
     goal_joint_names: tuple[str, ...] | None = None
     tracked_body_names: tuple[str, ...] | None = None

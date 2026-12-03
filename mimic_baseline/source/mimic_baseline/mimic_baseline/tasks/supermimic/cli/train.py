@@ -47,6 +47,7 @@ def main(argv=None):
         default=None,
     )
     p.add_argument("--actuator-type", choices=["implicit", "delayed_pd"], default=None)
+    p.add_argument("--newton-velocity-limits", action=argparse.BooleanOptionalAction, default=None)
     p.add_argument("--max-delay", type=int, default=None)
     p.add_argument("--backend", choices=["ovphysx", "newton"], default=None)
     p.add_argument("--num-envs", type=int, default=None)
@@ -125,6 +126,7 @@ def main(argv=None):
     from mimic_baseline.tasks.supermimic.learning.instrumentation import JsonlLogger
 
     settings = (
+        "newton_velocity_limits",
         "goal_mode",
         "goal_joint_names",
         "tracked_body_names",
@@ -215,6 +217,10 @@ def main(argv=None):
         raise ValueError(
             "Output already contains a checkpoint; use --resume or a new log directory"
         )
+    if args.backend != "newton":
+        if args.newton_velocity_limits:
+            p.error("--newton-velocity-limits requires --backend newton")
+        cfg.newton_velocity_limits = False
     cfg.validate()
     torch.manual_seed(cfg.seed)
     kin = get_robot(cfg.robot_name).kinematics(urdf, cfg.device, cfg=cfg,
@@ -242,6 +248,7 @@ def main(argv=None):
         torso_body_name=kin.spec.recovery_anchor or kin.spec.root_body_name,
         min_delay=0,
         backend=args.backend,
+        newton_velocity_limits=cfg.newton_velocity_limits,
         self_collisions=cfg.self_collisions,
         recovery_enabled=cfg.recovery_enabled,
         actuator_type=cfg.actuator_type,

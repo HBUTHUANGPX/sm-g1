@@ -74,6 +74,11 @@ class VelocityLimitedMuJoCo(SolverMuJoCo):
         if np.any(np.isnan(values) | (values <= 0)):
             raise ValueError("joint velocity limits must be positive or +inf")
         super().__init__(model, **kwargs)
+        if self.mjw_model.opt.integrator not in (
+            forward.IntegratorType.EULER, forward.IntegratorType.IMPLICIT,
+            forward.IntegratorType.IMPLICITFAST,
+        ):
+            raise ValueError("unsupported resolved velocity-limit integrator")
         self._configure_velocity_limits(root_velocity_limits or {})
         def limited_advance(m, d, qacc, qvel=None):
             if qvel is not None:

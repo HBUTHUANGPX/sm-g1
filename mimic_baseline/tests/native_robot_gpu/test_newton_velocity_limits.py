@@ -93,3 +93,12 @@ def test_root_norm_limits_nonfinite_visibility_and_graph_capture(integrator):
     solver._limit_velocity(solver.mjw_model,solver.mjw_data)
     result=solver.mjw_data.qvel.numpy()
     assert np.isnan(result[0,0]) and np.isinf(result[0,4])
+
+def test_asset_selected_rk4_is_rejected_after_resolution():
+    b=newton.ModelBuilder(gravity=(0.,0.,0.))
+    newton.solvers.SolverMuJoCo.register_custom_attributes(b)
+    b.add_body(mass=1.,inertia=wp.mat33(np.eye(3)))
+    m=b.finalize(device="cuda:0")
+    m.mujoco.integrator.fill_(1)
+    with pytest.raises(ValueError,match="resolved.*integrator"):
+        adapter()(m)
