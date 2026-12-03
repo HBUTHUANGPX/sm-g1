@@ -26,7 +26,7 @@ no new simulator abstraction or learning backend.
 | `cli/` | Argument parsing and application composition |
 | `validation/` | Contract-driven native checks plus retained G1-specific assertions |
 
-`Trainer` owns model, optimizer, replay and environment state. Its collection,
+`Trainer` owns model, optimizer and training counters; ReplayBuffer owns storage/cache and application composition owns the environment. Its collection,
 world-model update, policy/critic update and checkpoint methods are grouped in
 single-purpose mixins; these are not alternative trainers. The original learning algorithm is retained; dimensions and named selections
 are supplied by explicit contracts. Configuration and logging can be
@@ -215,3 +215,5 @@ See [the engineering acceptance record](results/2026-12-02-engineering.md).
 ## Newton integration velocity policy
 
 The shared TrackingEnvCfg selects the project-local pre-integration limiter for fresh Newton jobs. Robot descriptions continue to supply velocity bounds; no robot-specific Trainer branch is required. Full restores preserve historical physics. See [configuration and compatibility](newton-velocity-limits.md).
+
+Learning internals now use canonical networks, replay helpers, updates, and explicit cold-path boundaries. See [learning ownership and compatibility](learning-architecture.md) and the [fresh learning acceptance](results/2026-12-03-learning-restructure.md). Legacy imports are finite one-way exports; no second Trainer or Replay storage is introduced.

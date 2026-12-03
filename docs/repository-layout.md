@@ -6,7 +6,7 @@ The original ManagerBased SuperMimic implementation is the sole active training 
 - `mimic_baseline/source/`: shared source dependencies reviewed for publication.
 - `scripts/`: public training, evaluation and experiment entry points.
 - `mimic_baseline/scripts/`: compatibility entry-point wrappers; implementations are in the source package `cli/`.
-- `mimic_baseline/tests/g1/`: CPU validation of the G1 integration and preparation tools.
+- `mimic_baseline/tests/g1/`: source validation of robot contracts, learning parity and preparation tools (CUDA parity is opt-in).
 - `tools/assets/`: pinned LAFAN1 download, URDF-to-MJCF and MJCF-to-USD preparation tools.
 - `data/g1/`: default local preparation output; ignored by Git.
 - `IsaacLab/`: pinned v3.0.0 upstream submodule; adaptations remain outside it.
@@ -18,3 +18,5 @@ The standalone implementation is available at [historical commit 4727620](https:
 Run preparation commands from the repository root as shown in the [README](../README.md). Each preparation script accepts `--data-root PATH`; the same root must be supplied to all three scripts. Converter dependencies are loaded only when conversion runs. Download preparation fetches exactly 40 G1 LAFAN1 CSV clips at the pinned dataset revision, plus G1 robot and ground assets.
 
 Publication uses `.github/mimic-publication-files.txt` for explicit source and tool approval, with `.github/check_repository.py` rejecting the removed standalone root and generated or sensitive artifacts. Private historical workspace material is outside this publication scope.
+
+Within supermimic, learning/networks owns model construction, learning/replay separates one buffer owner from pure helpers, and learning/updates retains original numerical Mixins. Pure execution identities live in contracts/execution; native snapshots in envs/control_contract; input preparation/provenance in runtime. See [the ownership table](learning-architecture.md).
