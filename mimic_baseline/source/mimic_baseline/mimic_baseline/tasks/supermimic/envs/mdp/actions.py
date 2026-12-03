@@ -1,4 +1,4 @@
-"""Residual body actions and independent fixed neck PD targets."""
+"""Residual joint actions and explicit fixed-servo PD targets."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from isaaclab.managers.action_manager import ActionTerm
 
 
 class ResidualJointPositionAction(ActionTerm):
-    """q_target = q_default + calibration + scale * action for 27 body joints."""
+    """q_target = q_default + calibration + scale * action on ordered policy joints."""
 
     def __init__(self, cfg, env):
         super().__init__(cfg, env)
