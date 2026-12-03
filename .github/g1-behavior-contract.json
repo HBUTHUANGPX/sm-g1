@@ -826,7 +826,7 @@
     {
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/updates/actor_critic.py",
       "symbol": "PolicyUpdateMixin._critic_input",
-      "sha256": "fb8c492eb96a3b7aa3b069b9bb7bfe06728f1287b43293e9e2a41581ab5f4878"
+      "sha256": "0f9a8d440432dd2ab5715245da25e388ccf886f3e251d29c672b7a571c8dc958"
     },
     {
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/updates/actor_critic.py",
@@ -846,7 +846,7 @@
     {
       "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/updates/actor_critic.py",
       "symbol": "PolicyUpdateMixin.update_policy_and_critic",
-      "sha256": "347428e113153d1b6af03bdb1398f9748cf2f06cf5c6714bf10f6390946bbe95",
+      "sha256": "ef463b1b840830376e4bad66c905fc41499ce6eb780c3c2fa52ec06354571dae",
       "previous_sha256": "70a7ea0a4922e37667e31b72a33c4c75e455db14467568b7825fa10e994dad57",
       "change_reason": "2026-11-12 user-authorized reset-history noise fix: share padded observations, preserve nonpadding draws and RNG budget; regression test_reset_history_noise.py."
     },
@@ -2143,6 +2143,20 @@
       "after": "4cb09dc87a5e64d82891b8b31a3f744fc6cc0569183e7d6300439eb2636c0f8a",
       "reason": "cold aggregation/atomic I/O extraction; original snapshot/diagnostic order retained",
       "test": "test_training_cycle_parity.py"
+    },
+    {
+      "symbol": "PolicyUpdateMixin._critic_input",
+      "before": "fb8c492eb96a3b7aa3b069b9bb7bfe06728f1287b43293e9e2a41581ab5f4878",
+      "after": "0f9a8d440432dd2ab5715245da25e388ccf886f3e251d29c672b7a571c8dc958",
+      "reason": "Only identity typing.cast narrows existing recurrent-only branches; stripping casts exactly reproduces old digest",
+      "test": "test_static_hosts_require_network_members and training-cycle parity"
+    },
+    {
+      "symbol": "PolicyUpdateMixin.update_policy_and_critic",
+      "before": "347428e113153d1b6af03bdb1398f9748cf2f06cf5c6714bf10f6390946bbe95",
+      "after": "ef463b1b840830376e4bad66c905fc41499ce6eb780c3c2fa52ec06354571dae",
+      "reason": "Only identity typing.cast narrows existing recurrent-only branches; stripping casts exactly reproduces old digest",
+      "test": "test_static_hosts_require_network_members and training-cycle parity"
     }
   ]
 }

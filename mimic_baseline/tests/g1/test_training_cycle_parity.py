@@ -99,3 +99,12 @@ def test_resume_and_weights_only_preserve_distinct_semantics(tmp_path):
     resumed.cfg.iterations=3;before=resumed.transitions
     resumed.train()
     assert resumed.iteration==3 and resumed.transitions>=before+2*resumed.cfg.warmup_steps
+
+
+def test_static_hosts_require_network_members():
+    from typing import get_type_hints
+    from mimic_baseline.tasks.supermimic.learning.interfaces import CollectionHost, ActorCriticHost
+    from mimic_baseline.tasks.supermimic.learning.networks.policy import Policy
+    from mimic_baseline.tasks.supermimic.learning.networks.critic import Critic
+    assert get_type_hints(CollectionHost)['policy'] is Policy
+    assert get_type_hints(ActorCriticHost)['critic'] is Critic

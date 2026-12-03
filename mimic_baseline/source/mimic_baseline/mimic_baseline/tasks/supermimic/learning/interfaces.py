@@ -3,6 +3,8 @@ from typing import Any, Callable, Protocol
 import torch
 from .config import TrainingConfig
 from .replay import ReplayBuffer
+from .networks.policy import Policy
+from .networks.critic import Critic
 from ..contracts.layouts import TaskLayout
 
 
@@ -30,7 +32,7 @@ class CollectionHost(Protocol):
     perception: Any
     physics_health: Any
     pmg: Any
-    policy: Callable[..., Any]
+    policy: Policy
     profiler: Any
     recurrent: bool
     reference: Any
@@ -83,7 +85,7 @@ class ActorCriticHost(Protocol):
     camera: Any
     camera_geometry: Any
     cfg: TrainingConfig
-    critic: Callable[..., Any]
+    critic: Critic
     device: torch.device
     mdp: Any
     motion: Any

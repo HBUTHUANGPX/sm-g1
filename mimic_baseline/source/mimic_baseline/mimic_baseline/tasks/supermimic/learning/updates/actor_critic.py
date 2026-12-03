@@ -34,8 +34,9 @@ from mimic_baseline.tasks.supermimic.data.reference import ReferenceBatch
 from ..common import _valid_depth
 
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 if TYPE_CHECKING:
+    from ..networks.critic import HeightCritic
     from ..interfaces import ActorCriticHost as _Host
 else:
     _Host = object
@@ -79,7 +80,7 @@ class PolicyUpdateMixin(_Host):
         if self.recurrent:
             scan, hit = latent
             parts.extend((scan, hit.to(scan.dtype)))
-            if self.critic.world_frame:
+            if cast("HeightCritic", self.critic).world_frame:
                 parts.append(height_scan_orientation(state[1]))
         elif self.cfg.critic_perception:
             if latent is None or latent.shape[-1] != self.cfg.perception_latent_dim:
@@ -501,7 +502,7 @@ class PolicyUpdateMixin(_Host):
                 )
                 norm_input = critic_x.flatten(0, 1)
                 if self.recurrent:
-                    norm_input = self.critic.normalization_features(norm_input)
+                    norm_input = cast("HeightCritic", self.critic).normalization_features(norm_input)
                 valid_states = torch.cat((reference0.valid[None], valid_reference), 0)
                 self._update_running_norms(
                     (self.critic.norm,), (norm_input[valid_states.flatten()],)

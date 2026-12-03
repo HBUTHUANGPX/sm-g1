@@ -10,8 +10,9 @@ from mimic_baseline.tasks.supermimic.core.action_bounds import (
 )
 
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 if TYPE_CHECKING:
+    from ..networks.policy import DepthPolicy
     from ..interfaces import CollectionHost as _Host
 else:
     _Host = object
@@ -100,7 +101,7 @@ class CollectionMixin(_Host):
                     if self.perception is not None:
                         perception_frame = self.env.perception()
                         latent = (
-                            self.policy.encode_perception(perception_frame["depth"])
+                            cast("DepthPolicy", self.policy).encode_perception(perception_frame["depth"])
                             if self.recurrent
                             else self._encode_perception(perception_frame)
                         )
