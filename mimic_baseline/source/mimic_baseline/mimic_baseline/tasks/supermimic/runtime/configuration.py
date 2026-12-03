@@ -220,7 +220,7 @@ def control_signature(env):
         cls = getattr(matches[0], "class_type", None)
         kind = f"{cls.__module__}.{cls.__qualname__}" if isinstance(cls, type) else str(cls)
         if kind.endswith(".GroupedDelayedPD"):
-            kind = "mimic_baseline.tasks.supermimic.envs.actuators.G1DelayedPDActuator"
+            kind = "mimic_baseline.tasks.supermimic.envs.actuators.ResetSafeDelayedPDActuator"
         values["controller"] = kind
         for key, alternatives in aliases.items():
             value = next((getattr(matches[0], name) for name in alternatives
