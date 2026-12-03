@@ -17,5 +17,3 @@ def build_models(cfg, *, layout, small_model=False):
                     actor_relative_orientation=cfg.actor_relative_orientation, **kwargs).to(cfg.device)
     critic = Critic(layout.critic_dim + goal + int(cfg.recovery_enabled)).to(cfg.device)
     return wm, policy, critic
-
-

@@ -66,5 +66,3 @@ class RunningNorm(nn.Module):
 
     def std(self) -> torch.Tensor:
         return torch.sqrt(self.var + self.eps**2)
-
-

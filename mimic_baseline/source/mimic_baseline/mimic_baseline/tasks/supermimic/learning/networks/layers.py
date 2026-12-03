@@ -22,5 +22,3 @@ def _mlp(
         width = next_width
     layers.append(nn.Linear(width, output_dim))
     return nn.Sequential(*layers)
-
-

@@ -66,5 +66,3 @@ class HeightCritic(Critic):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return super().forward(self.normalization_features(x))
-
-

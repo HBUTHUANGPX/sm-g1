@@ -158,5 +158,3 @@ class DepthPolicy(Policy):
         return super().forward(
             obs_hist, goal, self.encode_perception(depth), relative_orientation
         )
-
-

@@ -342,5 +342,3 @@ class RecurrentWorldModel(WorldModel):
         output = self.net(self.in_norm(self.inputs(S, a, a_prev, xi_n, features)))
         physical = output[..., :WM_OUT] * self.out_norm.std() + self.out_norm.mean
         return self._physical_step(S, physical), output[..., WM_OUT:]
-
-
