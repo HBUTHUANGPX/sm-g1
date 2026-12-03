@@ -538,3 +538,6 @@ class WorldModelOps(_Host):
                             (normalized[..., group].mean(-1) * mask).sum() / denominator
                         )
         return metrics
+
+# Compatibility name for old imports; Trainer no longer inherits it.
+WorldModelUpdateMixin = WorldModelOps

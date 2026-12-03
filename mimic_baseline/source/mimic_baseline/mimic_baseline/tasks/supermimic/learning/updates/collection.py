@@ -250,3 +250,6 @@ class CollectionOps(_Host):
                             self._accumulate(
                                 {f"Tracking/{name}": executed["terms"][name]}
                             )
+
+# Compatibility name for old imports; Trainer no longer inherits it.
+CollectionMixin = CollectionOps

@@ -561,3 +561,6 @@ class ActorCriticOps(_Host):
                 }
             )
         return actor_metrics
+
+# Compatibility name for old imports; Trainer no longer inherits it.
+PolicyUpdateMixin = ActorCriticOps
