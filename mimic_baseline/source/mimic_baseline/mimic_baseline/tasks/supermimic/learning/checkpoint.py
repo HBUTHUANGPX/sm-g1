@@ -26,6 +26,14 @@ from mimic_baseline.tasks.supermimic.learning.perception import (
 )
 
 
+def atomic_checkpoint(path: Path, snapshot) -> None:
+    """Evaluate the owner's snapshot once at the original serialization boundary."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".tmp")
+    torch.save(snapshot(), temporary)
+    os.replace(temporary, path)
+
+
 class CheckpointMixin:
     """Original Trainer methods; state is owned by Trainer."""
 
@@ -143,15 +151,9 @@ class CheckpointMixin:
             rank_rng_states = None
         if self.distributed is not None and not self.distributed.is_main:
             return
-        path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = path.with_name(path.name + ".tmp")
-        torch.save(
-            self.checkpoint(
-                rank_rng_states=rank_rng_states, sampler_state=sampler_state
-            ),
-            temporary,
-        )
-        os.replace(temporary, path)
+        atomic_checkpoint(path, lambda: self.checkpoint(
+            rank_rng_states=rank_rng_states, sampler_state=sampler_state
+        ))
 
     def load_weights(self, path: str | os.PathLike[str]) -> None:
         """Initialize a fresh run without importing optimizer or old motion-catalog state.

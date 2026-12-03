@@ -12,3 +12,5 @@
 
 - Task 2 complete: 2bad510, formatting-only follow-up 194e29a; 318 passed.
 - Task 3 complete validation: 332 passed; 12 old Replay semantic cases passed before relocation, two ownership tests RED then GREEN. Original behavior digests retained using explicit inverse extraction metadata (restore owner-field accesses and signature before hashing); no numerical expression is exempt. Single buffer owns data/cache; helpers receive references, scalars and callbacks. Hot-path delegation requires paired profiler acceptance in Task 6.
+
+- Task 3 committed: 655b8e7. Task 4: complete real update/logging cycle and resume versus weights-only tests passed against frozen baseline before and after extraction; ownership import test RED then GREEN. Full source suite: 335 passed (41.27s). Three numerical Mixin digests unchanged; only _log and save_checkpoint fingerprints individually updated with before/after and parity evidence. Metrics consume already-computed tensors; snapshot callback preserves serialization timing.
