@@ -32,6 +32,13 @@ class DelayedTorqueSpeedPDActuator(DelayedPDActuator):
         self.efforts_delay_buffer = ActuatorDelayBuffer(
             cfg.max_delay, self._num_envs, self._device, delay_step_size=cfg.delay_step_size,
         )
+        # Current IsaacLab reset iterates this cached collection rather than
+        # reading the public buffer attributes again.
+        self._delay_buffers = (
+            self.positions_delay_buffer,
+            self.velocities_delay_buffer,
+            self.efforts_delay_buffer,
+        )
         self._torque_speed_limiter = TorqueSpeedLimiter(
             speed_step_rpm=cfg.speed_step_rpm,
             torque_limits_nm=cfg.torque_limits_nm,
@@ -61,20 +68,21 @@ class DelayedTorqueSpeedPDActuator(DelayedPDActuator):
         )
         return IdealPDActuator.compute(self, control_action, joint_pos, joint_vel)
 
-    def _clip_effort(self, effort: torch.Tensor) -> torch.Tensor:
+    def _clip_effort(self, effort: torch.Tensor, joint_vel: torch.Tensor | None = None) -> torch.Tensor:
+        velocity = self._joint_velocity if joint_vel is None else joint_vel
         if not self.cfg.hard_tn_limit:
             # Preserve the static motor limit, but let reward discourage TN
             # violations. Cache the cost at the same pre-integration velocity
             # as the applied torque; the control-step reward reads the last substep.
-            applied = super()._clip_effort(effort)
+            applied = super()._clip_effort(effort, velocity)
             self.tn_excess = normalized_torque_speed_excess(
-                applied, self._torque_speed_limiter.lookup(self._joint_velocity),
+                applied, self._torque_speed_limiter.lookup(velocity),
                 self.cfg.torque_limits_nm[0],
             )
             return applied
         return self._torque_speed_limiter.clip(
             effort,
-            self._joint_velocity,
+            velocity,
         )
 
 
