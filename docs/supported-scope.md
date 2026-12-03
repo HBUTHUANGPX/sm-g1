@@ -115,4 +115,4 @@ Fresh G1, synthetic and private RobotSpec-based Newton tasks use the versioned p
 
 ## Final engineering acceptance
 
-The final closure is infrastructure and contract acceptance, not policy-quality or cross-backend equivalence acceptance. The completed new G1 experiment is documented in [6600 results](results/2026-12-03-g1-6600-final.md); it is not the historical Windows checkpoint comparison. RX-P2's missing matching real motions do not block this infrastructure delivery. Final acceptance must distinguish checks rerun on the deliverable from earlier experiment evidence.
+The final closure is infrastructure and contract acceptance, not policy-quality or cross-backend equivalence acceptance. The completed new G1 experiment is documented in [6600 results](results/2026-12-03-g1-6600-final.md); it is not the historical Windows checkpoint comparison. RX-P2's missing matching real motions do not block this infrastructure delivery. The [final checklist](results/2026-12-03-final-acceptance.md) distinguishes checks rerun on the deliverable from earlier experiment evidence.

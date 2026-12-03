@@ -1,0 +1,105 @@
+{
+  "date": "2026-12-03",
+  "baseline_revision": "d8124ad869f81842f6f4dacfeaa3c62e58fd9313",
+  "validated_revision": "5b282489ad3c3690f66aab6777b92b9ea7afdaf7",
+  "validated_trees": {
+    "mimic_baseline/source": "2a6120e3064fbd779378a5d83760bad2b9fc1dc8",
+    "mimic_baseline/tests": "2457554035e700fef56515d881ba476a1c34a5bd",
+    "scripts": "e068620cca4d620114ea70399745e941af0eab87"
+  },
+  "source_tests": {
+    "passed": 299,
+    "seconds": 37.5
+  },
+  "native_tests": {
+    "passed": 25,
+    "skipped": 0,
+    "seconds": 155.9,
+    "warnings": 12,
+    "warning_kind": "upstream Isaac Lab actuator parameter deprecations"
+  },
+  "g1_recovery": {
+    "backend": "newton",
+    "num_envs": 64,
+    "recovery_reset_fraction": 0.14453125,
+    "upside_down_resets": 33,
+    "clearance_max_error_m": 1.7881393432617188e-07,
+    "observed_delay_ticks": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "manager_group_acceptance_rates": [
+      0.006562499795109034,
+      0.007109374739229679,
+      0.03890625014901161,
+      0.03804687410593033
+    ],
+    "protected_boundary_passed": true,
+    "deterministic_eval_passed": true,
+    "partial_reset_passed": true,
+    "finite_rollout_steps": 205,
+    "simulated_seconds": 4.099999999999935,
+    "terminal_transitions": 294,
+    "self_contact_samples": 3688,
+    "timeouts_bypass_protection": true
+  },
+  "entrypoints": {
+    "scripts/supermimic.py --help": {
+      "exit_code": 0,
+      "help_sha256": "09852d3fc7b33d53715af9717748321d5193d1dfccbfb94c927a788078bda1c8"
+    },
+    "scripts/supermimic.py evaluation-job --help": {
+      "exit_code": 0,
+      "help_sha256": "f6c22e4eca3a1acad1b02f3f9e3c097388cbe44e6196a722687b3a586bed1def"
+    },
+    "scripts/train_g1.py --help": {
+      "exit_code": 0,
+      "help_sha256": "e1fc49e99c6d9354e09e147f5b57977d30baec9c93cc2bd65a856d2576d78fd0"
+    },
+    "scripts/evaluate_g1.py --help": {
+      "exit_code": 0,
+      "help_sha256": "ad0c90972ac3d7e49322586dec9079658d098738f5602ba8f8dbef419e37a586"
+    },
+    "scripts/run_g1_evaluation.py --help": {
+      "exit_code": 0,
+      "help_sha256": "5e9a156c40cbcb5ef7d0ea7a2a255fd3f77accb5e3c2a20951e48913a8f707cd"
+    },
+    "scripts/run_g1_experiment.py --help": {
+      "exit_code": 0,
+      "help_sha256": "bf52e53a3ae4ff03454692bd10c15c0672e66b202c407735c20d92f5e14eadc9"
+    }
+  },
+  "logs": {
+    "source.log": "da089e277e2940ff669b1211b0b4aafe5d7818215a13ddb3b069bc771f5a82b6",
+    "source-final.log": "7bb89573e01cd30ee0f54ec7a22fce6aadb0908b0847eced57f2d4d78d9361c2",
+    "native.log": "61637ca73980731c51b0f2c7372ef16fe44be614d00bd35a8b2d1dcd86354259",
+    "native-final.log": "7956bfff8e4ac210be6c615a780684e5cdc2bb4326b2d228edf8e4b35cd3082b",
+    "g1-goal.log": "d93fa72daf1c88454f43e7e0fed7c2d5b0531ae8799af54c53264eb4e2de8d31",
+    "g1-check.log": "b42fe88cc632060ca427f83bfb65528e9ef784f6ec2a36777710037f962ced88",
+    "entrypoints.json": "bf91bb4035989b6c71f0f4eac19a316d8b15ae45e4f9e1071f8d2ff05bfedfd5"
+  },
+  "initial_native_attempt": {
+    "passed": 23,
+    "failed": 1,
+    "skipped": 1,
+    "cause": "uncommitted docstring changes triggered source provenance guard; clean committed rerun passed all 25"
+  },
+  "review": {
+    "independent": true,
+    "blocking_findings": 0,
+    "corrections": "three stale robot-specific docstrings and support/scope documentation only"
+  },
+  "historical_evidence_not_rerun": [
+    "docs/results/2026-12-03-newton-velocity-limits.md",
+    "docs/results/2026-12-03-rxp2-physics.md",
+    "docs/results/2026-12-03-g1-6600-final.md"
+  ],
+  "limitations": [
+    "RX-P2 real matching motion unavailable; no real-motion train/resume/evaluation acceptance",
+    "No cross-robot shared policy or heterogeneous batch",
+    "No new policy quality, convergence or cross-backend equivalence claim"
+  ]
+}
