@@ -84,7 +84,7 @@ pickles of retired module objects are not promised compatible.
 |---|---|---|
 | G1 | Existing native ManagerBased, both goals, delay/collision checks, all40 strict/full_clean regression | This phase only has iteration2 smoke weights; mature6600 regression is missing |
 | synthetic | Public five-state/four-action native asset; preparation, FK/observations/actions, short train, resume, both goals/profiles, recovery reference/grouped | Procedural integration fixture; no physical robot or convergence claim |
-| RX-P2 | Ordered description and compatibility interfaces | Missing native rx_p2/rx_p2_head implementations, legal asset bundle and matching motion data; native acceptance incomplete |
+| RX-P2 | Private no-head asset/control diagnostics through original ManagerBased; see current physics report | No public company asset bundle; real motion training/resume/evaluation missing; passive Newton and asset-inertia issues remain |
 
 Adding a preset requires a description, asset factory, necessary data adapter
 and task preset, not changes to shared training algorithms. Different robots
@@ -99,9 +99,12 @@ robot acceptance. See [phase-two evidence](results/2026-12-02-engineering.md).
 
 ### Resource status clarification (2026-12-03)
 
-The original RX-P2 configuration modules were confirmed on the source Mac by
-the user handoff; the executing environment has not received them or a verified
-complete asset/motion bundle. The mature G1 checkpoint has a known historical
+The executing environment has now received and hash-verified the private RX-P2
+configuration snapshot and 28 meshes. The no-head geometry payload is restored
+in an independent copy; original USD/URDF inertia differs and passive Newton
+requires an explicit physics-contract decision. Controlled Newton/PhysX diagnostics
+passed bounded checks; matching real motion data is still unavailable. See the
+[current asset/control/physics evidence](results/2026-12-03-rxp2-physics.md). The mature G1 checkpoint has a known historical
 Windows origin but no currently accessible file/path. This is a receipt and
 verification gap, not a claim that the original files do not exist. See the
 [exact input and acceptance requirements](results/2026-12-03-acceptance-followup.md).

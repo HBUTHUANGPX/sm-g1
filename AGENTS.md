@@ -14,6 +14,8 @@
 
 - On 2026-12-03 the user explicitly authorized a NEW from-scratch G1 ManagerBased Newton recovery run: 2560 environments, 6600 iterations, seed 0 and all other original training/network/control/recovery parameters retained. This overrides the earlier bounded-only restriction for this experiment, not the stopped historical run. Use an independent private persistent directory and detached job; preserve existing env.sh and reference training defaults, with no DDP. Only after successful training exit and validation of the exact final checkpoint, automatically run the fixed all-40 strict/full_clean evaluation entry. Preserve failures; never evaluate a fallback or relabel smoke weights. A newly trained 6600 checkpoint is not the historical checkpoint or a same-weight regression. TN, extra backends, perception and SOMA remain outside scope.
 
+- On 2026-12-03 the user authorized a focused RX-P2 Newton/PhysX diagnostic comparison and velocity-limit root-cause investigation. This permits isolated diagnostic interventions, not a new multi-backend product or changes to the frozen G1 formal run. Preserve original physical inputs and report effective importer/default differences.
+
 ## Required commit and push cycle
 The user explicitly authorizes ongoing commits and pushes for this project.
 1. Check Git status and preserve unrelated user work.
