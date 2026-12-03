@@ -96,3 +96,12 @@ cross-robot policy, passive-joint control, TN, new simulator backends, perceptio
 DDP, formal convergence, or stable performance gains. More-than-29-joint and
 continuous/fixed-joint coverage is contract/FK testing, not an additional native
 robot acceptance. See [phase-two evidence](results/2026-12-02-engineering.md).
+
+### Resource status clarification (2026-12-03)
+
+The original RX-P2 configuration modules were confirmed on the source Mac by
+the user handoff; the executing environment has not received them or a verified
+complete asset/motion bundle. The mature G1 checkpoint has a known historical
+Windows origin but no currently accessible file/path. This is a receipt and
+verification gap, not a claim that the original files do not exist. See the
+[exact input and acceptance requirements](results/2026-12-03-acceptance-followup.md).

@@ -1,0 +1,39 @@
+{
+  "date": "2026-12-03",
+  "baseline": "11870cf18cd505f74550fb6d1123c97d9374e428",
+  "fix_revision": "f6f66873997bb0b42f2e3cf31f837a744cb88a99",
+  "remote_project_roots": 12,
+  "remote_walk_errors": 0,
+  "checkpoint_like_records": 96,
+  "model_last_metadata_records": 77,
+  "iterations_found": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    8,
+    10,
+    12
+  ],
+  "metadata_deserialized": false,
+  "rxp2_config_located_on_source_mac": true,
+  "rxp2_complete_bundle_received": false,
+  "rxp2_native_acceptance_complete": false,
+  "mature_checkpoint_historical_origin": "household Windows recovery run",
+  "mature_checkpoint_received": false,
+  "mature_regression_complete": false,
+  "known_6600_sha256": "c4d4c8188f91c4683464e64bf7ccb5c4c99047386f906950e5e7e4253705cf51",
+  "fps_regressions_red": 3,
+  "focused_tests_passed": 26,
+  "gpu_tests_repeated": false,
+  "formal_training_resumed": false,
+  "new_environment_created": false,
+  "motion_goal_regressions_passed": 10,
+  "independent_review_findings": 0,
+  "default_goal_counts": {
+    "synthetic": 4,
+    "rxp2": 27
+  }
+}
