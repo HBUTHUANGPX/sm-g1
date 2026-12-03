@@ -3,8 +3,8 @@
 The storage layout is ``[time, env]``. In-place insertion avoids host transfers,
 and sampling indexes the current logical age range so slots overwritten by the
 ring are never presented as future states. The ring traversal follows the
-reviewed MIT reference, with RX-P2's 27-action width and stricter overwrite
-clamping.
+reviewed MIT reference, with task-layout dimensions and stricter overwrite
+clamping. Historical default dimensions remain for legacy callers.
 """
 
 from __future__ import annotations

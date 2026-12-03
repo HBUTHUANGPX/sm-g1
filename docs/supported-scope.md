@@ -78,13 +78,13 @@ been migrated. Supported checkpoints store tensor state dictionaries and plain
 configuration, not pickled environment/Trainer instances. Arbitrary external
 pickles of retired module objects are not promised compatible.
 
-## Native integration support (2026-12-02)
+## Native integration support (updated 2026-12-03)
 
 | Preset | Evidence | Limit |
 |---|---|---|
-| G1 | Existing native ManagerBased, both goals, delay/collision checks, all40 strict/full_clean regression | This phase only has iteration2 smoke weights; mature6600 regression is missing |
+| G1 | Existing native ManagerBased, both goals, delay/collision checks, all40 strict/full_clean regression | New from-scratch 6600 run and both full-40 profiles complete; historical same-checkpoint regression remains unavailable |
 | synthetic | Public five-state/four-action native asset; preparation, FK/observations/actions, short train, resume, both goals/profiles, recovery reference/grouped | Procedural integration fixture; no physical robot or convergence claim |
-| RX-P2 | Private no-head asset/control diagnostics through original ManagerBased; see current physics report | No public company asset bundle; real motion training/resume/evaluation missing; passive Newton and asset-inertia issues remain |
+| RX-P2 | Private no-head asset/control diagnostics through original ManagerBased; see current physics report | No public company asset bundle; real motion training/resume/evaluation missing; physical equivalence is not established |
 
 Adding a preset requires a description, asset factory, necessary data adapter
 and task preset, not changes to shared training algorithms. Different robots
@@ -101,8 +101,8 @@ robot acceptance. See [phase-two evidence](results/2026-12-02-engineering.md).
 
 The executing environment has now received and hash-verified the private RX-P2
 configuration snapshot and 28 meshes. The no-head geometry payload is restored
-in an independent copy; original USD/URDF inertia differs and passive Newton
-requires an explicit physics-contract decision. Controlled Newton/PhysX diagnostics
+in an independent copy; original USD/URDF inertia differs. The versioned shared Newton limiter has
+bounded native evidence without changing those original inputs. Controlled Newton/PhysX diagnostics
 passed bounded checks; matching real motion data is still unavailable. See the
 [current asset/control/physics evidence](results/2026-12-03-rxp2-physics.md). The mature G1 checkpoint has a known historical
 Windows origin but no currently accessible file/path. This is a receipt and
@@ -112,3 +112,7 @@ verification gap, not a claim that the original files do not exist. See the
 ## Shared Newton velocity limits
 
 Fresh G1, synthetic and private RobotSpec-based Newton tasks use the versioned pre-integration velocity policy. Original inertia, PD, position limits and collision settings remain unchanged. Supported integration modes, legacy restore behavior and limits of the PhysX comparison are documented in [Newton velocity limits](newton-velocity-limits.md). RX-P2 real-motion training and policy evaluation remain unverified without matching motion data.
+
+## Final engineering acceptance
+
+The final closure is infrastructure and contract acceptance, not policy-quality or cross-backend equivalence acceptance. The completed new G1 experiment is documented in [6600 results](results/2026-12-03-g1-6600-final.md); it is not the historical Windows checkpoint comparison. RX-P2's missing matching real motions do not block this infrastructure delivery. Final acceptance must distinguish checks rerun on the deliverable from earlier experiment evidence.

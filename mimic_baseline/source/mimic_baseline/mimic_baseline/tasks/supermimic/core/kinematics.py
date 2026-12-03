@@ -1,4 +1,4 @@
-"""Differentiable RX-P2 forward kinematics parsed directly from URDF."""
+"""Differentiable, RobotSpec-ordered forward kinematics parsed from URDF."""
 
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ def _rpy_to_matrix(rpy: tuple[float, float, float]) -> torch.Tensor:
 
 
 class URDFKinematics:
-    """Analytic RX-P2 link-origin FK for the canonical 27 body joints plus neck."""
+    """Analytic link-origin FK with joint and body order supplied by RobotSpec."""
 
     def __init__(self, urdf_path, device, *, spec):
         self.spec = spec

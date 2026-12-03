@@ -18,6 +18,8 @@
 
 - On 2026-12-03 the user authorized shared Newton pre-integration velocity limiting for all supported robots, preserving inertia, PD and joint position limits. Validate collisions, selective reset and sustained dynamics against PhysX in isolated jobs. The frozen running G1 formal job and its automatic evaluation must remain untouched. Historical checkpoint restores must not silently acquire new physics.
 
+- Final closure scope (2026-12-03, supersedes unfinished expansion suggestions): audit the existing shared architecture, run necessary final-version integration regression, and reconcile delivery documentation. The new 6600-iteration G1 run and both full-40 evaluations are complete and must remain preserved. Do not start further formal training, policy-quality analysis, termination tuning, motion rebuilding/retargeting, or further Newton/PhysX equivalence research. Missing RX-P2 real motion is a known nonblocking infrastructure limitation. Fix only evidenced defects, preserve compatibility and algorithm semantics, and stop after verified PR/CI integration and final acceptance.
+
 ## Required commit and push cycle
 The user explicitly authorizes ongoing commits and pushes for this project.
 1. Check Git status and preserve unrelated user work.
