@@ -1,0 +1,213 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-03",
+  "code_revision": "d5fbe9e0ef06569bcabeb7b2837073c04b17bc37",
+  "private_original_files_unchanged": 39,
+  "actual_motion_available": false,
+  "production_physics_changed": false,
+  "comparison": [
+    {
+      "backend": "newton",
+      "mode": "controlled",
+      "asset": "original_layers_plus_geometry_only",
+      "seed": 0,
+      "dt": 0.005,
+      "decimation": 4,
+      "status": "complete",
+      "error": null,
+      "completed_finite_control_samples": 1000,
+      "requested_physics_steps": 4000,
+      "sample_interval_seconds": 0.02,
+      "canonical_action_mapping_verified": true,
+      "max_sampled_joint_speed_rad_s": 16.08839225769043,
+      "max_sampled_body_linear_speed_m_s": 3.233076572418213,
+      "max_sampled_body_angular_speed_rad_s": 17.860313415527344,
+      "max_sampled_contact_force_N": 577.4861450195312,
+      "private_result_sha256": "3de13df02d48cdf47bf5678f2ce29d909da4b1723a6eb176964b7d580646fd02"
+    },
+    {
+      "backend": "newton",
+      "mode": "passive",
+      "asset": "original_layers_plus_geometry_only",
+      "seed": 0,
+      "dt": 0.005,
+      "decimation": 4,
+      "status": "failed",
+      "error": "AssertionError('nonfinite controlled step 43')",
+      "completed_finite_control_samples": 43,
+      "requested_physics_steps": 4000,
+      "sample_interval_seconds": 0.02,
+      "canonical_action_mapping_verified": true,
+      "max_sampled_joint_speed_rad_s": 2238.80419921875,
+      "max_sampled_body_linear_speed_m_s": 156.35569763183594,
+      "max_sampled_body_angular_speed_rad_s": 2345.892578125,
+      "max_sampled_contact_force_N": 820.3080444335938,
+      "private_result_sha256": "b7ab626e4d565ec21124a7904cfe13909241a6a51fccb103cad3bf8457b489ed"
+    },
+    {
+      "backend": "ovphysx",
+      "mode": "controlled",
+      "asset": "original_layers_plus_geometry_only",
+      "seed": 0,
+      "dt": 0.005,
+      "decimation": 4,
+      "status": "complete",
+      "error": null,
+      "completed_finite_control_samples": 1000,
+      "requested_physics_steps": 4000,
+      "sample_interval_seconds": 0.02,
+      "canonical_action_mapping_verified": true,
+      "max_sampled_joint_speed_rad_s": 33.04169845581055,
+      "max_sampled_body_linear_speed_m_s": 4.558003902435303,
+      "max_sampled_body_angular_speed_rad_s": 45.549007415771484,
+      "max_sampled_contact_force_N": 95.65276336669922,
+      "private_result_sha256": "de7b0a282b1df63ef00a032741d81079e8d412f6e22491c1c5f84bc835a1a7c7"
+    },
+    {
+      "backend": "ovphysx",
+      "mode": "passive",
+      "asset": "original_layers_plus_geometry_only",
+      "seed": 0,
+      "dt": 0.005,
+      "decimation": 4,
+      "status": "complete",
+      "error": null,
+      "completed_finite_control_samples": 1000,
+      "requested_physics_steps": 4000,
+      "sample_interval_seconds": 0.02,
+      "canonical_action_mapping_verified": true,
+      "max_sampled_joint_speed_rad_s": 23.46150779724121,
+      "max_sampled_body_linear_speed_m_s": 3.4346683025360107,
+      "max_sampled_body_angular_speed_rad_s": 22.177019119262695,
+      "max_sampled_contact_force_N": 1213.4603271484375,
+      "private_result_sha256": "afbdb5788ae0c3177a8f6c58e8794d04d6c31465adee4be389ba72ff373108ef"
+    }
+  ],
+  "diagnostic_interventions": [
+    {
+      "intervention": "baseline",
+      "asset": "original_layers_plus_geometry_only",
+      "cuda_graph": false,
+      "status": "failed",
+      "first_nonfinite_physics_step": 187,
+      "finite_physics_substeps": null,
+      "preintegration_raw_peak": null,
+      "raw_peak_over_100_steps_not_exact_clip_count": null,
+      "private_result_sha256": "29fb3e676be4e8357c83dfbc5e8313965fcb6c9f83e6234d3e7cf56ce00038c2"
+    },
+    {
+      "intervention": "solref-sticky-v2",
+      "asset": "original_layers_plus_geometry_only",
+      "cuda_graph": false,
+      "status": "complete",
+      "first_nonfinite_physics_step": null,
+      "finite_physics_substeps": 4000,
+      "preintegration_raw_peak": null,
+      "raw_peak_over_100_steps_not_exact_clip_count": null,
+      "private_result_sha256": "8311a3555e07feefb22e78ee1eb81ef155eadc504efb15fd4dbb8233d9743622"
+    },
+    {
+      "intervention": "prevelocity",
+      "asset": "original_layers_plus_geometry_only",
+      "cuda_graph": false,
+      "status": "complete",
+      "first_nonfinite_physics_step": null,
+      "finite_physics_substeps": 4000,
+      "preintegration_raw_peak": 420.34832763671875,
+      "raw_peak_over_100_steps_not_exact_clip_count": 76,
+      "private_result_sha256": "0eb9dc9d8cd063133212bb7bc5fd85abb3fc9bd5c65e96ab95d61dba004ef0ab"
+    }
+  ],
+  "reexport_audit": {
+    "passed": true,
+    "rigid_bodies": 28,
+    "joints": 27,
+    "unresolved": [],
+    "max_abs_errors": {
+      "mass_abs": 9.941284151437912e-08,
+      "com_abs": 3.458023076219341e-09,
+      "inertia_abs": 4.2285686063792127e-10,
+      "body_transform_abs": 0.0,
+      "joint_limit_rad_abs": 4.624345795178897e-08,
+      "joint_anchor_abs": 2.86102294633217e-09,
+      "joint_axis_abs": 0.0
+    },
+    "tolerances": {
+      "mass_abs": 1e-06,
+      "com_abs": 1e-07,
+      "inertia_abs": 1e-08,
+      "body_transform_abs": 1e-06,
+      "joint_limit_rad_abs": 1e-06,
+      "joint_anchor_abs": 1e-07,
+      "joint_axis_abs": 1e-06
+    },
+    "collider_types": {
+      "Mesh": 6,
+      "Cube": 3,
+      "Cylinder": 7,
+      "Sphere": 5
+    },
+    "mesh_collision_approximations": [
+      "convexHull"
+    ]
+  },
+  "restored_audit": {
+    "passed": false,
+    "rigid_bodies": 28,
+    "joints": 27,
+    "unresolved": [],
+    "max_abs_errors": {
+      "mass_abs": 9.941284151437912e-08,
+      "com_abs": 3.458023076219341e-09,
+      "inertia_abs": 0.005410183094897095,
+      "body_transform_abs": 0.0,
+      "joint_limit_rad_abs": 4.624345795178897e-08,
+      "joint_anchor_abs": 2.86102294633217e-09,
+      "joint_axis_abs": 0.0
+    },
+    "tolerances": {
+      "mass_abs": 1e-06,
+      "com_abs": 1e-07,
+      "inertia_abs": 1e-08,
+      "body_transform_abs": 1e-06,
+      "joint_limit_rad_abs": 1e-06,
+      "joint_anchor_abs": 1e-07,
+      "joint_axis_abs": 1e-06
+    },
+    "collider_types": {
+      "Mesh": 6,
+      "Cube": 3,
+      "Cylinder": 7,
+      "Sphere": 5
+    },
+    "mesh_collision_approximations": [
+      "convexHull"
+    ]
+  },
+  "geometry_audit": {
+    "visual_count": 28,
+    "collision_count": 21,
+    "max_mesh_vertex_error_m": 0.0,
+    "both_variants_passed": true
+  },
+  "tests": {
+    "source_and_native_actuator_cpu": 295,
+    "g1_native_delay_collision": 5,
+    "g1_native_goal": 1,
+    "independent_review": "no blocking public code defects; report qualifications incorporated"
+  },
+  "acceptance": {
+    "asset_dependencies": "complete for current no-head variant",
+    "original_usd_vs_urdf_inertia": "mismatch preserved; authority decision required",
+    "controlled_managerbased": "bounded diagnostic passed at control-step sampling",
+    "passive_newton_original_layers": "failed without diagnostic intervention",
+    "real_motion_train_resume_evaluation": "not completed; actual data unavailable",
+    "historical_mature_g1_regression": "not completed; checkpoint unavailable"
+  },
+  "private_evidence_manifest_sha256": "ba4522ce0672e12900339103ca583d5d641ceff191eb3df851f61dc9ec127f7f",
+  "once_assignment_validation": {
+    "first_solver_input": "original varying values; override no longer effective",
+    "nonfinite_physics_substep": 176,
+    "valid_intervention": false
+  }
+}

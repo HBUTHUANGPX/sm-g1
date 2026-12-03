@@ -39,3 +39,7 @@ Files: private exact passive reproduction and captured state/solver data; saniti
 - Independent review, appropriate tests, PR/CI integration and remote synchronization.
 
 Task 1 conversion checkpoint: five source/output protection tests pass; independent native conversion and repeat conversion both pass the declared mass/COM/inertia/transform/limit/dependency audit. Collision mesh convex hull approximation remains explicit. Detailed geometry and control checks continue in Task 2.
+
+Task 2 checkpoint: original actuator compatibility/reset bugs fixed with RED/GREEN native CPU coverage; 295 tests passed and commit pushed. Controlled original ManagerBased diagnostics, mapping/target writes and separate partial reset passed. No actual motion acceptance.
+
+Task 3 checkpoint: user explicitly requested PhysX comparison and velocity-limit investigation. Original-layer Newton passive failure is preserved; matched PhysX run and original-PD runs completed. Per-substep traces isolate constraint divergence and test limit-response versus pre-position-integration velocity bounds separately. New importer schema defaults and original inertia mismatch are disclosed; no production physics changes. See dated physics report/JSON.
