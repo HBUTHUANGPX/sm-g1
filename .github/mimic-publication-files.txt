@@ -116,6 +116,7 @@ mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/ne
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/networks/normalization.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/networks/policy.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/networks/world_model.py
+mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/networks/mlp.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/perception.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/perception_loss.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/policy_update.py
@@ -124,6 +125,15 @@ mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/re
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/indexing.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/sampling.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/schema.py
+mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/modules/__init__.py
+mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/modules/critic.py
+mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/modules/policy.py
+mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/modules/world_model.py
+mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/storage/__init__.py
+mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/storage/indexing.py
+mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/storage/replay_buffer.py
+mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/storage/sampling.py
+mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/storage/schema.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/trainer.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/updates/__init__.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/updates/actor_critic.py
