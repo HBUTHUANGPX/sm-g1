@@ -9,3 +9,6 @@
 
 - Task 1 complete: b3a427e; baseline 299 and new suite 301 passed. Publication hygiene passed with python3 (bare python unavailable outside activated env).
 - Task 2: network ownership test RED (missing package), 16 baseline math/ABI cases GREEN before move; after move focused 26 passed. Existing behavior SHA256 values unchanged; only model function locations relocated. Shared _mlp lives once in networks/layers.py because three network families consume it.
+
+- Task 2 complete: 2bad510, formatting-only follow-up 194e29a; 318 passed.
+- Task 3 complete validation: 332 passed; 12 old Replay semantic cases passed before relocation, two ownership tests RED then GREEN. Original behavior digests retained using explicit inverse extraction metadata (restore owner-field accesses and signature before hashing); no numerical expression is exempt. Single buffer owns data/cache; helpers receive references, scalars and callbacks. Hot-path delegation requires paired profiler acceptance in Task 6.

@@ -4,7 +4,19 @@ import hashlib
 import json
 
 
-def function_digest(node, module_map):
+def function_digest(node, module_map, extraction=None):
+    if extraction is not None:
+        node = ast.parse(ast.unparse(node)).body[0]
+        fields = set(extraction["owner_fields"])
+        class RestoreOwner(ast.NodeTransformer):
+            def visit_Name(self, value):
+                if value.id in fields:
+                    return ast.Attribute(value=ast.Name(id="self", ctx=ast.Load()),
+                                         attr=value.id, ctx=value.ctx)
+                return value
+        node.body = [RestoreOwner().visit(part) for part in node.body]
+        node.name = extraction["original_name"]
+        node.args = ast.parse("def restored(" + extraction["original_arguments"] + "): pass").body[0].args
     prefix='mimic_baseline.tasks.supermimic.'
     class Normalize(ast.NodeTransformer):
         def visit_Import(self,node): return None

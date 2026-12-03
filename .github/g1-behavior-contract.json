@@ -452,107 +452,194 @@
       "sha256": "df692a2f631027c99ed93fb78f021ef82738a1c5cd1004077276068f5202a6f8"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/buffer.py",
       "symbol": "ReplayBuffer.attach_pmg",
       "sha256": "b6efc05871636c0902b6489c4e0f8238eef1021f74faa580c205bc57206acd8d"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/buffer.py",
       "symbol": "ReplayBuffer.clear",
       "sha256": "0407b8b1f6fd64218faaa0016181cb7ea3670d2ecd50adb098a19768028ea67d"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/buffer.py",
       "symbol": "ReplayBuffer.close",
       "sha256": "64a2435514be0dc8a516f91be81bfde09952f177b7027e1d7306397d89fb1a2b"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/buffer.py",
       "symbol": "ReplayBuffer.steps",
       "sha256": "8802069c3e4f94abd720c992a0ade39e70267148e53e25a6315b776ccf45b3bf"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/buffer.py",
       "symbol": "ReplayBuffer.num_envs",
       "sha256": "3ddfcc6d40c30282e59c226eaed6f6f27f2451d228d6d73702c98141c8284308"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/buffer.py",
       "symbol": "ReplayBuffer.__len__",
       "sha256": "a8339d5954b0dc6bde0a9a7a0cbcaaaf7a93bea6693737b70d9ff50010564f3c"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/buffer.py",
       "symbol": "ReplayBuffer._check_transition",
       "sha256": "5b4646c1c12335ca78a524dd42bc6c17f7ac0043567827b532857fb215567757"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/buffer.py",
       "symbol": "ReplayBuffer.add",
       "sha256": "f355878a144442b8575bb07b48d3ffc24558393be65ab31710f9c88f5c3d8c11"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/buffer.py",
       "symbol": "ReplayBuffer._decision_candidates",
       "sha256": "999152b871cc60938ae059ec3811eb0e47137ca4a2192311368b7eec03e63e5a"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/buffer.py",
       "symbol": "ReplayBuffer.pmg_decision_count",
       "sha256": "6589cfa01ef2e485fa43ecc5390206ade7e5c13ae566289f816b111d0b69ff3b"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
-      "symbol": "ReplayBuffer._rows_for_ages",
-      "sha256": "477c7e83426804a3d8bb216cd4e7d591405320987ca2bdc445ae131beca499c7"
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/indexing.py",
+      "symbol": "rows_for_ages",
+      "sha256": "477c7e83426804a3d8bb216cd4e7d591405320987ca2bdc445ae131beca499c7",
+      "extraction": {
+        "original_name": "_rows_for_ages",
+        "original_arguments": "self, ages: torch.Tensor",
+        "owner_fields": [
+          "T",
+          "ptr",
+          "size"
+        ]
+      }
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
-      "symbol": "ReplayBuffer._gather",
-      "sha256": "b66ff631d025d5ab6bfad9e15652a23f54ac1b2fc8e504063393c8c0e251f7f4"
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/indexing.py",
+      "symbol": "gather",
+      "sha256": "b66ff631d025d5ab6bfad9e15652a23f54ac1b2fc8e504063393c8c0e251f7f4",
+      "extraction": {
+        "original_name": "_gather",
+        "original_arguments": "self, fields: tuple[str, ...], rows: torch.Tensor, envs: torch.Tensor",
+        "owner_fields": [
+          "data"
+        ]
+      }
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
-      "symbol": "ReplayBuffer._burnin",
-      "sha256": "445d1a25668de6eeb092c77ffbce36395963699c7ac1976df42955b506b53e84"
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/indexing.py",
+      "symbol": "burnin",
+      "sha256": "445d1a25668de6eeb092c77ffbce36395963699c7ac1976df42955b506b53e84",
+      "extraction": {
+        "original_name": "_burnin",
+        "original_arguments": "self, age: torch.Tensor, env: torch.Tensor, ep_step: torch.Tensor",
+        "owner_fields": [
+          "_gather",
+          "_rows_for_ages",
+          "burn_in",
+          "device"
+        ]
+      }
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/buffer.py",
       "symbol": "ReplayBuffer.sampling_scale",
       "sha256": "4f7b7dede0011ecc8256dc419335cedec44afc60a2be47e0c8ebb667e8d26a76"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
-      "symbol": "ReplayBuffer._weighted_logical",
-      "sha256": "bb0b40c8bf6c37217c94bc72a0b6f1aa15fd818c675587df1685fde034794129"
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/sampling.py",
+      "symbol": "weighted_logical",
+      "sha256": "bb0b40c8bf6c37217c94bc72a0b6f1aa15fd818c675587df1685fde034794129",
+      "extraction": {
+        "original_name": "_weighted_logical",
+        "original_arguments": "self, B: int, kind: str, window: int, motion: object, probabilities: torch.Tensor, generator: torch.Generator | None",
+        "owner_fields": [
+          "_generation",
+          "_motion_clip_end",
+          "_rows_for_ages",
+          "_sampling_cache",
+          "burn_in",
+          "camera_capacity",
+          "data",
+          "device",
+          "distributed",
+          "recurrent",
+          "sampling_metrics",
+          "size"
+        ]
+      }
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
-      "symbol": "ReplayBuffer._require_mixed_support",
-      "sha256": "3d66b78485b1c073d7fc2438c15f045bab8ec14de0cba92ad2a5412ed6a07862"
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/sampling.py",
+      "symbol": "require_mixed_support",
+      "sha256": "3d66b78485b1c073d7fc2438c15f045bab8ec14de0cba92ad2a5412ed6a07862",
+      "extraction": {
+        "original_name": "_require_mixed_support",
+        "original_arguments": "self, ready, message",
+        "owner_fields": [
+          "device"
+        ]
+      }
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
-      "symbol": "ReplayBuffer._mixed_logical",
-      "sha256": "a94c7daf94dc8e11aae03909690ce5e6284c36e7d2fcbb6798705907a754f93c"
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/sampling.py",
+      "symbol": "mixed_logical",
+      "sha256": "a94c7daf94dc8e11aae03909690ce5e6284c36e7d2fcbb6798705907a754f93c",
+      "extraction": {
+        "original_name": "_mixed_logical",
+        "original_arguments": "self, B, kind, window, horizon, motion, probabilities, generator, *, decision_only=False, decision_weight=None",
+        "owner_fields": [
+          "_decision_candidates",
+          "_generation",
+          "_motion_clip_end",
+          "_pmg_goal_frames",
+          "_require_mixed_support",
+          "_rows_for_ages",
+          "_sampling_cache",
+          "burn_in",
+          "camera_capacity",
+          "data",
+          "device",
+          "distributed",
+          "pmg_fraction",
+          "recurrent",
+          "sampling_metrics",
+          "size"
+        ]
+      }
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
-      "symbol": "ReplayBuffer._mixed_clip_mask",
-      "sha256": "de2d95a2915231db7f55585d9d4b5aa42556f298ead2a3b79675a494777f3fd2"
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/indexing.py",
+      "symbol": "mixed_clip_mask",
+      "sha256": "de2d95a2915231db7f55585d9d4b5aa42556f298ead2a3b79675a494777f3fd2",
+      "extraction": {
+        "original_name": "_mixed_clip_mask",
+        "original_arguments": "self, out, motion",
+        "owner_fields": [
+          "_motion_clip_end"
+        ]
+      }
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/buffer.py",
       "symbol": "ReplayBuffer.sample_windows",
       "sha256": "ba20e620a0a6241a5a8b4fa2c6ea2822889cf462cf3c1a641bf00663e440a977"
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
-      "symbol": "ReplayBuffer._motion_clip_end",
-      "sha256": "3bacbf322aa3260f771870753746a4867b4c8bcb1cbdc8c520be192736676428"
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/indexing.py",
+      "symbol": "motion_clip_end",
+      "sha256": "3bacbf322aa3260f771870753746a4867b4c8bcb1cbdc8c520be192736676428",
+      "extraction": {
+        "original_name": "_motion_clip_end",
+        "original_arguments": "self, motion: object, frames: torch.Tensor",
+        "owner_fields": [
+          "device"
+        ]
+      }
     },
     {
-      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py",
+      "file": "mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/buffer.py",
       "symbol": "ReplayBuffer.sample_starts",
       "sha256": "7c41412f39f7601dedaf23c439d5b75f71c6d026f50ae71eedefb8a19ca9bc34"
     },

@@ -115,7 +115,11 @@ mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/ne
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/perception.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/perception_loss.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/policy_update.py
-mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py
+mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/__init__.py
+mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/buffer.py
+mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/indexing.py
+mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/sampling.py
+mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay/schema.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/trainer.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/world_model_update.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/robots/__init__.py
@@ -167,6 +171,7 @@ mimic_baseline/tests/g1/test_network_relocation.py
 mimic_baseline/tests/g1/test_preparation_validation.py
 mimic_baseline/tests/g1/test_recovery_contracts.py
 mimic_baseline/tests/g1/test_recovery_geometry.py
+mimic_baseline/tests/g1/test_replay_contracts.py
 mimic_baseline/tests/g1/test_reset_history_noise.py
 mimic_baseline/tests/g1/test_review_contracts.py
 mimic_baseline/tests/g1/test_robot_checkpoint.py
