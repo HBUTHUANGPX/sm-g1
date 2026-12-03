@@ -20,6 +20,8 @@
 
 - Final closure scope (2026-12-03, supersedes unfinished expansion suggestions): audit the existing shared architecture, run necessary final-version integration regression, and reconcile delivery documentation. The new 6600-iteration G1 run and both full-40 evaluations are complete and must remain preserved. Do not start further formal training, policy-quality analysis, termination tuning, motion rebuilding/retargeting, or further Newton/PhysX equivalence research. Missing RX-P2 real motion is a known nonblocking infrastructure limitation. Fix only evidenced defects, preserve compatibility and algorithm semantics, and stop after verified PR/CI integration and final acceptance.
 
+- Subsequent authorization (2026-12-03): implement the bounded learning restructuring in `docs/superpowers/plans/2026-12-03-learning-restructure.md`, with its linked design, after the PR #25 closure. This authorizes the six structural batches and necessary source/native short regressions, not formal training or renewed policy/physics/dataset research. Preserve the original ManagerBased path, one Trainer and Replay storage owner, RobotSpec/TaskLayout, numerical and RNG behavior, serialized configuration and checkpoint compatibility. Commit and push each independently validated change; complete PR/CI integration and the finite acceptance checklist, then stop.
+
 ## Required commit and push cycle
 The user explicitly authorizes ongoing commits and pushes for this project.
 1. Check Git status and preserve unrelated user work.
