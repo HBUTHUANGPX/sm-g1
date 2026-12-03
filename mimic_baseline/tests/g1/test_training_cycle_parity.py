@@ -9,7 +9,7 @@ import torch
 from test_learning_contracts import baseline_module, assert_nested_equal
 from mimic_baseline.tasks.supermimic.learning.trainer import Trainer
 from mimic_baseline.tasks.supermimic.learning.config import TrainingConfig
-from mimic_baseline.tasks.supermimic.learning.replay import ReplayBuffer
+from mimic_baseline.tasks.supermimic.learning.storage import ReplayBuffer
 from mimic_baseline.tasks.supermimic.learning.networks.factory import build_models
 from mimic_baseline.tasks.supermimic.core.mdp import MDP, flatten_state, unflatten_state, normalize_xi
 from mimic_baseline.tasks.supermimic.robots.synthetic import write_inputs

@@ -6,7 +6,7 @@ from mimic_baseline.tasks.supermimic.runtime.configuration import build_g1_model
 
 
 def test_recovery_networks_and_replay_preserve_g1_dimensions():
-    from mimic_baseline.tasks.supermimic.learning.replay import ReplayBuffer
+    from mimic_baseline.tasks.supermimic.learning.storage import ReplayBuffer
     cfg = SimpleNamespace(wm_target_mode='residual',recovery_enabled=True,hist=10,goal_frames=10,
                           actor_relative_orientation=True,device='cpu')
     wm,policy,critic = build_g1_models(cfg,small_model=True)

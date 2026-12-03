@@ -87,7 +87,7 @@ def test_padding_reuses_oldest_retained_frame_and_keeps_rng_budget(steps):
 
 @pytest.mark.parametrize('oldest_step', [0, 7])
 def test_production_replay_metadata_handles_wrapped_ring_and_short_episode(oldest_step):
-    from mimic_baseline.tasks.supermimic.learning.replay import ReplayBuffer
+    from mimic_baseline.tasks.supermimic.learning.storage import ReplayBuffer
 
     buffer = ReplayBuffer(3, 1, 'cpu', action_dim=29, recovery_enabled=True)
     buffer.size, buffer.ptr = 3, 1  # Oldest frame lives at physical row 1.

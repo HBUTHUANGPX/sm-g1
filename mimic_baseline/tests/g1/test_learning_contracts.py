@@ -44,7 +44,7 @@ def test_supported_learning_imports_do_not_start_simulator():
     code = """
 import sys
 from mimic_baseline.tasks.supermimic.learning.models import RunningNorm, WorldModel, RecurrentWorldModel, Policy, DepthPolicy, Critic, HeightCritic
-from mimic_baseline.tasks.supermimic.learning.replay import ReplayBuffer
+from mimic_baseline.tasks.supermimic.learning.storage import ReplayBuffer
 from mimic_baseline.tasks.supermimic.learning.trainer import Trainer
 from mimic_baseline.tasks.supermimic.runtime.configuration import build_models, build_g1_models
 assert not any(k.startswith(("isaaclab", "omni.", "newton")) for k in sys.modules)

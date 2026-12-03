@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 import torch
 from mimic_baseline.tasks.supermimic.learning.models import WorldModel, Policy
-from mimic_baseline.tasks.supermimic.learning.replay import ReplayBuffer
+from mimic_baseline.tasks.supermimic.learning.storage import ReplayBuffer
 from mimic_baseline.tasks.supermimic.core.mdp import MDP
 from mimic_baseline.tasks.supermimic.data.reference import ReferenceState, ReferenceBatch, ReferenceExpiry
 

@@ -6,12 +6,14 @@ Trainer owns models, optimizers and training counters. ReplayBuffer owns the sin
 
 | Canonical location under supermimic | Responsibility |
 |---|---|
-| learning/networks/normalization, layers, world_model, policy, critic | Existing module hierarchy and mathematics |
+| learning/networks/normalization, layers, mlp | Pure network operators and normalization |
 | learning/networks/factory | Ordered model construction |
-| learning/replay/buffer | Sole storage/cache owner and public Replay API |
-| learning/replay/schema, indexing, sampling | Field/exception definitions, index/mask and sampling operations |
+| learning/modules/{policy,critic,world_model} | Proprioceptive domain modules and model mathematics |
+| learning/modules/perception | Optional perception/recurrent branch, isolated from the core path |
+| learning/storage/{replay_buffer,schema,indexing,sampling} | Sole replay storage owner and sampling operations |
+| learning/replay | Finite compatibility facade for historical imports |
 | learning/trainer | Training sequence, diagnostics sampling, mutable learning ownership |
-| learning/updates/collection, world_model, actor_critic | Original numerical Mixins; no alternative trainer |
+| learning/updates/collection, world_model, actor_critic | Compatibility operation modules used by the explicit algorithm facade |
 | learning/interfaces | Static consumed fields and side effects; no runtime contexts |
 | learning/metrics | Aggregate already-computed values; no sampling or RNG |
 | learning/checkpoint | Snapshot/restore and atomic serialization; resume differs from weight initialization |
@@ -23,7 +25,7 @@ Trainer owns models, optimizers and training counters. ReplayBuffer owns the sin
 
 Supported application execution is proprioceptive ManagerBased training, recovery, restore, weight initialization and fixed trajectory evaluation. Historical recurrent/perception model mathematics and PMG/mixed replay helpers remain for compatibility and mathematical tests, not native deployment: camera, motion_sharding and rollout_archive implementations are absent. Unsupported selectable CLI combinations and perception checkpoint restoration fail before simulation starts. TrainingConfig stays flat and serialized fields remain readable.
 
-Finite compatibility imports are learning.models model classes, learning.replay.ReplayBuffer, learning.trainer.Trainer, the three old update modules, and the former runtime.configuration function exports. Internal consumers use canonical owners. There are no dynamic module aliases. Trainer train/run_healthcheck/checkpoint/save_checkpoint/load_checkpoint/load_weights and Replay add/sample_windows/sample_starts/clear/close retain their interfaces. Saved network state_dict names, order, initialization RNG and optimizer parameter ordering are covered by baseline comparisons.
+Finite compatibility imports are learning.models model classes, learning.replay.ReplayBuffer, learning.trainer.Trainer, the three old update modules, learning.perception, and the former runtime.configuration function exports. These are thin exports only; production code uses modules, storage and the explicit algorithm facade. There are no dynamic module aliases. Trainer train/run_healthcheck/checkpoint/save_checkpoint/load_checkpoint/load_weights and Replay add/sample_windows/sample_starts/clear/close retain their interfaces. Saved network state_dict names, order, initialization RNG and optimizer parameter ordering are covered by baseline comparisons.
 
 Resume restores optimizer/normalizer/counters/RNG and refills Replay; it does not restore the full simulator. init_weights starts fresh optimizer/counters/RNG. Robot order and execution semantics are compatibility constraints; content provenance is recorded separately, not treated as blanket incompatibility.
 

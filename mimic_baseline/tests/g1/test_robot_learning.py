@@ -3,7 +3,7 @@ import torch
 from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
 from mimic_baseline.tasks.supermimic.core.mdp import MDP, flatten_state, unflatten_state, normalize_xi
 from mimic_baseline.tasks.supermimic.learning.models import WorldModel, Policy
-from mimic_baseline.tasks.supermimic.learning.replay import ReplayBuffer
+from mimic_baseline.tasks.supermimic.learning.storage import ReplayBuffer
 
 
 def test_small_robot_learning_forward_backward_and_replay():

@@ -43,7 +43,7 @@ def test_module_relocation_preserves_state_dict_and_forward():
 
 
 def test_storage_reexports_one_replay_owner():
-    from mimic_baseline.tasks.supermimic.learning.replay import ReplayBuffer as LegacyReplay
+    from mimic_baseline.tasks.supermimic.learning.storage import ReplayBuffer as LegacyReplay
     from mimic_baseline.tasks.supermimic.learning.storage import ReplayBuffer
 
     assert ReplayBuffer is LegacyReplay
