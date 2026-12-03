@@ -67,3 +67,20 @@ def test_g1_factory_selects_delayed_pd_without_tn(tmp_path):
         assert actuator.effort_limit == 50
     with pytest.raises(ValueError, match="delay"):
         make_g1_robot_cfg("robot.usda", urdf, max_delay=4)
+
+def test_native_controller_alias_matches_grouped_contract(tmp_path):
+    from types import SimpleNamespace
+    from mimic_baseline.tasks.supermimic.robots.registry import get_robot
+    from mimic_baseline.tasks.supermimic.robots.g1.asset import make_g1_robot_cfg
+    from mimic_baseline.tasks.supermimic.envs.grouped_actuators import group_delayed_pd_actuators
+    from mimic_baseline.tasks.supermimic.runtime.configuration import control_signature
+    spec=get_robot("g1").specification()
+    urdf=tmp_path/"robot.urdf"
+    urdf.write_text("<robot>"+"".join(f'<joint name="{n}"><limit effort="50" velocity="10"/></joint>' for n in spec.joint_names)+"</robot>")
+    robot,_=make_g1_robot_cfg("robot.usda",urdf,actuator_type="delayed_pd",min_delay=0,max_delay=4)
+    cfg=SimpleNamespace(actuator_type="delayed_pd",scene=SimpleNamespace(robot=robot))
+    env=SimpleNamespace(cfg=cfg,mdp=SimpleNamespace(kin=SimpleNamespace(spec=spec)),
+        default_q=torch.zeros(29),action_scale=torch.ones(29))
+    original=control_signature(env)
+    group_delayed_pd_actuators(cfg)
+    assert control_signature(env)==original

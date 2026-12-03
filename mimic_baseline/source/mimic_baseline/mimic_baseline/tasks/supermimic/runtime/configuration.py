@@ -47,6 +47,28 @@ def robot_contract(spec, layout, *, config=None, control=None):
     return result
 
 
+def _controller_identity(name):
+    # The G1 name is a retained alias; grouped PD preserves that same control ABI.
+    aliases = {
+        "mimic_baseline.tasks.supermimic.envs.actuators.G1DelayedPDActuator",
+        "mimic_baseline.tasks.supermimic.envs.grouped_actuators.GroupedDelayedPD",
+    }
+    if name in aliases:
+        return "mimic_baseline.tasks.supermimic.envs.actuators.ResetSafeDelayedPDActuator"
+    return name
+
+
+def _canonical_control(control):
+    if control is None:
+        return None
+    from copy import deepcopy
+    result = deepcopy(control)
+    for row in result.get("joint_controller_parameters", []):
+        if "controller" in row:
+            row["controller"] = _controller_identity(row["controller"])
+    return result
+
+
 def validate_robot_contract(checkpoint, spec, layout, *, config=None, control=None, allow_unbound_control=False, evaluation_profile=None, weights_only=False):
     expected = robot_contract(spec, layout)
     saved = checkpoint.get('robot_contract')
@@ -62,7 +84,8 @@ def validate_robot_contract(checkpoint, spec, layout, *, config=None, control=No
             if config is None:
                 raise ValueError('Execution contract requires resolved configuration')
             stored = dict(execution)
-            saved_control = stored.pop('control', None)
+            saved_control = _canonical_control(stored.pop('control', None))
+            control = _canonical_control(control)
             current = execution_contract(config)
             if weights_only:
                 stored.pop('newton_velocity_limits', None)
@@ -236,9 +259,7 @@ def control_signature(env):
         values={}
         cls = getattr(matches[0], "class_type", None)
         kind = f"{cls.__module__}.{cls.__qualname__}" if isinstance(cls, type) else str(cls)
-        if kind.endswith(".GroupedDelayedPD"):
-            kind = "mimic_baseline.tasks.supermimic.envs.actuators.G1DelayedPDActuator"
-        values["controller"] = kind
+        values["controller"] = _controller_identity(kind)
         for key, alternatives in aliases.items():
             value = next((getattr(matches[0], name) for name in alternatives
                           if getattr(matches[0], name, None) is not None), None)
