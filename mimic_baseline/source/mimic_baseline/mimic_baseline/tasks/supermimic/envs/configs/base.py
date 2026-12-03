@@ -39,7 +39,7 @@ from mimic_baseline.tasks.supermimic.envs.mdp.commands import SuperMimicMotionCo
 from mimic_baseline.tasks.supermimic.core.configuration import DEFAULT_MDP_CFG, DEFAULT_TIMING_CFG
 from mimic_baseline.tasks.supermimic.core.mdp import ACT_DIM
 
-from mimic_baseline.tasks.supermimic.learning.perception import (
+from mimic_baseline.tasks.supermimic.learning.modules.perception import (
     HEIGHT_SCAN_RESOLUTION,
     HEIGHT_SCAN_SIZE,
 )

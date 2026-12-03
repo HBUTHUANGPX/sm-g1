@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import torch
 from torch import nn
-from ..perception import LATENT_DIM, HEIGHT_SCAN_DIM, HeightEncoder
+from .perception import LATENT_DIM, HEIGHT_SCAN_DIM, HeightEncoder
 from ..networks.normalization import RunningNorm
 from ..networks.mlp import _mlp
 

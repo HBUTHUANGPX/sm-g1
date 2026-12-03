@@ -16,7 +16,7 @@ from mimic_baseline.tasks.supermimic.core.mdp import (
     RELATIVE_ORIENTATION_DIM,
 )
 from mimic_baseline.tasks.supermimic.data.motion import CONTROL_DT
-from mimic_baseline.tasks.supermimic.learning.perception import (
+from mimic_baseline.tasks.supermimic.learning.modules.perception import (
     DEPTH_CLIP_M,
     HEIGHT_SCAN_DIM,
     LATENT_DIM,

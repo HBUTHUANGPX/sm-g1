@@ -12,7 +12,7 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 
-from mimic_baseline.tasks.supermimic.learning.perception import (
+from mimic_baseline.tasks.supermimic.learning.modules.perception import (
     HEIGHT_SCAN_RESOLUTION,
     HEIGHT_SCAN_SIZE,
     height_scan_shape,

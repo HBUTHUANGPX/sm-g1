@@ -6,7 +6,7 @@ import torch
 from torch import nn
 from ...contracts.layouts import TaskLayout
 from ...core.mdp import ACT_DIM, RELATIVE_ORIENTATION_DIM
-from ..perception import LATENT_DIM, DEPTH_CLIP_M, DepthEncoder
+from .perception import LATENT_DIM, DEPTH_CLIP_M, DepthEncoder
 from ..networks.normalization import RunningNorm
 from ..networks.mlp import _mlp
 

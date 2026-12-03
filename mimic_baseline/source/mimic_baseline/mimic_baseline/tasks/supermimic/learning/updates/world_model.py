@@ -9,13 +9,13 @@ import torch.nn as nn
 
 
 
-from mimic_baseline.tasks.supermimic.learning.perception import (
+from mimic_baseline.tasks.supermimic.learning.modules.perception import (
     CLEAN_DEPTH_CLIP_M,
     height_scan_orientation,
 )
 
 
-from mimic_baseline.tasks.supermimic.learning.perception_loss import (
+from mimic_baseline.tasks.supermimic.learning.modules.perception.losses import (
     cap_decoder_physics_gradients,
 )
 

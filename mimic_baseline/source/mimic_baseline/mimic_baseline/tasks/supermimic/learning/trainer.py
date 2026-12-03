@@ -28,7 +28,7 @@ from mimic_baseline.tasks.supermimic.core.mdp import (
     relative_root_orientation,
 )
 
-from mimic_baseline.tasks.supermimic.learning.perception import DEPTH_SHAPE, HEIGHT_SCAN_DIM, HEIGHT_SCAN_RESOLUTION, HEIGHT_SCAN_SIZE
+from mimic_baseline.tasks.supermimic.learning.modules.perception import DEPTH_SHAPE, HEIGHT_SCAN_DIM, HEIGHT_SCAN_RESOLUTION, HEIGHT_SCAN_SIZE
 
 from mimic_baseline.tasks.supermimic.core.recovery import recovery_provenance
 

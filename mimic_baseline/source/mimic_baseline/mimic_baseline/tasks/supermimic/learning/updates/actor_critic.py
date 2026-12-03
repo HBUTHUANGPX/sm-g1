@@ -22,7 +22,7 @@ from mimic_baseline.tasks.supermimic.core.action_bounds import (
 from mimic_baseline.tasks.supermimic.core.mdp import MAX_STEP_REWARD
 
 
-from mimic_baseline.tasks.supermimic.learning.perception import height_scan_orientation
+from mimic_baseline.tasks.supermimic.learning.modules.perception import height_scan_orientation
 
 
 from mimic_baseline.tasks.supermimic.core.recovery import remaining_protection

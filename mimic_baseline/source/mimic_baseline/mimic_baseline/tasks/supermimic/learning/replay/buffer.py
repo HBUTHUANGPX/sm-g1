@@ -17,7 +17,7 @@ from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
 import torch.distributed as dist
 
 from mimic_baseline.tasks.supermimic.core.mdp import ACT_DIM
-from mimic_baseline.tasks.supermimic.learning.perception import (
+from mimic_baseline.tasks.supermimic.learning.modules.perception import (
     DEPTH_SHAPE,
     HEIGHT_SCAN_DIM,
 )
