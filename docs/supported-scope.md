@@ -108,3 +108,7 @@ passed bounded checks; matching real motion data is still unavailable. See the
 Windows origin but no currently accessible file/path. This is a receipt and
 verification gap, not a claim that the original files do not exist. See the
 [exact input and acceptance requirements](results/2026-12-03-acceptance-followup.md).
+
+## Shared Newton velocity limits
+
+Fresh G1, synthetic and private RobotSpec-based Newton tasks use the versioned pre-integration velocity policy. Original inertia, PD, position limits and collision settings remain unchanged. Supported integration modes, legacy restore behavior and limits of the PhysX comparison are documented in [Newton velocity limits](newton-velocity-limits.md). RX-P2 real-motion training and policy evaluation remain unverified without matching motion data.

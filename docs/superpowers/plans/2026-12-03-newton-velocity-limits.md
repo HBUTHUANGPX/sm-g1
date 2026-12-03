@@ -10,13 +10,14 @@ Resolve Newton-to-MuJoCo DOF mappings once using solver indices, never robot nam
 Fresh Newton jobs enable the feature through shared TrackingEnvCfg and the existing CLI/configuration. Store the policy version and effective limits in checkpoint compatibility/provenance. Historical full restores retain legacy disabled semantics; never silently change their physics. PhysX remains unchanged.
 
 ## Implementation checklist
-- [ ] Add failing native tests for integration stage, mapped limits, multiple worlds, inactive-limit equivalence, invalid limits and nonfinite preservation.
-- [ ] Implement project-local solver adapter and cached mapping; validate with the pinned runtime, then commit/push.
-- [ ] Add shared config/CLI and checkpoint policy tests; implement default-on new-run behavior and explicit legacy restoration; commit/push after tests.
-- [ ] Validate actual ManagerBased synthetic/G1 paths, CUDA graph capture, selective reset and bounded train/save/restore. Retain existing G1 numerical/RNG/delay checks.
-- [ ] Run isolated RX-P2 collision/continuous/partial-reset checks against original-config PhysX, retaining all original asset/control hashes and recording effective limits and contacts. No real-motion acceptance claim.
-- [ ] Run matched bounded performance checks because the physics hot path changes; report overhead without inferring stable speedups from one window.
-- [ ] Independent code review; fix material findings, run publication checks and CI, merge PR and verify remote/local main.
+- [x] Add failing native tests for integration stage, mapped limits, multiple worlds, inactive-limit equivalence, invalid limits and nonfinite preservation.
+- [x] Implement project-local solver adapter and cached mapping; validate with the pinned runtime, then commit/push.
+- [x] Add shared config/CLI and checkpoint policy tests; implement default-on new-run behavior and explicit legacy restoration; commit/push after tests.
+- [x] Validate actual ManagerBased synthetic/G1 paths, CUDA graph capture, selective reset and bounded train/save/restore. Retain existing G1 numerical/RNG/delay checks.
+- [x] Run isolated RX-P2 collision/continuous/partial-reset checks against original-config PhysX, retaining all original asset/control hashes and recording effective limits and contacts. No real-motion acceptance claim.
+- [x] Run matched bounded performance checks because the physics hot path changes; report overhead without inferring stable speedups from one window.
+- [x] Independent code review and fixes completed.
+- [ ] Final publication checks, PR/CI merge and remote/local main verification.
 
 ## Evidence
 Baseline main: 07273483c0e295fa2e969d9f9c1a60f343fcfebb.
