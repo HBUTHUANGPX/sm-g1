@@ -242,3 +242,4 @@ mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/al
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/runtime/training.py
 mimic_baseline/tests/g1/test_optional_learning_cycle.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/utils/restore.py
+mimic_baseline/tests/g1/test_policy_inference.py
