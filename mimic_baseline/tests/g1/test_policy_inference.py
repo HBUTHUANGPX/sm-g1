@@ -6,7 +6,7 @@ import torch
 
 from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
 from mimic_baseline.tasks.supermimic.core.mdp import relative_root_orientation
-from mimic_baseline.tasks.supermimic.evaluation.rollout import evaluate_tracking, policy_action
+from mimic_baseline.tasks.supermimic.evaluation import evaluate_tracking, policy_action
 from mimic_baseline.tasks.supermimic.learning import Policy
 from test_evaluation_profiles import FollowingEnv, make_motion
 
@@ -26,10 +26,7 @@ def test_inference_matches_clean_forward_and_preserves_rng(with_orientation):
     policy.action_limit = 0.75
     expected = policy(history, goal, latent, orientation).clamp(-0.75, 0.75)
     rng = torch.get_rng_state()
-    policy.act_inference = Mock(wraps=policy.act_inference)
-    action = policy_action(policy, history, goal, state, reference, latent)
-    policy.act_inference.assert_called_once_with(history, goal, state=state, reference=reference,
-                                                perception=latent)
+    action = policy.act_inference(history, goal, state=state, reference=reference, perception=latent)
     assert torch.equal(action, expected) and (action[:, 0] == 0.75).all()
     explicit = policy.act_inference(history, goal, perception=latent, relative_orientation=orientation)
     assert torch.equal(explicit, expected) and torch.equal(rng, torch.get_rng_state())
@@ -39,14 +36,29 @@ def test_inference_matches_clean_forward_and_preserves_rng(with_orientation):
 
 
 @pytest.mark.parametrize("mocked", [False, True])
-def test_lightweight_callable_inference(mocked):
+def test_public_raw_helper_preserves_value_and_gradient(mocked):
+    value = torch.tensor([[21.]], requires_grad=True)
     def actor(history, goal):
-        return torch.tensor([[21.]])
+        return value * 2
 
     policy = Mock(side_effect=actor) if mocked else actor
-    assert policy_action(policy, None, None, None, None).item() == 20.
+    raw = policy_action(policy, None, None, None, None)
+    assert raw.item() == 42.
+    raw.sum().backward()
+    assert value.grad.item() == 2.
     if mocked:
         policy.assert_called_once_with(None, None)
+
+
+def test_rollout_clips_bare_mock_policy(tmp_path):
+    motion = make_motion(tmp_path)
+    env = FollowingEnv(motion)
+    step = Mock(wraps=env.step)
+    env.step = step
+    policy = Mock(return_value=torch.full((2, 29), 21.))
+    evaluate_tracking(env, motion, None, policy, goal_frames=1, hist=1, use_original_lengths=True)
+    assert (step.call_args_list[0].args[0] == 20.).all()
+    assert policy.call_count == step.call_count
 
 
 @pytest.mark.parametrize("invalid_while_active", [True, False])
@@ -65,6 +77,7 @@ def test_rollout_only_rejects_nonfinite_active_rows(tmp_path, invalid_while_acti
         return action
 
     policy.forward = forward
+    policy.act_inference = Mock(wraps=policy.act_inference)
     def run():
         return evaluate_tracking(env, motion, None, policy, goal_frames=1, hist=1,
                                  use_original_lengths=True)
@@ -75,3 +88,4 @@ def test_rollout_only_rejects_nonfinite_active_rows(tmp_path, invalid_while_acti
     else:
         assert all(row["completed"] for row in run())
         assert len(calls) == int(motion.original_clip_len.max()) - 1
+    assert policy.act_inference.call_count == len(calls)

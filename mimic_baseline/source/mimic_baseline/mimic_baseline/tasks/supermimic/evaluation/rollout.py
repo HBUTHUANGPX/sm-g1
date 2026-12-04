@@ -10,7 +10,7 @@ from typing import Any
 import torch
 
 
-from mimic_baseline.tasks.supermimic.core.action_bounds import ACTION_LIMIT, clip_inference_action
+from mimic_baseline.tasks.supermimic.core.action_bounds import ACTION_LIMIT, clip_action
 
 
 from mimic_baseline.tasks.supermimic.core.mdp import flatten_state, unflatten_state
@@ -48,20 +48,14 @@ def _declared_attribute(policy, name, default=None):
 def policy_action(
     policy, history, goal, state, reference: ReferenceBatch, perception=None
 ):
-    """Get a bounded inference command, including from lightweight callables."""
-    infer = _declared_attribute(policy, "act_inference")
-    if callable(infer):
-        return infer(history, goal, state=state, reference=reference, perception=perception)
+    """Return raw actor output, supplying declared orientation feedback."""
     args = (history, goal) if perception is None else (history, goal, perception)
     if _declared_attribute(policy, "relative_orientation_dim", 0):
         from mimic_baseline.tasks.supermimic.core.mdp import relative_root_orientation
 
         orientation = relative_root_orientation(state[1], reference.now.R)
-        action = policy(*args, relative_orientation=orientation)
-    else:
-        action = policy(*args)
-    limit = _declared_attribute(policy, "action_limit", ACTION_LIMIT)
-    return clip_inference_action(action, limit)
+        return policy(*args, relative_orientation=orientation)
+    return policy(*args)
 
 
 def reference_frames(reference: ReferenceBatch):
@@ -191,6 +185,8 @@ def evaluate_tracking(
 
     if progress_callback is not None:
         progress_callback(0, transition_limit, active, steps)
+    infer = _declared_attribute(policy, "act_inference")
+    use_inference = callable(infer)
     with torch.no_grad():
         for step_index in range(transition_limit):
             state = env.state()
@@ -205,11 +201,16 @@ def evaluate_tracking(
                 history = torch.cat((history[:, 1:], obs.unsqueeze(1)), 1)
             reference = motion.sample(*motion.locate(env.f), goal_frames=goal_frames)
             goal = reference.goal(mode=goal_mode, rotation=state[1])
-            action = policy_action(policy, history, goal, state, reference)
+            if use_inference:
+                action = infer(history, goal, state=state, reference=reference)
+            else:
+                action = policy_action(policy, history, goal, state, reference)
             if not torch.isfinite(action[active]).all():
                 raise FloatingPointError(
                     "Nonfinite policy action during rollout export"
                 )
+            if not use_inference:
+                action = clip_action(action, _declared_attribute(policy, "action_limit", ACTION_LIMIT))
             action = action.masked_fill(~active.unsqueeze(-1), 0.0)
 
             if (
