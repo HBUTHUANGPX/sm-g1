@@ -26,8 +26,9 @@ uv run --offline --no-project --with torch --with pytest --with numpy --with pyy
 
 No native simulator run, formal training or all-40 evaluation was launched for
 Final Polish. The [completed G1 6600 run and evaluations](2026-12-03-g1-6600-final.md)
-are earlier evidence. Whole-branch review and PR CI are pending at the time of
-this record.
+are earlier evidence. At the initial hygiene checkpoint, whole-branch review
+and PR CI were pending; completed source acceptance is recorded at the end
+of this report.
 
 ### Final review repairs
 
@@ -48,3 +49,19 @@ had 410 passes and nine skips per checkout. The numeric validation change had
 411 passes and the same nine skips per checkout. Repository hygiene passed
 for each worktree and indexed checkout. These results cover CPU source
 regression. Final PR review and CI are recorded separately.
+
+### Completed source acceptance
+
+The independent whole-branch review and scoped repair review at `875e5dc`
+closed all three findings with no residual source issues. The controller
+reran the full suite (**411 passed, 9 skipped**), repository hygiene and the
+independent Git-index checkout (**411 passed, 9 skipped**) on that exact head.
+PR #30 Source checks run `47265541058` passed, including compilation,
+publication hygiene and the full CPU suite on Python 3.12 / PyTorch 2.11.0.
+The PR record carries the final integration status and subsequent CI runs.
+
+The configuration boundary remains explicit: JSON accepts the four documented
+MDP groups, while timing changes are rejected. The task height/tilt fields are
+input aliases for reward thresholds; specifying the same threshold twice in
+one input source is rejected. Callers must remove duplicate aliases, and a
+future timing feature would require its own simulator/model validation.
