@@ -17,12 +17,21 @@ from typing import Any
 import torch
 
 from ...core.action_bounds import ACTION_LIMIT
+from ..config.serialization import historical_settings, saved_learning
 from .restore import check_rng, check_tensor, counter
 from mimic_baseline.tasks.supermimic.learning.modules.perception import (
-    HEIGHT_SCAN_RESOLUTION,
-    HEIGHT_SCAN_SIZE,
     height_scan_shape,
 )
+
+
+def effective_settings(record, runner=None):
+    settings = historical_settings(record)
+    if runner is not None:
+        settings.update(hist=runner.algorithm.hist, goal_frames=runner.algorithm.goal_frames,
+                        goal_mode=runner.algorithm.goal_mode, wm_target_mode=runner.world_model.target_mode,
+                        recovery_enabled=runner.algorithm.recovery_enabled,
+                        actor_relative_orientation=runner.actor.use_relative_orientation)
+    return settings
 
 
 def atomic_checkpoint(path: Path, snapshot) -> None:
@@ -41,11 +50,8 @@ class Checkpointer:
                  on_policy_restored=None, runner_cfg=None):
         self.runner_cfg = runner_cfg
         self.algorithm = algorithm
-        from ..config.legacy import TrainingConfig
         self.record = config
-        self.config = {**TrainingConfig().as_dict(), **config}
-        if runner_cfg is not None:
-            self.config["newton_velocity_limits"] = config.get("newton_velocity_limits", False)
+        self.config = effective_settings(config, runner_cfg)
         self.provenance = provenance
         self.contract_provider = contract_provider
         self.contract_validator = contract_validator
@@ -153,9 +159,7 @@ class Checkpointer:
             iteration, step_accumulator, rank_rng_states=rank_rng_states, sampler_state=sampler_state
         ))
 
-    def _saved_action_limit(self, checkpoint, *, weights_only):
-        from ..config.serialization import saved_learning
-        saved = saved_learning(checkpoint)
+    def _saved_action_limit(self, checkpoint, saved, *, weights_only):
         if self.runner_cfg is None and "version" not in checkpoint.get("learning", {}):
             return saved.actor.action_limit
         current = self.runner_cfg
@@ -185,7 +189,8 @@ class Checkpointer:
             "supermimic-" + self.config['robot_name'].replace("_", "-") + "-v1"
         ):
             raise ValueError("--init_weights requires a SuperMimic checkpoint")
-        saved = checkpoint["config"]
+        learning = saved_learning(checkpoint)
+        saved = effective_settings(checkpoint["config"], learning)
         for name in (
             "hist",
             "goal_frames",
@@ -200,13 +205,13 @@ class Checkpointer:
             "height_scan_frame",
             "height_scan_resolution",
         ):
-            if saved.get(name) != self.config[name]:
+            if saved[name] != self.config[name]:
                 raise ValueError(f"--init_weights {name} differs from the checkpoint")
         if tuple(saved["height_scan_size"]) != tuple(self.config['height_scan_size']):
             raise ValueError(
                 "--init_weights height_scan_size differs from the checkpoint"
             )
-        limit = self._saved_action_limit(checkpoint, weights_only=True)
+        limit = self._saved_action_limit(checkpoint, learning, weights_only=True)
         iteration = counter(checkpoint["iteration"], "iteration")
         self.algorithm.load_state_dict(checkpoint, weights_only=True)
         self._restore_action_limit(limit)
@@ -230,7 +235,8 @@ class Checkpointer:
             raise ValueError(
                 f"unsupported SuperMimic checkpoint format: {checkpoint.get('format')!r}"
             )
-        saved_config = checkpoint.get("config", {})
+        learning = saved_learning(checkpoint)
+        saved_config = effective_settings(checkpoint["config"], learning)
         if saved_config.get("motion_sharding", "none") != self.config['motion_sharding']:
             raise ValueError(
                 "checkpoint motion_sharding differs; full resume requires the same partition mode"
@@ -268,10 +274,8 @@ class Checkpointer:
                     "Sharded checkpoint sampler rank/world size identities differ."
                 )
             sampler_state = states[sampler.rank]
-        saved_size = saved_config.get("height_scan_size", HEIGHT_SCAN_SIZE)
-        saved_resolution = saved_config.get(
-            "height_scan_resolution", HEIGHT_SCAN_RESOLUTION
-        )
+        saved_size = saved_config["height_scan_size"]
+        saved_resolution = saved_config["height_scan_resolution"]
         height_scan_shape(saved_size, saved_resolution)
         if (
             tuple(saved_size) != tuple(self.config['height_scan_size'])
@@ -344,7 +348,7 @@ class Checkpointer:
                 f"checkpoint critic input width {saved_critic_mean.numel()} does not match "
                 f"Critic({self.algorithm.critic.in_dim}); critic_perception={self.config['critic_perception']}"
             )
-        limit = self._saved_action_limit(checkpoint, weights_only=False)
+        limit = self._saved_action_limit(checkpoint, learning, weights_only=False)
         counter(checkpoint["iteration"], "iteration")
         remainder = float(checkpoint["step_accumulator"])
         if not math.isfinite(remainder) or not 0 <= remainder < 1:

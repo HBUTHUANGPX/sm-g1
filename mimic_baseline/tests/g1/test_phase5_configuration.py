@@ -396,3 +396,38 @@ def test_duplicate_orientation_aliases_in_one_json_source(tmp_path):
                                     "actor":{"use_relative_orientation":second}}))
         with pytest.raises(ValueError, match="orientation"):
             parse_arguments(["--config", str(path), "--log-dir",".","--data-root","."])
+
+
+def test_sparse_g1_checkpoint_uses_effective_settings_for_both_imports(tmp_path, monkeypatch):
+    import pytest
+    import torch
+    from test_training_cycle_parity import make_trainer
+    from mimic_baseline.tasks.supermimic.runtime.configuration import checkpoint_runtime
+    from mimic_baseline.tasks.supermimic.runtime.training import training_components
+    from mimic_baseline.tasks.supermimic.learning.runners.model_based_runner import ModelBasedRunner
+
+    fixture, _ = make_trainer(tmp_path, robot="g1")
+    saved = fixture.checkpointer.checkpoint(0, 0)
+    for key in ("perception", "height_scan_size", "height_scan_resolution",
+                "height_scan_frame", "recovery_enabled", "actor_relative_orientation"):
+        del saved["config"][key]
+    run = checkpoint_runtime(saved, "cpu")
+    alg = fixture.algorithm
+    runner = ModelBasedRunner(*training_components(
+        alg.env, alg.buffer, alg.mdp, alg.wm, alg.policy, alg.critic,
+        alg.unflatten, alg.normalize_xi, run,
+    ))
+    path = tmp_path / "sparse.pt"
+    torch.save(saved, path)
+    runner.load_checkpoint(path)
+    runner.checkpointer.load_weights(path)
+    assert list(runner.checkpointer.checkpoint(0, 0)["config"].items()) == list(saved["config"].items())
+
+    saved["config"]["height_scan_size"] = [1.0, 1.0]
+    torch.save(saved, path)
+    def unexpected_write(*args, **kwargs):
+        pytest.fail("incompatible geometry reached model state installation")
+    monkeypatch.setattr(runner.algorithm, "load_state_dict", unexpected_write)
+    for load in (runner.load_checkpoint, runner.checkpointer.load_weights):
+        with pytest.raises(ValueError, match="height_scan"):
+            load(path)

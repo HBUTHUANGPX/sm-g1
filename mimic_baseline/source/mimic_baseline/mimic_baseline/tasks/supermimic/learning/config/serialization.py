@@ -12,12 +12,24 @@ from .runner import (
 )
 
 
+def historical_settings(record):
+    """Expand a saved flat record without modifying its sparse wire representation."""
+    from .legacy import TrainingConfig
+
+    defaults = TrainingConfig().as_dict()
+    defaults.update(actor_relative_orientation=False, newton_velocity_limits=False)
+    if record.get("perception", False):
+        defaults["perception_arch"] = "latent"
+    return {**defaults, **record}
+
+
 def decode_legacy(cfg, *, small_model=False):
     original = cfg if isinstance(cfg, Mapping) else vars(cfg)
+    effective = historical_settings(original) if isinstance(cfg, Mapping) else original
     result = RunnerCfg()
     for group, bindings in legacy_bindings(result):
         changes = {
-            name: original[key] for name, key in bindings.items() if key in original
+            name: effective[key] for name, key in bindings.items() if key in effective
         }
         _replace_group(result, group, changes)
     if small_model:
