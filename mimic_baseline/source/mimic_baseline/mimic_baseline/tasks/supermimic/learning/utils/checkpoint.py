@@ -17,7 +17,7 @@ from typing import Any
 import torch
 
 from ...core.action_bounds import ACTION_LIMIT
-from ...core.mdp_serialization import checkpoint_mdp, mdp_extension
+from ...core.mdp_serialization import THRESHOLDS, checkpoint_mdp, mdp_extension
 from ..config.serialization import historical_settings, saved_learning
 from .restore import check_rng, check_tensor, counter
 from mimic_baseline.tasks.supermimic.learning.modules.perception import (
@@ -86,6 +86,11 @@ class Checkpointer:
         module_keys = ("policy", "wm", "critic", "opt_policy", "opt_wm", "opt_critic", "perception")
         # The original flat ABI interleaves runner progress with learned state.
         modules = {key: state.pop(key) for key in module_keys if key in state}
+        mdp = self.algorithm.mdp.mdp_cfg
+        record = self.record.copy()
+        for name in THRESHOLDS:
+            if name in record:
+                record[name] = getattr(mdp.reward, name)
         checkpoint = {
             "robot_contract": self.contract_provider(),
             "format": ("supermimic-" + self.config['robot_name'].replace("_", "-") + "-v1"),
@@ -93,7 +98,7 @@ class Checkpointer:
             "iteration": iteration,
             **state,
             "step_accumulator": step_accumulator,
-            "config": self.record.copy(),
+            "config": record,
             "provenance": self.provenance,
             "environment_stats": self.environment_stats()
             if self.config['motion_sharding'] == "none"
@@ -101,7 +106,7 @@ class Checkpointer:
             # Keep the legacy rank-0 entry for existing checkpoint tooling.
             "rng": legacy_rng,
         }
-        extension = mdp_extension(self.algorithm.mdp.mdp_cfg)
+        extension = mdp_extension(mdp)
         if extension:
             checkpoint["mdp"] = extension
         if self.runner_cfg is not None:
