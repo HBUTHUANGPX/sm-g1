@@ -187,6 +187,17 @@ class TaskCfg:
     term_tilt: float = 0.8
 
 
+@dataclass(kw_only=True)
+class TrackingContractCfg(TaskCfg):
+    hist: int
+    goal_frames: int
+    goal_mode: str
+    recovery_enabled: bool
+    actor_relative_orientation: bool
+    wm_target_mode: str
+    perception: bool = False
+
+
 @dataclass(frozen=True)
 class DataCfg:
     motion_file: str = ""
@@ -224,10 +235,8 @@ class RunConfig:
         return record
 
     def contract_settings(self):
-        from types import SimpleNamespace
-
         alg = self.runner.algorithm
-        return SimpleNamespace(
+        return TrackingContractCfg(
             **asdict(self.task),
             hist=alg.hist,
             goal_frames=alg.goal_frames,
@@ -309,6 +318,10 @@ def resolve_run(args, locations, checkpoint=None):
 
         candidate = deepcopy(runner)
         update_learning(candidate, args.learning)
+        for key, value in overrides.items():
+            group, field = bindings.get(key, (None, None))
+            if group:
+                update_learning(candidate, {group: {field: value}})
         if candidate != runner:
             raise ValueError("learning settings differ from checkpoint")
     else:
