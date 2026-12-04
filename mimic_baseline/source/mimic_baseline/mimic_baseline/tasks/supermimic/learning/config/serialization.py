@@ -1,0 +1,126 @@
+"""Historical flat records and the versioned learning checkpoint extension."""
+
+from collections.abc import Mapping
+from copy import deepcopy
+from dataclasses import fields, replace
+from .runner import (
+    RunnerCfg,
+    _owner,
+    _replace_group,
+    update_learning,
+    validate_learning,
+)
+
+
+def decode_legacy(cfg, *, small_model=False):
+    original = cfg if isinstance(cfg, Mapping) else vars(cfg)
+    result = RunnerCfg()
+    for group, bindings in legacy_bindings(result):
+        changes = {
+            name: original[key] for name, key in bindings.items() if key in original
+        }
+        _replace_group(result, group, changes)
+    if small_model:
+        result.actor = replace(result.actor, hidden_dims=(64, 64))
+        result.world_model = replace(result.world_model, hidden_dims=(64, 64))
+    result._original = deepcopy(dict(original))
+    return result
+
+
+def encode_legacy(runner):
+    from .legacy import TrainingConfig
+
+    result = (
+        deepcopy(runner._original)
+        if runner._original is not None
+        else TrainingConfig().as_dict()
+    )
+    for group, bindings in legacy_bindings(runner):
+        owner = _owner(runner, group)
+        for name, key in bindings.items():
+            value = getattr(owner, name)
+            if key in result and result[key] != value:
+                result[key] = deepcopy(value)
+    return result
+
+
+def legacy_bindings(runner):
+    from .legacy import TrainingConfig
+
+    flat = {item.name for item in fields(TrainingConfig)}
+    aliases = {
+        "wm_batch_size": "wm_batch",
+        "policy_batch_size": "policy_batch",
+        "action_noise_std": "action_noise",
+        "target_mode": "wm_target_mode",
+        "use_relative_orientation": "actor_relative_orientation",
+    }
+    for group in ("", "algorithm", "replay", "optim", "actor", "world_model"):
+        names = (item.name for item in fields(_owner(runner, group)))
+        yield (
+            group,
+            {
+                name: aliases.get(name, name)
+                for name in names
+                if aliases.get(name, name) in flat
+            },
+        )
+
+
+def learning_extension(cfg, record, small_model):
+    """Only encode learning fields the historical schema cannot reconstruct."""
+    baseline = RunnerCfg.from_legacy_config(record, small_model=small_model)
+    result = {}
+    for group in ("actor", "critic", "world_model", "optim", "replay", "algorithm"):
+        owner = _owner(cfg, group)
+        defaults = _owner(baseline, group)
+        changed = {
+            f.name: getattr(owner, f.name)
+            for f in fields(owner)
+            if f.name != "optim" and getattr(owner, f.name) != getattr(defaults, f.name)
+        }
+        if changed:
+            result[group] = changed
+    return {"version": 1, **result} if result else {}
+
+
+def saved_learning(snapshot, *, device=None):
+    config = snapshot["config"]
+    cfg = RunnerCfg.from_legacy_config(
+        config, small_model=snapshot.get("provenance", {}).get("small_model", False)
+    )
+    extension = snapshot.get("learning", {})
+    if not isinstance(extension, Mapping):
+        raise ValueError("Invalid learning extension")
+    if extension:
+        if "version" in extension:
+            if type(extension["version"]) is not int or extension["version"] != 1:
+                raise ValueError("Unsupported learning extension version")
+            groups = {k: v for k, v in extension.items() if k != "version"}
+            mapped = dict(legacy_bindings(cfg))
+            for group, values in groups.items():
+                if group not in (
+                    "actor",
+                    "critic",
+                    "world_model",
+                    "optim",
+                    "replay",
+                    "algorithm",
+                ) or not isinstance(values, Mapping):
+                    raise ValueError(f"Invalid saved learning group {group}")
+                for name, key in mapped.get(group, {}).items():
+                    if name in values and key in config and values[name] != config[key]:
+                        raise ValueError(f"Conflicting saved learning field {key}")
+        elif (
+            set(extension) == {"actor"}
+            and isinstance(extension["actor"], Mapping)
+            and set(extension["actor"]) == {"action_limit"}
+        ):
+            groups = extension
+        else:
+            raise ValueError("Unknown unversioned learning extension")
+        update_learning(cfg, groups)
+    if device is not None:
+        cfg.device = device
+    validate_learning(cfg)
+    return cfg

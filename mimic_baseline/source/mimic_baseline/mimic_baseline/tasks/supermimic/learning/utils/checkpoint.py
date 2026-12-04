@@ -17,7 +17,6 @@ from typing import Any
 import torch
 
 from ...core.action_bounds import ACTION_LIMIT
-from ..config.networks import checkpoint_action_limit
 from .restore import check_rng, check_tensor, counter
 from mimic_baseline.tasks.supermimic.learning.modules.perception import (
     HEIGHT_SCAN_RESOLUTION,
@@ -39,9 +38,14 @@ class Checkpointer:
 
     def __init__(self, algorithm, config, provenance, contract_provider,
                  contract_validator, environment_stats, restore_environment_stats,
-                 on_policy_restored=None):
+                 on_policy_restored=None, runner_cfg=None):
+        self.runner_cfg = runner_cfg
         self.algorithm = algorithm
-        self.config = config
+        from ..config.legacy import TrainingConfig
+        self.record = config
+        self.config = {**TrainingConfig().as_dict(), **config}
+        if runner_cfg is not None:
+            self.config["newton_velocity_limits"] = config.get("newton_velocity_limits", False)
         self.provenance = provenance
         self.contract_provider = contract_provider
         self.contract_validator = contract_validator
@@ -82,7 +86,7 @@ class Checkpointer:
             "iteration": iteration,
             **state,
             "step_accumulator": step_accumulator,
-            "config": self.config.copy(),
+            "config": self.record.copy(),
             "provenance": self.provenance,
             "environment_stats": self.environment_stats()
             if self.config['motion_sharding'] == "none"
@@ -90,7 +94,12 @@ class Checkpointer:
             # Keep the legacy rank-0 entry for existing checkpoint tooling.
             "rng": legacy_rng,
         }
-        if self.algorithm.policy.action_limit != ACTION_LIMIT:
+        if self.runner_cfg is not None:
+            from ..config.serialization import learning_extension
+            extension = learning_extension(self.runner_cfg, self.record, self.provenance.get("small_model", False))
+            if extension:
+                checkpoint["learning"] = extension
+        elif self.algorithm.policy.action_limit != ACTION_LIMIT:
             checkpoint["learning"] = {"actor": {"action_limit": self.algorithm.policy.action_limit}}
         if rank_rng_states is not None:
             checkpoint["rng_by_rank"] = rank_rng_states
@@ -144,6 +153,21 @@ class Checkpointer:
             iteration, step_accumulator, rank_rng_states=rank_rng_states, sampler_state=sampler_state
         ))
 
+    def _saved_action_limit(self, checkpoint, *, weights_only):
+        from ..config.serialization import saved_learning
+        saved = saved_learning(checkpoint)
+        if self.runner_cfg is None and "version" not in checkpoint.get("learning", {}):
+            return saved.actor.action_limit
+        current = self.runner_cfg
+        if current is None:
+            raise ValueError("Structured checkpoint requires structured runner assembly")
+        for name in ("actor", "critic", "world_model"):
+            if getattr(current, name) != getattr(saved, name):
+                raise ValueError(f"Checkpoint {name} configuration differs")
+        if not weights_only and (saved.algorithm != current.algorithm or saved.replay != current.replay):
+            raise ValueError("Checkpoint optimizer, algorithm or replay configuration differs")
+        return saved.actor.action_limit
+
     def _restore_action_limit(self, limit):
         self.algorithm.policy.action_limit = limit
         if self.on_policy_restored is not None:
@@ -182,7 +206,7 @@ class Checkpointer:
             raise ValueError(
                 "--init_weights height_scan_size differs from the checkpoint"
             )
-        limit = checkpoint_action_limit(checkpoint)
+        limit = self._saved_action_limit(checkpoint, weights_only=True)
         iteration = counter(checkpoint["iteration"], "iteration")
         self.algorithm.load_state_dict(checkpoint, weights_only=True)
         self._restore_action_limit(limit)
@@ -320,7 +344,7 @@ class Checkpointer:
                 f"checkpoint critic input width {saved_critic_mean.numel()} does not match "
                 f"Critic({self.algorithm.critic.in_dim}); critic_perception={self.config['critic_perception']}"
             )
-        limit = checkpoint_action_limit(checkpoint)
+        limit = self._saved_action_limit(checkpoint, weights_only=False)
         counter(checkpoint["iteration"], "iteration")
         remainder = float(checkpoint["step_accumulator"])
         if not math.isfinite(remainder) or not 0 <= remainder < 1:

@@ -70,14 +70,11 @@ def preflight_inputs(saved, data_root):
     import numpy as np
     import torch
 
-    from ..learning.config import TrainingConfig
-    from ..learning.modules.policy import Policy
-    from ..runtime.configuration import resolve_backend, restore_run_config
+    from ..learning.networks.factory import build_policy
+    from ..runtime.configuration import checkpoint_runtime
 
-    values, small = restore_run_config(saved, {"device": "cpu"})
-    cfg = TrainingConfig(**values)
-    cfg.validate()
-    resolve_backend(None, saved)
+    run = checkpoint_runtime(saved, "cpu")
+    cfg = run.contract_settings()
     from ..robots.registry import get_robot
     from ..contracts.layouts import TrackingTaskSpec
     from mimic_baseline.tasks.supermimic.contracts.execution import validate_robot_contract
@@ -86,17 +83,7 @@ def preflight_inputs(saved, data_root):
     spec, layout = TrackingTaskSpec(cfg.goal_joint_names, cfg.tracked_body_names).bind(get_robot('g1').specification(cfg))
     validate_robot_contract(saved, spec, layout, config=cfg, allow_unbound_control=True)
     with torch.random.fork_rng(devices=[]):
-        kwargs = {"hidden": (64, 64)} if small else {}
-        policy = Policy(
-            layout.obs_dim,
-            layout.goal_width(cfg.goal_mode) * cfg.goal_frames,
-            hist=cfg.hist,
-            layout=layout,
-            actor_relative_orientation=cfg.actor_relative_orientation,
-            **kwargs,
-        )
-        from ..learning.config.networks import checkpoint_action_limit
-        policy.action_limit = checkpoint_action_limit(saved)
+        policy = build_policy(run.runner, layout=layout)
         policy.load_state_dict(saved["policy"], strict=True)
     for relative in (
         "g1_description/g1_29dof_rev_1_0.urdf",
@@ -127,21 +114,20 @@ def preflight_normalized(saved, data_root, *, robot, motion_file, robot_urdf, ro
     """Validate arbitrary registered morphology without changing rollout protocol."""
     from types import SimpleNamespace
     import torch
-    from ..learning.config import TrainingConfig
-    from ..learning.modules.policy import Policy
+    from ..learning.networks.factory import build_policy
     from ..data.motion import MotionLib
     from ..robots.registry import get_robot
-    from ..runtime.configuration import restore_run_config, resolve_backend
+    from ..runtime.configuration import checkpoint_runtime
     from mimic_baseline.tasks.supermimic.contracts.execution import validate_robot_contract
     from mimic_baseline.tasks.supermimic.runtime.preparation import validate_prepared_inputs
     if not all((motion_file, robot_urdf, robot_usd)):
         raise ValueError("Generic evaluation requires normalized motion, URDF and USD")
-    values, small = restore_run_config(saved, {"device": "cpu"})
-    cfg=TrainingConfig(**values); cfg.validate()
+    run = checkpoint_runtime(saved, "cpu")
+    cfg = run.contract_settings()
     if cfg.robot_name != robot:
         raise ValueError("Requested robot differs from checkpoint")
-    resolve_backend(None,saved)
-    args=SimpleNamespace(**{**vars(cfg),"robot":robot,"motion_file":motion_file})
+    args=SimpleNamespace(robot=robot, motion_file=motion_file, goal_joint_names=cfg.goal_joint_names,
+                         tracked_body_names=cfg.tracked_body_names)
     validate_prepared_inputs(args,[Path(motion_file)],robot_urdf,robot_usd)
     ground=Path(data_root)/"ground/default_ground_plane.usda"
     if not ground.is_file() or not ground.stat().st_size:
@@ -152,11 +138,7 @@ def preflight_normalized(saved, data_root, *, robot, motion_file, robot_urdf, ro
         raise ValueError("Evaluation clip names must be unique")
     validate_robot_contract(saved,kin.spec,motion.layout,config=cfg,allow_unbound_control=True)
     with torch.random.fork_rng(devices=[]):
-        kwargs={"hidden":(64,64)} if small else {}
-        policy=Policy(motion.layout.obs_dim,motion.layout.goal_width(cfg.goal_mode)*cfg.goal_frames,
-            hist=cfg.hist,layout=motion.layout,actor_relative_orientation=cfg.actor_relative_orientation,**kwargs)
-        from ..learning.config.networks import checkpoint_action_limit
-        policy.action_limit = checkpoint_action_limit(saved)
+        policy = build_policy(run.runner, layout=motion.layout)
         policy.load_state_dict(saved["policy"],strict=True)
     return dict(zip(motion.names,(motion.original_clip_len-1).tolist()))
 

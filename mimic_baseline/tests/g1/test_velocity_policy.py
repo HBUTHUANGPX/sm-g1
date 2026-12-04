@@ -2,7 +2,7 @@ from dataclasses import replace
 import pytest
 from mimic_baseline.tasks.supermimic.learning.config import TrainingConfig
 from mimic_baseline.tasks.supermimic.runtime.configuration import (
-    restore_run_config, robot_contract, validate_robot_contract, task_config_arguments)
+    restore_run_config, robot_contract, validate_robot_contract)
 from mimic_baseline.tasks.supermimic.robots.registry import get_robot
 from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
 
@@ -41,7 +41,8 @@ def test_missing_execution_contract_cannot_silently_enable_new_physics():
 def test_sectioned_configuration_accepts_explicit_boolean_policy(tmp_path):
     p=tmp_path/"task.json"
     p.write_text('{"execution":{"newton_velocity_limits":false}}')
-    assert task_config_arguments(p)==["--no-newton-velocity-limits"]
+    from mimic_baseline.tasks.supermimic.cli.train import parse_arguments
+    assert parse_arguments(["--config",str(p),"--data-root",".","--log-dir","."]).newton_velocity_limits is False
 
 def test_effective_asset_limits_are_bound_for_resume_but_not_weights():
     spec,layout=fixture();cfg=TrainingConfig(robot_name="synthetic")

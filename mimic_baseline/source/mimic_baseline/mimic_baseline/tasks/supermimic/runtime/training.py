@@ -18,8 +18,17 @@ def training_components(env, buffer, mdp, world_model, policy, critic, unflatten
                         normalize_xi, legacy, *, optimizers=None, perception=None, pmg=None,
                         logger=None, profiler=None, provenance=None, distributed=None,
                         physics_health=None, runner_cfg=None):
-    legacy.validate()
-    cfg = runner_cfg or RunnerCfg.from_legacy_config(legacy)
+    from .configuration import RunConfig
+    production = isinstance(legacy, RunConfig)
+    if production:
+        cfg = legacy.runner
+        contract = legacy.contract_settings()
+        record = legacy.checkpoint_config()
+    else:
+        legacy.validate()
+        cfg = runner_cfg or RunnerCfg.from_legacy_config(legacy)
+        contract = legacy
+        record = legacy.as_dict()
     device = torch.device(cfg.device)
     profiler = profiler or Profiler(device)
     cache = PeriodicCudaCache(device, cfg.cuda_cache_clear_interval)
@@ -27,7 +36,7 @@ def training_components(env, buffer, mdp, world_model, policy, critic, unflatten
     managed = getattr(env, "env", env)
     model_type = SuperMimicAlgorithm
     options = {}
-    if legacy.perception or perception is not None or pmg is not None:
+    if contract.perception or perception is not None or pmg is not None:
         from ..learning.algorithms.supermimic_perception import PerceptionSuperMimicAlgorithm, PerceptionCfg
 
         model_type = PerceptionSuperMimicAlgorithm
@@ -44,21 +53,21 @@ def training_components(env, buffer, mdp, world_model, policy, critic, unflatten
         "implementation": "independent RX-P2 package",
     }
     provenance["recovery"] = recovery_provenance(
-        legacy.recovery_enabled, legacy.term_height, legacy.term_tilt,
+        contract.recovery_enabled, contract.term_height, contract.term_tilt,
         recovery_cfg=mdp.mdp_cfg.recovery, timing=mdp.timing, layout=mdp.layout,
     )
 
     def contract_provider():
-        return robot_contract(mdp.kin.spec, mdp.layout, config=legacy, control=control_signature(managed))
+        return robot_contract(mdp.kin.spec, mdp.layout, config=contract, control=control_signature(managed))
 
     def contract_validator(snapshot, *, weights_only):
-        validate_robot_contract(snapshot, mdp.kin.spec, mdp.layout, config=legacy,
+        validate_robot_contract(snapshot, mdp.kin.spec, mdp.layout, config=contract,
                                 control=control_signature(managed), weights_only=weights_only)
 
     set_action_limit = getattr(env, "set_action_limit", None)
     if set_action_limit is not None:
         set_action_limit(policy.action_limit)
-    checkpointer = Checkpointer(algorithm, legacy.as_dict(), provenance, contract_provider,
+    checkpointer = Checkpointer(algorithm, record, provenance, contract_provider,
                                 contract_validator, env.state_dict, env.load_state_dict,
-                                on_policy_restored=set_action_limit)
+                                on_policy_restored=set_action_limit, runner_cfg=cfg if production else None)
     return cfg, algorithm, training_logger, checkpointer
