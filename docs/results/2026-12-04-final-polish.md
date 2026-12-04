@@ -65,3 +65,59 @@ MDP groups, while timing changes are rejected. The task height/tilt fields are
 input aliases for reward thresholds; specifying the same threshold twice in
 one input source is rejected. Callers must remove duplicate aliases, and a
 future timing feature would require its own simulator/model validation.
+
+### Completed CUDA and native acceptance
+
+Fresh server validation on main fb9eb50ee7729cc2ccab0b94634453c3079c65be
+completed all three stages in order, with exit code 0 for each. No production
+code repair was required. Original formal training and evaluation artifacts
+were preserved. Compact machine-readable evidence is in
+[final-polish-native.json](2026-12-04-final-polish-native.json).
+
+1. The requested combined source/CUDA/native suite passed **445 tests, zero
+   failures and zero skips**, in 224.04 seconds. The 12 warnings are existing
+   actuator API deprecations. SUPERMIMIC_CUDA_PARITY=1, G1_TEST_DEVICE=cuda:0,
+   G1_TEST_URDF, G1_TEST_DATA_ROOT and SUPERMIMIC_NATIVE_DATA_ROOT were set to
+   actual prepared private resources; the earlier nine skip conditions were
+   not used to bypass validation.
+2. evaluate_g1.py --dry-run successfully deserialized and validated the exact
+   completed December 3 model_6600.pt, SHA256
+   339db1e41e541792eee56dbb7d3a906ae32a735396a10d93e43f6e7775290f7b.
+   It resolved Newton, recovery enabled, delayed_pd/max_delay4, seed0,
+   strict/reference execution and the original 40 trajectory lengths.
+   No simulator was launched. This is the new completed formal experiment,
+   not the unavailable historical home-machine checkpoint.
+3. The existing profiler/CLI resumed the same checkpoint for exactly two
+   additional iterations (total target6602), retaining 2560 env and original
+   training/network/control/recovery parameters. The final checkpoint has
+   iteration6602 and finite model tensors. Saved legacy configuration differs
+   only in iterations and log_dir. No velocity-limit execution policy was
+   silently added to the historical contract. Original6600 hash was unchanged.
+
+Commands (private paths supplied through environment variables):
+
+~~~bash
+SUPERMIMIC_CUDA_PARITY=1 python -m pytest mimic_baseline/tests/g1 mimic_baseline/tests/g1_gpu mimic_baseline/tests/native_robot_gpu -q -ra
+python scripts/evaluate_g1.py --checkpoint "$CHECKPOINT" --data-root "$DATA" --output /tmp/eval-preflight-check --dry-run
+python scripts/profile_g1_runtime.py --checkpoint "$CHECKPOINT" --data-root "$DATA" --output "$PRIVATE_SHORT_RUN" --iterations 2 --warmup-iterations 0 --no-cprofile --verify-training-health
+~~~
+
+The profiler's iterations argument is an additional bounded count; it passed
+6602 to the training CLI's total-target argument. Outputs are in an independent
+private validation directory, outside the formal checkpoint selection root.
+The health observer passed three real-history checks, two imagined-history
+checks, 20 world-model losses/gradient norms, two actor losses/gradient norms
+and 40 critic gradient norms. Observation/history, available losses, gradients
+and final parameters were finite. OOM and allocation retry counters were zero.
+
+Two measured update iterations including final logging/checkpoint I/O took
+3.3732 seconds (0.5929 iterations/s); Replay refill took 5.9485 seconds
+separately. Peak allocated/reserved memory was 11.3896/13.9707 GiB.
+Synchronized health observers are enabled and startup is not part of the
+update timing: these two iterations establish execution health, not stable
+throughput or performance improvement.
+
+Runtime: RTX4090; Python3.12.16, Torch2.11.0+cu128, Newton1.6.1,
+Warp1.17.0 and MuJoCo-Warp3.12.0. Existing environment and dependencies were
+unchanged. No formal training continuation, policy analysis, termination
+adjustment, physics tuning or data rebuilding was performed.
