@@ -152,6 +152,9 @@ class SuperMimicRLEnv(ManagerBasedRLEnv):
         if getattr(cfg, "backend", "ovphysx") == "ovphysx":
             cfg.scene.bind_ground_friction(self.mdp.domain_rand_cfg, eval_mode=cfg.eval_mode)
         self._configure_scene(cfg)
+        if cfg.actuator_type == "delayed_pd":
+            from .grouped_actuators import group_delayed_pd_actuators
+            group_delayed_pd_actuators(cfg)
         super().__init__(cfg, **kwargs)
 
     def _configure_scene(self, cfg):

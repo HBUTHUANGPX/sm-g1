@@ -74,7 +74,6 @@ mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/config
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/configs/tracking.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/control_contract.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/evaluation.py
-mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/evaluation_actuators.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/grouped_actuators.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/joint_delay.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/manager_based.py

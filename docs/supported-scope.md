@@ -81,7 +81,7 @@ pickles of retired module objects are not promised compatible.
 | Preset | Evidence | Limit |
 |---|---|---|
 | G1 | Existing native ManagerBased, both goals, delay/collision checks, all40 strict/full_clean regression | New from-scratch 6600 run and both full-40 profiles complete; historical same-checkpoint regression remains unavailable |
-| synthetic | Public five-state/four-action native asset; preparation, FK/observations/actions, short train, resume, both goals/profiles, recovery reference/grouped | Procedural integration fixture; no physical robot or convergence claim |
+| synthetic | Public five-state/four-action native asset; preparation, FK/observations/actions, short train, resume, both goals/profiles, grouped recovery | Procedural integration fixture; no physical robot or convergence claim |
 | RX-P2 | Private no-head asset/control diagnostics through original ManagerBased; see current physics report | No public company asset bundle; real motion training/resume/evaluation missing; physical equivalence is not established |
 
 Adding a preset requires a description, asset factory, necessary data adapter

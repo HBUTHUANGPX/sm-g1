@@ -178,7 +178,7 @@ def test_training_execution_flags_are_mode_checked():
     entry = Path(__file__).resolve().parents[3] / "scripts/train_g1.py"
     common = [sys.executable, str(entry), "--data-root", "missing", "--log-dir", "unused"]
     for extra, message in [
-        (["--mode", "prepare", "--training-execution", "grouped"], "training-execution"),
+        (["--mode", "prepare", "--training-execution", "reference"], "training-execution"),
         (["--mode", "evaluate", "--kinematics-execution", "bounded"], "bounded"),
         (["--mode", "train", "--kinematics-execution", "bounded", "--fk-chunk-size", "0"], "positive"),
     ]:

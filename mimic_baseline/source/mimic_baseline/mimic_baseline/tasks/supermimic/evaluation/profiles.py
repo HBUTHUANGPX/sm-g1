@@ -86,7 +86,7 @@ def runtime_profile(env, profile):
         raise RuntimeError("Strict recovery evaluation is missing tracking groups")
     return {
         "profile": profile,
-        "execution": getattr(cfg, "evaluation_execution", "reference"),
+        "execution": getattr(cfg, "evaluation_execution", "grouped"),
         "kinematics_execution": kinematics_execution,
         "protocol_version": PROTOCOL_VERSION,
         "domain_randomization": False,

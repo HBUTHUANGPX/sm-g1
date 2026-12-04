@@ -211,7 +211,7 @@ def audit(
     target="training",
     iterations=5,
     steps=256,
-    actuators="reference",
+    actuators="grouped",
     kinematics="reference",
     profile="full_clean",
     verify_state_cache=False,
@@ -232,7 +232,7 @@ def audit(
         raise ValueError("warmup iterations must satisfy 0 <= warmup < iterations")
     if target == "evaluation" and warmup_iterations:
         raise ValueError("Evaluation requires zero warmup iterations")
-    if actuators not in ("reference", "grouped") or kinematics not in ("reference", "batched", "bounded", "lean"):
+    if actuators != "grouped" or kinematics not in ("reference", "batched", "bounded", "lean"):
         raise ValueError("Unsupported actuator or kinematics execution")
     if not isinstance(fk_chunk_size, int) or isinstance(fk_chunk_size, bool) or fk_chunk_size < 1:
         raise ValueError("fk_chunk_size must be a positive integer")
@@ -465,7 +465,7 @@ def main():
     p.add_argument("--warmup-iterations", type=int, default=0)
     p.add_argument("--fk-chunk-size", type=int, default=4096)
     p.add_argument("--cprofile", action=argparse.BooleanOptionalAction, default=True)
-    p.add_argument("--actuators", choices=["reference", "grouped"], default="reference")
+    p.add_argument("--actuators", choices=["grouped"], default="grouped")
     p.add_argument(
         "--kinematics", choices=["reference", "batched", "bounded", "lean"], default="reference"
     )

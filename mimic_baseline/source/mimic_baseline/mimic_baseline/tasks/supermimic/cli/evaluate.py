@@ -194,7 +194,7 @@ def evaluate(
     *,
     dry_run=False,
     profile="strict",
-    execution="reference",
+    execution="grouped",
     scheduling="sequential",
     kinematics_execution="reference",
     robot="g1", motion_file=None, robot_urdf=None, robot_usd=None,
@@ -206,7 +206,7 @@ def evaluate(
     started = time.perf_counter()
     if scheduling not in ("sequential", "parallel"):
         raise ValueError("Unknown evaluation scheduling mode")
-    if execution not in ("reference", "grouped"):
+    if execution != "grouped":
         raise ValueError("Unknown evaluation execution mode")
     import torch
 
@@ -394,7 +394,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--kinematics-execution", choices=("reference", "batched"), default="reference")
     parser.add_argument(
-        "--execution", choices=["reference", "grouped"], default="reference"
+        "--execution", choices=["grouped"], default="grouped"
     )
     parser.add_argument(
         "--scheduling", choices=["sequential", "parallel"], default="sequential"
