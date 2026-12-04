@@ -94,6 +94,19 @@ def parse_arguments(argv=None):
     return args
 
 
+def build_tracking_mdp(run, kin, motion):
+    from dataclasses import replace
+
+    import torch
+    from ..core.configuration import DEFAULT_MDP_CFG
+    from ..core.mdp import MDP
+
+    reward = replace(DEFAULT_MDP_CFG.reward, term_height=run.task.term_height,
+                     term_tilt=run.task.term_tilt)
+    return MDP(kin, motion, torch.zeros(len(kin.joint_names), device=run.runner.device),
+               cfg=reward, recovery_enabled=run.runner.algorithm.recovery_enabled)
+
+
 def main(argv=None):
     args = parse_arguments(argv)
     import torch
@@ -128,7 +141,6 @@ def main(argv=None):
         SuperMimicTrainingEnv,
     )
     from mimic_baseline.tasks.supermimic.data.motion import MotionLib
-    from mimic_baseline.tasks.supermimic.core.mdp import MDP
     torch.manual_seed(runner.seed)
     kin = get_robot(cfg.robot_name).kinematics(run.data.urdf, runner.device, cfg=cfg,
         execution=execution.kinematics_execution, chunk_size=execution.fk_chunk_size)
@@ -138,12 +150,7 @@ def main(argv=None):
         num_envs = len(motion.names)
     else:
         num_envs = alg.num_envs
-    mdp = MDP(
-        kin,
-        motion,
-        torch.zeros(len(kin.joint_names), device=runner.device),
-        recovery_enabled=alg.recovery_enabled,
-    )
+    mdp = build_tracking_mdp(run, kin, motion)
     env_cfg_type = TrackingEnvCfg
     if execution.mode == "evaluate":
         from mimic_baseline.tasks.supermimic.envs.evaluation import TrackingEvaluationEnvCfg

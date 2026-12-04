@@ -57,7 +57,7 @@ def training_components(env, buffer, mdp, world_model, policy, critic, unflatten
         "implementation": "independent RX-P2 package",
     }
     provenance["recovery"] = recovery_provenance(
-        contract.recovery_enabled, contract.term_height, contract.term_tilt,
+        mdp.recovery_enabled, mdp.cfg.term_height, mdp.cfg.term_tilt,
         recovery_cfg=mdp.mdp_cfg.recovery, timing=mdp.timing, layout=mdp.layout,
     )
 

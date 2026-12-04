@@ -79,6 +79,10 @@ def test_production_custom_run_and_checkpoint_reassembly(tmp_path, monkeypatch):
         ["--config", str(path), "--num-envs", "2", "--iterations", "1"]
     )
     run = resolve_run(args, locations)
+    from mimic_baseline.tasks.supermimic.cli.train import build_tracking_mdp
+    from dataclasses import replace
+    run = replace(run, task=replace(run.task, term_height=0.30, term_tilt=0.70))
+    mdp = build_tracking_mdp(run, mdp.kin, mdp.motion)
     networks = build_models(run.runner, layout=mdp.layout)
     captured = []
 
@@ -115,6 +119,10 @@ def test_production_custom_run_and_checkpoint_reassembly(tmp_path, monkeypatch):
         ]
     )
     rebuilt = resolve_run(args, locations, snapshot)
+    mdp = build_tracking_mdp(rebuilt, mdp.kin, mdp.motion)
+    assert (mdp.cfg.term_height, mdp.cfg.term_tilt) == (0.30, 0.70)
+    groups = snapshot["provenance"]["recovery"]["tracking_groups"]
+    assert [g["threshold"] for g in groups.values()][:2] == [mdp.cfg.term_height, mdp.cfg.term_tilt]
     assert rebuilt.runner == run.runner
     policy = build_models(rebuilt.runner, layout=mdp.layout)[1]
     policy.load_state_dict(snapshot["policy"])
