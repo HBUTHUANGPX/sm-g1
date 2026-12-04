@@ -123,7 +123,27 @@ def test_production_custom_run_and_checkpoint_reassembly(tmp_path, monkeypatch):
     goal = torch.randn(2, policy.goal_dim)
     history = torch.randn(2, policy.hist, policy.obs_dim)
     assert torch.equal(networks[1](history, goal), policy(history, goal))
-    runner.load_checkpoint(target)
+    from mimic_baseline.tasks.supermimic.cli.train import run_evaluate
+    from mimic_baseline.tasks.supermimic import evaluation
+    from mimic_baseline.tasks.supermimic.evaluation import profiles
+
+    observed = []
+    def rollout(env, motion, mdp, evaluated, **kwargs):
+        observed.append(evaluated(history, goal))
+        assert env.action_limit == evaluated.action_limit == .75
+        return []
+    monkeypatch.setattr(evaluation, "evaluate_tracking", rollout)
+    monkeypatch.setattr(evaluation, "write_results", lambda *args, **kwargs: None)
+    monkeypatch.setattr(profiles, "runtime_profile", lambda *args: {})
+    run_evaluate(args, rebuilt, env, env, mdp.motion, mdp, policy, mdp.kin, snapshot)
+    assert len(observed) == 1 and torch.equal(networks[1](history, goal), observed[0])
+    args = parse_arguments(["--data-root",".","--log-dir",str(tmp_path),"--mode","train",
+        "--robot","synthetic","--resume",str(target),"--iterations","2"])
+    resumed = resolve_run(args, locations, snapshot)
+    fresh_networks = build_models(resumed.runner, layout=mdp.layout)
+    run_train(args, resumed, env, mdp.motion, mdp, *fresh_networks, path, path)
+    assert captured[-1].iteration == 2
+    assert captured[-1].algorithm.optimizer_steps > runner.algorithm.optimizer_steps
 
 
 def test_fixed_preflight_restores_saved_policy_and_rejects_unknown_version(tmp_path):
