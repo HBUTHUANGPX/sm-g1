@@ -70,7 +70,7 @@ provides the replacements. It is retained unchanged for behavior fingerprint
 normalization, not runtime alias installation. No dynamic import shim hides the
 removed files elsewhere.
 
-Examples: `training` → `learning.trainer`, `buffer` → `learning.replay`,
+Examples: `training` → `learning.trainer`, `buffer` → `learning.storage`,
 `g1` → `robots.g1.kinematics`, `g1_env` → `envs.configs.g1`, and
 `mdp.actions` → `envs.mdp.actions`. Production code already uses canonical
 imports; remaining CPU/GPU test imports and the action test's file loader have

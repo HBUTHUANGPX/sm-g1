@@ -9,7 +9,7 @@
   "sampling": "data.sampling",
   "lafan1": "data.lafan1",
   "networks": "learning.models",
-  "buffer": "learning.replay",
+  "buffer": "learning.storage",
   "training": "learning.trainer",
   "distributed": "learning.distributed",
   "perception": "learning.perception",

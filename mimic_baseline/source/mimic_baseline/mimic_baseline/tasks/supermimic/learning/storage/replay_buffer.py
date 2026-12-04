@@ -22,6 +22,7 @@ from mimic_baseline.tasks.supermimic.learning.modules.perception import (
 )
 
 
+from ..config.algorithm import ReplayCfg
 from .schema import Fields, PERCEPTION_FIELDS, RECURRENT_FIELDS, NoPMGDecisionSeeds, NoMixedReplayCandidates, fields_for_layout
 from . import indexing, sampling
 
@@ -30,7 +31,7 @@ class ReplayBuffer:
 
     def __init__(
         self,
-        steps: int,
+        steps: int | ReplayCfg,
         num_envs: int,
         device: str | torch.device,
         *,
@@ -45,6 +46,8 @@ class ReplayBuffer:
         pmg_fraction: float = 0.0,
         layout: TaskLayout,
     ):
+        if isinstance(steps, ReplayCfg):
+            steps = steps.buffer_steps
         if steps <= 0 or num_envs <= 0:
             raise ValueError(
                 f"steps and num_envs must be positive, got {steps}, {num_envs}"

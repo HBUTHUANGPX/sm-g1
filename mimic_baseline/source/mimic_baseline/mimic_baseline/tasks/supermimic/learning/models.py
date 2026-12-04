@@ -1,6 +1,6 @@
 """Finite compatibility exports; canonical definitions live in modules."""
 from .networks.normalization import RunningNorm
-from .networks.layers import _mlp
-from .modules.world_model import WorldModel, RecurrentWorldModel, IDENTITY_6D
-from .modules.policy import Policy, DepthPolicy
-from .modules.critic import Critic, HeightCritic
+from .modules.world_model import WorldModel, IDENTITY_6D
+from .modules.policy import Policy
+from .modules.critic import Critic
+from .modules.perception.modules import DepthPolicy, HeightCritic, RecurrentWorldModel

@@ -9,7 +9,6 @@ from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
 from torch import nn
 
 from mimic_baseline.tasks.supermimic.core.configuration import DEFAULT_MDP_CFG
-from mimic_baseline.tasks.supermimic.learning.modules.perception import LATENT_DIM
 from mimic_baseline.tasks.supermimic.core.recovery import recovery_yaw_mat
 from mimic_baseline.tasks.supermimic.core.rotations import (
     mat_to_6d,
@@ -19,7 +18,8 @@ from mimic_baseline.tasks.supermimic.core.rotations import (
 
 
 from ..networks.normalization import RunningNorm
-from ..networks.mlp import _mlp
+from ..config.networks import WorldModelCfg
+from ..networks.mlp import MLP, activation_type
 
 # 6-D encoding of the identity rotation in ``mat_to_6d`` order, which flattens
 # the first two matrix columns row-major: [R00, R01, R10, R11, R20, R21].
@@ -47,9 +47,13 @@ class WorldModel(nn.Module):
         latent_dim: int = 0,
         *,
         recovery_enabled: bool = False,
+        cfg: WorldModelCfg | None = None,
         layout: TaskLayout,
     ):
         super().__init__()
+        if cfg is None:
+            cfg = WorldModelCfg(hidden_dims=tuple(hidden), target_mode=target_mode)
+        target_mode = cfg.target_mode
         if target_mode not in ("residual", "increment"):
             raise ValueError(
                 f"target_mode must be 'residual' or 'increment', got {target_mode!r}"
@@ -63,17 +67,17 @@ class WorldModel(nn.Module):
         self.action_dim = self.layout.action_dim
         self.in_dim = self.layout.invariant_dim + 2 * self.action_dim + self.layout.xi_dim + self.latent_dim
         self.out_dim = self.layout.state_dim + self.latent_dim
-        self.net = _mlp(
+        self.net = MLP(
             self.in_dim,
-            hidden,
+            cfg.hidden_dims,
             self.out_dim,
-            activation=nn.SiLU,
-            layer_norm=True,
+            activation=activation_type(cfg.activation),
+            layer_norm=cfg.layer_norm,
         )
         nn.init.zeros_(self.net[-1].weight)
         nn.init.zeros_(self.net[-1].bias)
         self.in_norm = RunningNorm(self.in_dim)
-        self.out_norm = RunningNorm(self.out_dim, eps=1e-4)
+        self.out_norm = RunningNorm(self.out_dim, eps=cfg.out_norm_eps)
 
     def inputs(
         self,
@@ -257,75 +261,3 @@ class WorldModel(nn.Module):
         if self.latent_dim and latent_hat is not None and latent is not None:
             return torch.cat((error, latent_hat - latent), dim=-1)
         return error
-
-
-class RecurrentWorldModel(WorldModel):
-    """Predict physical increments and a raw recurrent driver.
-
-    Reuses the physical-only input, target, error and integration contracts of
-    ``WorldModel``. Current height/depth features condition the transition; the
-    driver is learned through recurrent reconstruction, never normalized by
-    physical target statistics or accumulated as a latent residual.
-    """
-
-    def __init__(
-        self,
-        hidden: Sequence[int] = (2048, 2048, 2048),
-        target_mode: str = "residual",
-        *,
-        recovery_enabled: bool = False,
-        layout: TaskLayout,
-    ):
-        nn.Module.__init__(self)
-        self.layout = layout
-        self.action_dim = layout.action_dim
-        if target_mode not in ("residual", "increment"):
-            raise ValueError(
-                f"target_mode must be 'residual' or 'increment', got {target_mode!r}"
-            )
-        self.target_mode = target_mode
-        self._heading = recovery_yaw_mat if recovery_enabled else yaw_mat
-        # Keep inherited targets/state_error strictly physical-only.
-        self.latent_dim = 0
-        self.feature_dim = 2 * LATENT_DIM
-        self.driver_dim = LATENT_DIM
-        self.in_dim = layout.invariant_dim + 2 * layout.action_dim + layout.xi_dim + self.feature_dim
-        self.out_dim = self.layout.state_dim + self.driver_dim
-        self.net = _mlp(
-            self.in_dim,
-            hidden,
-            self.out_dim,
-            activation=nn.SiLU,
-            layer_norm=True,
-        )
-        # A nonzero driver head keeps input/trunk gradients alive on step one.
-        nn.init.zeros_(self.net[-1].weight[:self.layout.state_dim])
-        nn.init.zeros_(self.net[-1].bias[:self.layout.state_dim])
-        self.in_norm = RunningNorm(self.in_dim)
-        self.out_norm = RunningNorm(self.layout.state_dim, eps=1e-4)
-
-    def inputs(
-        self,
-        S: tuple[torch.Tensor, ...],
-        a: torch.Tensor,
-        a_prev: torch.Tensor,
-        xi_n: torch.Tensor,
-        features: torch.Tensor,
-    ) -> torch.Tensor:
-        if features.shape[-1] != self.feature_dim:
-            raise ValueError(
-                f"features must end in {self.feature_dim}, got {tuple(features.shape)}"
-            )
-        return torch.cat((super().inputs(S, a, a_prev, xi_n), features), dim=-1)
-
-    def step(
-        self,
-        S: tuple[torch.Tensor, ...],
-        a: torch.Tensor,
-        a_prev: torch.Tensor,
-        xi_n: torch.Tensor,
-        features: torch.Tensor,
-    ) -> tuple[tuple[torch.Tensor, ...], torch.Tensor]:
-        output = self.net(self.in_norm(self.inputs(S, a, a_prev, xi_n, features)))
-        physical = output[..., :self.layout.state_dim] * self.out_norm.std() + self.out_norm.mean
-        return self._physical_step(S, physical), output[..., self.layout.state_dim:]

@@ -71,7 +71,7 @@ def preflight_inputs(saved, data_root):
     import torch
 
     from ..learning.config import TrainingConfig
-    from ..learning.networks.policy import Policy
+    from ..learning.modules.policy import Policy
     from ..runtime.configuration import resolve_backend, restore_run_config
 
     values, small = restore_run_config(saved, {"device": "cpu"})
@@ -126,7 +126,7 @@ def preflight_normalized(saved, data_root, *, robot, motion_file, robot_urdf, ro
     from types import SimpleNamespace
     import torch
     from ..learning.config import TrainingConfig
-    from ..learning.networks.policy import Policy
+    from ..learning.modules.policy import Policy
     from ..data.motion import MotionLib
     from ..robots.registry import get_robot
     from ..runtime.configuration import restore_run_config, resolve_backend

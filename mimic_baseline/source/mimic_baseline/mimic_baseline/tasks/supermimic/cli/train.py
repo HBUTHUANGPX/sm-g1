@@ -381,11 +381,12 @@ def run_train(args, cfg, env, motion, mdp, wm, policy, critic, urdf, usd):
     import torch
     from functools import partial
     from ..core.mdp import unflatten_state, normalize_xi
+    from ..learning.config import ReplayCfg
     from ..learning.storage import ReplayBuffer
     from ..learning.trainer import Trainer
     from ..learning.utils.logger import JsonlLogger
     replay = ReplayBuffer(
-        cfg.buffer_steps,
+        ReplayCfg(buffer_steps=cfg.buffer_steps, warmup_steps=cfg.warmup_steps),
         cfg.num_envs,
         cfg.device,
         layout=mdp.layout,

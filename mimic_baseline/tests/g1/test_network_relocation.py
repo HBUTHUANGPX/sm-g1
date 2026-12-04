@@ -8,7 +8,7 @@ from mimic_baseline.tasks.supermimic.learning import models
 
 def test_canonical_network_modules_available():
     assert importlib.util.find_spec("mimic_baseline.tasks.supermimic.learning.networks"), "network ownership package missing"
-    for name in ("normalization", "world_model", "policy", "critic", "factory"):
+    for name in ("normalization", "mlp", "factory"):
         importlib.import_module("mimic_baseline.tasks.supermimic.learning.networks." + name)
 
 def network_constructors(joints, hist):
@@ -79,15 +79,37 @@ def test_retained_derived_models_and_old_state_dict_load_strictly(name,kwargs):
     b.load_state_dict(a.state_dict(),strict=True)
     if name=="RunningNorm":
         x=torch.randn(4,7);a.update(x);b.update(x);assert torch.equal(a(x),b(x))
-    elif name=="HeightCritic":
-        x=torch.randn(2,b.in_dim);assert torch.equal(a(x),b(x))
-    elif name=="DepthPolicy":
-        x=torch.randn(2,2,64);g=torch.randn(2,73);latent=torch.randn(2,b.perception_dim)
-        with frozen_imports():
-            expected = old.Policy.forward(a,x,g,latent)
-        assert torch.equal(expected,models.Policy.forward(b,x,g,latent))
+        return
+
+    assert b.__class__.__module__.endswith(".modules.perception.modules")
+    if name == "HeightCritic":
+        inputs = (torch.randn(2, b.in_dim),)
+    elif name == "DepthPolicy":
+        inputs = (torch.randn(2, 2, 64), torch.randn(2, 73), torch.rand(2, 40, 40))
     else:
-        x=torch.randn(2,b.in_dim);assert torch.equal(a.net(x),b.net(x))
+        pos = torch.randn(2, 3)
+        joints = torch.randn(2, b.layout.num_joints)
+        state = (pos, torch.eye(3).expand(2, 3, 3), pos, pos, joints, joints)
+        action = torch.randn(2, b.action_dim)
+        inputs = (state, action, action, torch.randn(2, b.layout.xi_dim),
+                  torch.randn(2, b.feature_dim))
+
+    def snapshot(model):
+        torch.manual_seed(348)
+        if name == "RecurrentWorldModel":
+            state, driver = model.step(*inputs)
+            output = torch.cat([tensor.flatten(1) for tensor in (*state, driver)], dim=-1)
+        else:
+            output = model(*inputs)
+        output.square().mean().backward()
+        gradients = {key: param.grad for key, param in model.named_parameters()}
+        assert all(grad is not None and grad.isfinite().all() for grad in gradients.values())
+        assert any(grad.count_nonzero() for grad in gradients.values())
+        return output, gradients, torch.get_rng_state()
+
+    with frozen_imports():
+        expected = snapshot(a)
+    assert_nested_equal(expected, snapshot(b))
 
 
 def test_recurrent_model_splits_driver_after_requested_layout():

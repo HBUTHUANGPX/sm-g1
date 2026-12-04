@@ -12,7 +12,7 @@ from mimic_baseline.tasks.supermimic.core.action_bounds import (
 
 from typing import TYPE_CHECKING, cast
 if TYPE_CHECKING:
-    from ...networks.policy import DepthPolicy
+    from ...modules.perception.modules import DepthPolicy
 
 class CollectionOps:
     """Collection operations bound to a Trainer by the algorithm facade."""

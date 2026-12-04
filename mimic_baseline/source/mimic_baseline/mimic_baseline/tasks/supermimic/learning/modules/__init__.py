@@ -10,11 +10,11 @@ from importlib import import_module
 
 _EXPORTS = {
     "Policy": (".policy", "Policy"),
-    "DepthPolicy": (".policy", "DepthPolicy"),
+    "DepthPolicy": (".perception.modules", "DepthPolicy"),
     "Critic": (".critic", "Critic"),
-    "HeightCritic": (".critic", "HeightCritic"),
+    "HeightCritic": (".perception.modules", "HeightCritic"),
     "WorldModel": (".world_model", "WorldModel"),
-    "RecurrentWorldModel": (".world_model", "RecurrentWorldModel"),
+    "RecurrentWorldModel": (".perception.modules", "RecurrentWorldModel"),
     "IDENTITY_6D": (".world_model", "IDENTITY_6D"),
 }
 __all__ = list(_EXPORTS)

@@ -35,7 +35,7 @@ from ...utils.tensor import _valid_depth
 
 from typing import TYPE_CHECKING, cast
 if TYPE_CHECKING:
-    from ...networks.critic import HeightCritic
+    from ...modules.perception.modules import HeightCritic
 
 class ActorCriticOps:
     """Actor/critic update operations bound to a Trainer by composition."""
