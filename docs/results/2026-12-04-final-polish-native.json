@@ -1,0 +1,183 @@
+{
+  "benchmark_only": true,
+  "cprofile_enabled": false,
+  "warmup_iterations": 0,
+  "fk_chunk_size": 4096,
+  "experimental_training_batched_patch": false,
+  "state_cache_verification": {
+    "enabled": false,
+    "checked_reads": 0
+  },
+  "training_health": {
+    "enabled": true,
+    "passed": true,
+    "history": {
+      "calls": 2,
+      "rows": 8192,
+      "padded_pairs": 8762,
+      "shape": [
+        4096,
+        10,
+        93
+      ]
+    },
+    "losses": {
+      "Model/loss": {
+        "calls": 20,
+        "min": 99.44593068562972,
+        "max": 123.90832693393168
+      },
+      "Loss/actor": {
+        "calls": 2,
+        "min": -6.151707363364039,
+        "max": -6.116029757847059
+      },
+      "Loss/critic": {
+        "calls": 2,
+        "min": 1.6273201119920027,
+        "max": 2.1248214310493574
+      }
+    },
+    "gradient_norms": {
+      "world model update": {
+        "calls": 20,
+        "min": 174.03189086914062,
+        "max": 283.184326171875
+      },
+      "actor update": {
+        "calls": 2,
+        "min": 3.8478288650512695,
+        "max": 5.17298698425293
+      },
+      "critic update": {
+        "calls": 40,
+        "min": 11.243213653564453,
+        "max": 57.723716735839844
+      }
+    },
+    "real_history_checks": 3
+  },
+  "target": "training",
+  "source": {
+    "kind": "clean_git",
+    "source_revision": "fb9eb50ee7729cc2ccab0b94634453c3079c65be"
+  },
+  "checkpoint_sha256": "339db1e41e541792eee56dbb7d3a906ae32a735396a10d93e43f6e7775290f7b",
+  "checkpoint_iteration": 6600,
+  "actuators": "reference",
+  "kinematics": "reference",
+  "profile": null,
+  "training_iterations": 2,
+  "training_shape": {
+    "num_envs": 2560,
+    "wm_batch": 2048,
+    "wm_batches": 10,
+    "policy_batch": 4096,
+    "horizon": 32,
+    "buffer_steps": 1000,
+    "warmup_steps": 64,
+    "log_every": 10
+  },
+  "timing": {
+    "iteration_seconds": [
+      1.341475561261177,
+      2.031677972525358
+    ],
+    "refill_seconds": 5.948506444692612,
+    "pre_measurement_peak_allocated_gib": 3.243431568145752,
+    "pre_measurement_peak_reserved_gib": 3.84375,
+    "allocator_before_measurement": {
+      "backend": "native",
+      "configuration": {},
+      "bytes": {
+        "allocated": {
+          "current": 3401622016,
+          "peak": 3482608128
+        },
+        "active": {
+          "current": 3401622016,
+          "peak": 3482608128
+        },
+        "reserved": {
+          "current": 3569352704,
+          "peak": 4127195136
+        },
+        "inactive_split": {
+          "current": 121593344,
+          "peak": 347607552
+        }
+      },
+      "allocation_retries": 0,
+      "out_of_memory_events": 0,
+      "device_free_bytes": 39471742976,
+      "device_total_bytes": 47673901056
+    },
+    "measured_training_iterations": 2,
+    "measured_seconds": 3.373167473822832,
+    "peak_allocated_gib": 11.38959264755249,
+    "peak_reserved_gib": 13.970703125,
+    "allocator_after_measurement": {
+      "backend": "native",
+      "configuration": {},
+      "bytes": {
+        "allocated": {
+          "current": 3490079232,
+          "peak": 12229481984
+        },
+        "active": {
+          "current": 3490079232,
+          "peak": 12229481984
+        },
+        "reserved": {
+          "current": 15000928256,
+          "peak": 15000928256
+        },
+        "inactive_split": {
+          "current": 188325376,
+          "peak": 685787648
+        }
+      },
+      "allocation_retries": 0,
+      "out_of_memory_events": 0,
+      "device_free_bytes": 28025487360,
+      "device_total_bytes": 47673901056
+    },
+    "whole_audit_peak_allocated_gib": 11.38959264755249,
+    "whole_audit_peak_reserved_gib": 13.970703125
+  },
+  "error": null,
+  "preflight": {
+    "preflight_passed": true,
+    "checkpoint_iteration": 6600,
+    "checkpoint_sha256": "339db1e41e541792eee56dbb7d3a906ae32a735396a10d93e43f6e7775290f7b",
+    "backend": "newton",
+    "profile": "strict",
+    "execution": "reference",
+    "kinematics_execution": "reference",
+    "recovery_enabled": true,
+    "action_delay": {
+      "actuator_type": "delayed_pd",
+      "max_delay": 4
+    },
+    "seed": 0
+  },
+  "tests": {
+    "passed": 445,
+    "failed": 0,
+    "skipped": 0,
+    "warnings": 12,
+    "seconds": 224.04,
+    "exit": 0
+  },
+  "output_iteration": 6602,
+  "finite_parameters": true,
+  "resume_exit": 0,
+  "throughput_iterations_per_second": 0.5929145278201641,
+  "runtime": {
+    "torch": "2.11.0+cu128",
+    "newton": "1.6.1",
+    "warp-lang": "1.17.0",
+    "mujoco-warp": "3.12.0",
+    "python": "3.12.16 (main, Dec  1 2026, 15:53:36) [Clang 23.1.3 ]"
+  }
+}
