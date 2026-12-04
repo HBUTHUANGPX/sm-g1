@@ -5,7 +5,6 @@ import pytest
 import torch
 from test_learning_contracts import baseline_module, assert_nested_equal, frozen_imports
 from mimic_baseline.tasks.supermimic.learning.storage import ReplayBuffer
-from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
 
 def test_replay_helpers_have_explicit_storage_inputs():
     import mimic_baseline.tasks.supermimic.learning.storage as replay
@@ -21,6 +20,8 @@ class Owners:
     def release(self,x):self.calls.append(("release",x.clone()))
 
 def populated(cls, recurrent=False, mixed=False):
+    from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
+
     owner=Owners()
     b=cls(13,3,"cpu",layout=TaskLayout(5,(4,0),2),
           perception=recurrent,recurrent=recurrent,burn_in=2,camera_capacity=2,

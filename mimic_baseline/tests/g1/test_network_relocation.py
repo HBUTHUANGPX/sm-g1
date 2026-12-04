@@ -4,7 +4,6 @@ import importlib.util
 import pytest
 import torch
 from test_learning_contracts import baseline_module, assert_nested_equal, frozen_imports
-from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
 from mimic_baseline.tasks.supermimic.learning import models
 
 def test_canonical_network_modules_available():
@@ -12,20 +11,34 @@ def test_canonical_network_modules_available():
     for name in ("normalization", "world_model", "policy", "critic", "factory"):
         importlib.import_module("mimic_baseline.tasks.supermimic.learning.networks." + name)
 
+def network_constructors(joints, hist):
+    from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
+
+    layout = TaskLayout(joints, (joints - 1, 0), 2)
+    return layout, {
+        "WorldModel": dict(layout=layout, hidden=(16,)),
+        "Policy": dict(obs_dim=layout.obs_dim, goal_dim=layout.goal_dim, hist=hist,
+                       layout=layout, hidden=(16,)),
+        "Critic": dict(in_dim=layout.critic_dim),
+    }
+
+
 @pytest.mark.parametrize("joints", [5,29,30,37])
 @pytest.mark.parametrize("hist", [1,2,10])
 def test_network_relocation_preserves_initialization_parameter_order_forward_backward(joints,hist):
-    old=baseline_module("learning/models.py")
-    layout=TaskLayout(joints,(joints-1,0),2)
-    constructors=[
-        ("WorldModel",dict(layout=layout,hidden=(16,))),
-        ("Policy",dict(obs_dim=layout.obs_dim,goal_dim=layout.goal_dim,hist=hist,layout=layout,hidden=(16,))),
-        ("Critic",dict(in_dim=layout.critic_dim)),
-    ]
-    for name,kw in constructors:
+    old = baseline_module("learning/models.py")
+    with frozen_imports():
+        old_layout, expected_args = network_constructors(joints, hist)
+    layout, actual_args = network_constructors(joints, hist)
+    assert type(layout) is not type(old_layout)
+    assert_nested_equal(old_layout.signature(), layout.signature())
+    for name in actual_args:
         with frozen_imports():
-            torch.manual_seed(713);a=getattr(old,name)(**kw);rng=torch.get_rng_state()
-        torch.manual_seed(713);b=getattr(models,name)(**kw)
+            torch.manual_seed(713)
+            a = getattr(old, name)(**expected_args[name])
+            rng = torch.get_rng_state()
+        torch.manual_seed(713)
+        b = getattr(models, name)(**actual_args[name])
         assert torch.equal(rng,torch.get_rng_state())
         assert list(dict(a.named_parameters()))==list(dict(b.named_parameters()))
         assert_nested_equal(a.state_dict(),b.state_dict())

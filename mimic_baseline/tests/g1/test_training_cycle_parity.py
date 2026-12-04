@@ -14,8 +14,8 @@ from test_learning_contracts import frozen_imports, assert_nested_equal, PREFIX
 from mimic_baseline.tasks.supermimic.learning.trainer import Trainer
 class TensorTransitionEnv:
     """Deterministic reset schedule; uses real motion/FK/MDP and learns real tensors."""
-    recovery_enabled=False
     def __init__(self,mdp,flatten_state):
+        self.recovery_enabled = mdp.recovery_enabled
         self.flatten_state = flatten_state
         self.mdp=mdp;self.motion=mdp.motion;self.frame=torch.tensor([0,1])
         self.ep_step=torch.zeros(2,dtype=torch.int32)
@@ -24,20 +24,57 @@ class TensorTransitionEnv:
         self.default_q=mdp.default_q;self.action_scale=torch.ones(mdp.layout.action_dim)
         actuator=SimpleNamespace(joint_names_expr=[".*"],class_type=type(None),stiffness=40.,damping=2.)
         self.cfg=SimpleNamespace(scene=SimpleNamespace(robot=SimpleNamespace(actuators={"all":actuator})),backend="fixture")
-    def state(self):return self.motion.ref_state(self.frame)
+    def state(self):
+        state = self.motion.ref_state(self.frame)
+        if not self.recovery_enabled:
+            return state
+        # Tilt measured roots relative to playback; the orientation channel then
+        # carries a real offset during collection, fitting, and actor rollout.
+        tilt = state[1].new_tensor([[1., 0., 0.], [0., .8, -.6], [0., .6, .8]])
+        return (state[0], state[1] @ tilt, *state[2:])
     def reference_address(self):return self.motion.clip_id[self.frame],self.frame-self.motion.clip_start[self.motion.clip_id[self.frame]]
+    def reference_batch(self):
+        return self.mdp.reference.sample(*self.reference_address())
+
     def step(self,action):
         s=self.flatten_state(self.state());f=self.frame.clone();ep=self.ep_step.clone();prev=self.a_prev.clone()
         self.frame+=1;s1=self.flatten_state(self.state());self.ep_step+=1
-        done=self.ep_step>=torch.tensor([7,9])
+        done=self.ep_step>=torch.tensor([13, 15] if self.recovery_enabled else [7, 9])
         self.ep_step[done]=0;self.frame[done]=0
         self.a_prev=action.clone()
         ids=self.motion.clip_id[f];phase=f-self.motion.clip_start[ids]
-        return dict(s=s,s1=s1,a=action,a_prev=prev,xi=self.xi.clone(),f=f,ref_id=ids,
+        transition = dict(s=s,s1=s1,a=action,a_prev=prev,xi=self.xi.clone(),f=f,ref_id=ids,
                     ref_phase=phase,scene_id=torch.zeros_like(ids),ep_step=ep,done=done,
                     term=done,r=torch.full((2,),.05))
+        if self.recovery_enabled:
+            transition["recovery_role"] = torch.tensor([True, False])
+        return transition
 
-def make_trainer(tmp_path, *, robot="synthetic", historical=False, device="cpu", saved_config=None):
+def g1_fixture_urdf(directory, spec):
+    # A generic articulated chain with the selected G1 contract's names.
+    import xml.etree.ElementTree as ET
+
+    robot = ET.Element("robot", name="g1")
+    parent = spec.root_body_name
+    ET.SubElement(robot, "link", name=parent)
+    children = [body for body in spec.tracked_body_names if body != parent]
+    for i, joint_name in enumerate(spec.joint_names):
+        child = children[i] if i < len(children) else f"extra_{i}"
+        ET.SubElement(robot, "link", name=child)
+        joint = ET.SubElement(robot, "joint", name=joint_name, type="revolute")
+        ET.SubElement(joint, "parent", link=parent)
+        ET.SubElement(joint, "child", link=child)
+        ET.SubElement(joint, "axis", xyz="0 0 1")
+        ET.SubElement(joint, "origin", xyz="0.1 0 0")
+        ET.SubElement(joint, "limit", lower="-3", upper="3", effort="10", velocity="10")
+        parent = child
+    path = directory / "g1.urdf"
+    ET.ElementTree(robot).write(path)
+    return path
+
+
+def make_trainer(tmp_path, *, robot="synthetic", historical=False, device="cpu",
+                 saved_config=None, small_model=True, recovery=False):
     # Resolve every production dependency inside the selected package context.
     def module(name):
         return import_module(PREFIX + name)
@@ -45,13 +82,11 @@ def make_trainer(tmp_path, *, robot="synthetic", historical=False, device="cpu",
     paths, urdf, _ = module("robots.synthetic").write_inputs(tmp_path)
     preset = module("robots.registry").get_robot(robot)
     if robot == "g1":
-        from test_kinematics import make_urdf
-        urdf = make_urdf(tmp_path)
         spec = preset.specification()
+        urdf = g1_fixture_urdf(tmp_path, spec)
         for path in paths:
             with np.load(path) as archive:
                 values = dict(archive)
-            frames = len(values["joint_pos"])
             values.update(robot_name=spec.robot_id, joint_names=spec.joint_names,
                           body_names=[spec.root_body_name],
                           joint_pos=np.tile(values["joint_pos"][:, 1:2], (1, 29)),
@@ -60,24 +95,28 @@ def make_trainer(tmp_path, *, robot="synthetic", historical=False, device="cpu",
     kin = preset.kinematics(urdf, device)
     motion = module("data.motion").MotionLib(paths, kin, device)
     core = module("core.mdp")
-    mdp = core.MDP(kin, motion, torch.zeros(len(kin.joint_names)))
-    env = TensorTransitionEnv(mdp, core.flatten_state)
     config_type = module("learning.config").TrainingConfig
     cfg=config_type(robot_name=robot,device=device,num_envs=2,iterations=2,
         buffer_steps=32,warmup_steps=16,wm_batch=2,wm_batches=1,policy_batch=2,
-        horizon=2,hist=2,goal_frames=2,wm_window=2,critic_epochs=1,critic_minibatches=1,
-        actor_relative_orientation=False,newton_velocity_limits=False,log_every=1,
+        horizon=2,wm_window=2,critic_epochs=1,critic_minibatches=1,
+        recovery_enabled=recovery,newton_velocity_limits=False,log_every=1,
         actuator_type="delayed_pd")
+    if not recovery:
+        cfg.hist = cfg.goal_frames = 2
+        cfg.actor_relative_orientation = False
     if saved_config is not None:
         cfg = config_type(**saved_config)
+    mdp = core.MDP(kin, motion, torch.zeros(len(kin.joint_names)), recovery_enabled=cfg.recovery_enabled)
+    env = TensorTransitionEnv(mdp, core.flatten_state)
     build_models = module("runtime.configuration").build_models
-    wm,policy,critic=build_models(cfg,layout=mdp.layout,small_model=True)
+    wm,policy,critic=build_models(cfg,layout=mdp.layout,small_model=small_model)
     buffer_cls=module("learning.replay" if historical else "learning.storage").ReplayBuffer
-    buffer=buffer_cls(32,2,device,layout=mdp.layout)
+    buffer=buffer_cls(32,2,device,layout=mdp.layout,recovery_enabled=cfg.recovery_enabled)
     records=[]
     logger=SimpleNamespace(log=lambda metrics,iteration:records.append((iteration,{k:v for k,v in metrics.items() if not k.startswith(("Performance/","Memory/"))})))
     trainer=module("learning.trainer").Trainer(env,buffer,motion,mdp,wm,policy,critic,
-                partial(core.unflatten_state,layout=mdp.layout),partial(core.normalize_xi,layout=mdp.layout),cfg,logger=logger)
+                partial(core.unflatten_state,layout=mdp.layout),partial(core.normalize_xi,layout=mdp.layout),cfg,logger=logger,
+                provenance={"small_model": small_model})
     return trainer,records
 
 def test_cold_path_modules_are_explicit():
@@ -87,14 +126,17 @@ def test_cold_path_modules_are_explicit():
 
 @pytest.mark.parametrize("device", ["cpu", pytest.param("cuda:0", marks=pytest.mark.skipif(
     os.environ.get("SUPERMIMIC_CUDA_PARITY") != "1", reason="opt-in fixed-runtime GPU parity"))])
-@pytest.mark.parametrize("robot", ["synthetic", "g1"])
-def test_training_cycle_and_logging_rng_parity(tmp_path, device, robot):
+@pytest.mark.parametrize("robot,recovery", [("synthetic", False), ("g1", False), ("g1", True)])
+def test_training_cycle_and_logging_rng_parity(tmp_path, device, robot, recovery):
     with torch.device(device):
         results=[]
         for historical in (True, False):
             with frozen_imports() if historical else nullcontext():
                 torch.manual_seed(23);random.seed(23)
-                t,records=make_trainer(tmp_path,robot=robot,historical=historical,device=device)
+                t,records=make_trainer(tmp_path,robot=robot,historical=historical,device=device,recovery=recovery)
+                if recovery:
+                    assert t.cfg.hist == t.cfg.goal_frames == 10
+                    assert t.cfg.actor_relative_orientation and t.cfg.recovery_enabled
                 assert t.layout.num_joints == {"g1": 29, "synthetic": 5}[robot]
                 initial = [model.state_dict() for model in (t.wm, t.policy, t.critic)]
                 initial = deepcopy(initial)
@@ -119,15 +161,17 @@ def test_resume_and_weights_only_preserve_distinct_semantics(tmp_path):
         trained.save_checkpoint(path)
     saved=torch.load(path,weights_only=False)
     assert saved["format"] == "supermimic-g1-v1"
-    restored, _ = import_module(PREFIX + "runtime.configuration").restore_run_config(saved, {})
-    resumed,_=make_trainer(tmp_path,robot="g1",saved_config=restored);resumed.load_checkpoint(path)
+    assert saved["provenance"]["small_model"] is True
+    restored, small_model = import_module(PREFIX + "runtime.configuration").restore_run_config(saved, {})
+    assert small_model is True
+    resumed,_=make_trainer(tmp_path,robot="g1",saved_config=restored,small_model=small_model);resumed.load_checkpoint(path)
     restored_checkpoint = resumed.checkpoint()
     for key in ("config", "wm", "policy", "critic", "opt_policy", "opt_wm", "opt_critic",
                 "optimizer_steps", "transitions", "rng"):
         assert_nested_equal(restored_checkpoint[key], saved[key])
     assert resumed.iteration==2 and resumed.buffer.size==0
     assert torch.equal(torch.get_rng_state(),saved["rng"]["torch"])
-    fresh,_=make_trainer(tmp_path,robot="g1",saved_config=restored);rng=torch.get_rng_state().clone()
+    fresh,_=make_trainer(tmp_path,robot="g1",saved_config=restored,small_model=small_model);rng=torch.get_rng_state().clone()
     fresh.load_weights(path)
     assert fresh.iteration==fresh.optimizer_steps==fresh.buffer.size==0
     for name in ("policy", "critic", "wm"):
