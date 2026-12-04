@@ -58,7 +58,10 @@ def test_production_custom_run_and_checkpoint_reassembly(tmp_path, monkeypatch):
         "execution": {"mode": "train", "log_dir": str(tmp_path), "small_model": True},
         "data": {"data_root": str(tmp_path)},
         "robot": {"robot": "synthetic"},
-        "task": {"recovery_enabled": False},
+        "task": {"recovery_enabled": False, "term_height": 0.30},
+        "mdp": {"reward": {"term_tilt": 0.70, "w_action_rate": -0.21},
+                "noise": {"joint_pos": 0}, "recovery": {"reset_probability": 0},
+                "domain_randomization": {"friction": [0, 1.1]}},
         "actor": {
             "hidden_dims": [11],
             "z_dim": 4,
@@ -80,8 +83,6 @@ def test_production_custom_run_and_checkpoint_reassembly(tmp_path, monkeypatch):
     )
     run = resolve_run(args, locations)
     from mimic_baseline.tasks.supermimic.cli.train import build_tracking_mdp
-    from dataclasses import replace
-    run = replace(run, task=replace(run.task, term_height=0.30, term_tilt=0.70))
     mdp = build_tracking_mdp(run, mdp.kin, mdp.motion)
     networks = build_models(run.runner, layout=mdp.layout)
     captured = []
@@ -95,6 +96,8 @@ def test_production_custom_run_and_checkpoint_reassembly(tmp_path, monkeypatch):
     monkeypatch.setattr(ModelBasedRunner, "train", capture)
     run_train(args, run, env, mdp.motion, mdp, *networks, path, path)
     (runner,) = captured
+    xi = torch.zeros(1, mdp.layout.xi_dim)
+    assert runner.algorithm.normalize_xi(xi)[0, 0].item() == -1.0
     assert runner.algorithm.opt_policy.state
     assert runner.algorithm.buffer.T == 35
     assert runner.algorithm.opt_policy.param_groups[0]["betas"] == (0.81, 0.93)
@@ -103,6 +106,9 @@ def test_production_custom_run_and_checkpoint_reassembly(tmp_path, monkeypatch):
     target = tmp_path / "saved.pt"
     runner.save_checkpoint(target)
     snapshot = torch.load(target, weights_only=False)
+    assert snapshot["mdp"]["version"] == 1
+    from mimic_baseline.tasks.supermimic.runtime.configuration import checkpoint_runtime
+    assert checkpoint_runtime(snapshot, "cpu").mdp == run.mdp == mdp.mdp_cfg
     assert snapshot["learning"]["version"] == 1
     args = parse_arguments(
         [
@@ -176,6 +182,7 @@ def test_fixed_preflight_restores_saved_policy_and_rejects_unknown_version(tmp_p
     saved["policy"] = build_policy(
         cfg, layout=TaskLayout(29, tuple(range(29)), 14)
     ).state_dict()
+    saved["mdp"] = {"version": 1, "domain_randomization": {"friction": [0, 2]}}
     assert len(preflight_inputs(saved, data)) == 40
     saved["learning"]["version"] = 2
     with pytest.raises(ValueError, match="version"):
@@ -204,6 +211,7 @@ def test_normalized_preflight_uses_saved_actor(tmp_path):
     saved["policy"] = build_policy(
         saved_learning(saved), layout=fixture.algorithm.mdp.layout
     ).state_dict()
+    saved["mdp"] = {"version": 1, "reward": {"w_root_pos": 0}}
     assert preflight_normalized(
         saved,
         tmp_path,
@@ -431,3 +439,64 @@ def test_sparse_g1_checkpoint_uses_effective_settings_for_both_imports(tmp_path,
     for load in (runner.load_checkpoint, runner.checkpointer.load_weights):
         with pytest.raises(ValueError, match="height_scan"):
             load(path)
+
+
+def test_mdp_json_rejects_invalid_fields_and_domains(tmp_path):
+    import json
+    import pytest
+    from mimic_baseline.tasks.supermimic.cli.train import parse_arguments
+
+    bad = (
+        {"noise": {"joint_pos": True}}, {"reward": {"term_height": -1}}, {"reward": {"term_height": 0}},
+        {"reward": {"term_tilt": float("inf")}}, {"noise": {"joint_vel": -1}},
+        {"reward": {"body_pos_std": 0}}, {"reward": {"soft_limit_factor": 1.1}},
+        {"recovery": {"reset_probability": 1.1}}, {"recovery": {"protection_seconds": .001}},
+        {"recovery": {"tracking_groups": ["tilt", "height", "ankle", "wrist"]}},
+        {"recovery": {"root_time_constant": 0}}, {"domain_randomization": {"com_scale": 0}},
+        {"domain_randomization": {"friction": [1, 1]}}, {"domain_randomization": {"com_ranges": [[1, 0]] * 3}},
+        {"timing": {}}, {"noise": {"unknown": 1}}, {"noise": []},
+    )
+    path = tmp_path / "mdp.json"
+    payloads = [{"mdp": invalid} for invalid in bad]
+    payloads.append({"task": {"term_height": .1}, "mdp": {"reward": {"term_height": .1}}})
+    for payload in payloads:
+        path.write_text(json.dumps(payload))
+        with pytest.raises(ValueError):
+            parse_arguments(["--data-root", ".", "--log-dir", ".", "--config", str(path)])
+
+
+def test_mdp_preflight_and_weights_only_configuration(tmp_path):
+    import random
+    import pytest
+    import torch
+    from test_training_cycle_parity import make_trainer
+    from mimic_baseline.tasks.supermimic.cli.train import parse_arguments
+    from mimic_baseline.tasks.supermimic.core.mdp_serialization import checkpoint_mdp
+    from mimic_baseline.tasks.supermimic.runtime.configuration import resolve_run
+
+    runner, _ = make_trainer(tmp_path)
+    saved = runner.checkpointer.checkpoint(7, 0)
+    assert "mdp" not in saved
+    assert checkpoint_mdp({"config": {"term_height": .3}}).reward.term_height == .3
+    saved["mdp"] = {"version": 1, "noise": {"joint_pos": 0}}
+    target = tmp_path / "weights.pt"
+    torch.save(saved, target)
+    args = parse_arguments(["--robot", "synthetic", "--mode", "train", "--iterations", "1",
+                            "--data-root", ".", "--log-dir", ".", "--init-weights", str(target)])
+    locations = {"device": "cpu", "log_dir": "."}
+    fresh = resolve_run(args, locations, weights_checkpoint=saved)
+    assert fresh.mdp.noise.joint_pos == 0 and fresh.runner.iterations == 1
+    args.mdp_overrides = {"noise": {"joint_pos": 1}}
+    for source in ({"weights_checkpoint": saved}, {"checkpoint": saved}):
+        with pytest.raises(ValueError, match="mdp"):
+            resolve_run(args, locations, **source)
+    state = {name: tensor.clone() for name, tensor in runner.algorithm.policy.state_dict().items()}
+    rng, python_rng = torch.get_rng_state(), random.getstate()
+    for load in (runner.checkpointer.load_weights, runner.checkpointer.load_checkpoint):
+        with pytest.raises(ValueError, match="mdp"):
+            load(target)
+        assert all(torch.equal(tensor, state[name]) for name, tensor in runner.algorithm.policy.state_dict().items())
+        assert torch.equal(torch.get_rng_state(), rng) and random.getstate() == python_rng
+    for extension in ({"version": True}, {"version": 2}, {"version": 1, "reward": {"term_height": 1}}):
+        with pytest.raises(ValueError):
+            checkpoint_mdp({"config": {"term_height": .2}, "mdp": extension})

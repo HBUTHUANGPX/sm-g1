@@ -59,6 +59,8 @@ def test_full_restore_restores_saved_python_rng(tmp_path, monkeypatch):
         random.seed(42)
         monkeypatch.setattr("mimic_baseline.tasks.supermimic.envs.control_contract.control_signature",lambda env: {})
         algorithm = SuperMimicAlgorithm.__new__(SuperMimicAlgorithm)
+        from mimic_baseline.tasks.supermimic.core.configuration import DEFAULT_MDP_CFG
+        algorithm.mdp = SimpleNamespace(mdp_cfg=DEFAULT_MDP_CFG)
         algorithm.device = torch.device("cpu")
         algorithm.wm, algorithm.policy, algorithm.critic = wm, policy, critic
         algorithm.opt_wm, algorithm.opt_policy, algorithm.opt_critic = opts

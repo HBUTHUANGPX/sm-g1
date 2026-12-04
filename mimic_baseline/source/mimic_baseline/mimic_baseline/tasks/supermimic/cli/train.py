@@ -95,16 +95,11 @@ def parse_arguments(argv=None):
 
 
 def build_tracking_mdp(run, kin, motion):
-    from dataclasses import replace
-
     import torch
-    from ..core.configuration import DEFAULT_MDP_CFG
     from ..core.mdp import MDP
 
-    reward = replace(DEFAULT_MDP_CFG.reward, term_height=run.task.term_height,
-                     term_tilt=run.task.term_tilt)
     return MDP(kin, motion, torch.zeros(len(kin.joint_names), device=run.runner.device),
-               cfg=reward, recovery_enabled=run.runner.algorithm.recovery_enabled)
+               mdp_cfg=run.mdp, recovery_enabled=run.runner.algorithm.recovery_enabled)
 
 
 def main(argv=None):
@@ -123,7 +118,9 @@ def main(argv=None):
     locations = dict(device="cuda:0", log_dir=str(args.log_dir), urdf=str(urdf),
                      robot_usd=str(usd), motion_file=str(output))
     saved = torch.load(args.resume, map_location="cpu", weights_only=False) if args.resume else None
-    run = resolve_run(args, locations, saved)
+    weights = torch.load(args.init_weights, map_location="cpu", weights_only=False) if args.init_weights else None
+    run = resolve_run(args, locations, saved, weights_checkpoint=weights)
+    del weights
     if args.mode != "evaluate":
         del saved
     cfg = run.task
@@ -239,7 +236,10 @@ def run_evaluate(args, run, managed, env, motion, mdp, policy, kin, ck):
     from ..contracts.execution import validate_robot_contract
     if not args.resume:
         raise ValueError("Evaluation requires --resume")
+    from ..core.mdp_serialization import checkpoint_mdp
     from mimic_baseline.tasks.supermimic.envs.control_contract import control_signature
+    if checkpoint_mdp(ck) != mdp.mdp_cfg:
+        raise ValueError("Evaluation mdp configuration differs from checkpoint")
     validate_robot_contract(ck, kin.spec, mdp.layout, config=cfg, control=control_signature(managed), evaluation_profile=run.execution.evaluation_profile)
     managed.action_limit = policy.action_limit
     policy.load_state_dict(ck["policy"])
@@ -333,7 +333,7 @@ def run_train(args, run, env, motion, mdp, wm, policy, critic, urdf, usd):
         policy,
         critic,
         partial(unflatten_state, layout=mdp.layout),
-        partial(normalize_xi, layout=mdp.layout),
+        partial(normalize_xi, layout=mdp.layout, ranges=mdp.domain_rand_cfg),
         run,
         logger=JsonlLogger(args.log_dir / "train.jsonl"),
         provenance={

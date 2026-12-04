@@ -55,6 +55,7 @@ mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/core/kinema
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/core/configuration.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/core/kinematics_execution.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/core/mdp.py
+mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/core/mdp_serialization.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/core/recovery.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/core/rotations.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/data/__init__.py

@@ -53,3 +53,19 @@ Existing public commands and task JSON sections are unchanged. Use scripts/super
 Frozen comparisons use git archive on the pinned baseline commit. They require that commit in local Git history. CI fetches history. Source tests run with python -m pytest -q mimic_baseline/tests/g1; SUPERMIMIC_CUDA_PARITY=1 opts into the same full-cycle fixture on CUDA. Native tests remain separate. The deterministic transition fixture is a learning test, not a substitute for native physics.
 
 The Git-index checkout gate exercises only tracked sources. The CPU fixtures compare model initialization, complete optimizer cycles, checkpoint restoration, metrics, gradients and RNG against the frozen implementation.
+
+### MDP settings in task JSON and checkpoints
+
+A task configuration can override fields in `mdp.reward`, `mdp.noise`,
+`mdp.domain_randomization` and `mdp.recovery`. The supported fields and defaults
+are defined by `RewardCfg`, `ObsNoiseCfg`, `DomainRandRangesCfg` and
+`RecoveryCfg`. Timing is fixed. The task fields `term_height` and `term_tilt`
+are aliases for the corresponding reward fields. Specify each threshold once.
+
+Custom checkpoints carry a top-level `mdp` object with integer `version: 1`
+and the fields of each changed group. Omitted groups or fields inherit defaults,
+including legacy thresholds from the flat checkpoint `config`. If both records
+specify a threshold they must agree. Default checkpoints omit the extension.
+Resume, weights initialization and evaluation restore these settings. Explicit
+overrides must agree with the checkpoint. Weights initialization still starts
+with fresh optimizers, replay, sampler state and training counters.
