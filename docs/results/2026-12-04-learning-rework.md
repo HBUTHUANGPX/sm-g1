@@ -4,7 +4,7 @@ The original ManagerBased CLI now constructs ModelBasedRunner from the resolved 
 
 ## CPU evidence
 
-The G1 source suite passed **391 tests with 9 skipped** on Darwin, Python 3.13.14 and PyTorch 2.15.0 (CPU, CUDA runtime unavailable). The clean-index gate builds a local clone from staged Git objects, runs repository hygiene and repeats the source suite. The CI workflow targets Ubuntu, Python 3.12 and CPU PyTorch 2.11.0.
+The G1 source suite passed **395 tests with 9 skipped** on Darwin, Python 3.13.14 and PyTorch 2.15.0 (CPU, CUDA runtime unavailable). The clean-index gate builds a local clone from staged Git objects, runs repository hygiene and repeats the source suite. The CI workflow targets Ubuntu, Python 3.12 and CPU PyTorch 2.11.0.
 
 | Check | What it exercises |
 |---|---|
@@ -20,3 +20,5 @@ The G1 source suite passed **391 tests with 9 skipped** on Darwin, Python 3.13.1
 Run `python -m pytest mimic_baseline/tests/g1 -q -rs`, `python .github/check_repository.py` and `python .github/check_index_checkout.py` with torch, numpy, pytest, pyyaml and gymnasium installed. The staged checkout needs the frozen baseline in Git history.
 
 Four skipped tests require the external native G1 URDF, two require CUDA for actuator checks, and three opt into fixed-runtime GPU training-cycle parity. These CPU fixtures use generated data and checkpoints. Native Isaac Lab environment execution, GPU parity, production-checkpoint recovery, all-40 tracking results and training throughput remain unverified for this rework. The external acceptance path uses the deployed G1 runtime, the actual recovery checkpoint and the fixed all-40 strict/full-clean evaluation entry point. Historical training and evaluation results remain in their dated reports.
+
+The Phase 5 review regressions verify sparse asset relocation across a second load, historical controller defaults, direct dataclass validation before model allocation or RNG consumption, and rejection of duplicate orientation aliases in one input source.
