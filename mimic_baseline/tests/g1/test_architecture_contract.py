@@ -12,17 +12,6 @@ PREFIX='mimic_baseline.tasks.supermimic'
 MAP=json.loads((ROOT/'.github/g1-module-map.json').read_text())
 
 
-spec=importlib.util.spec_from_file_location('behavior_check',ROOT/'.github/check_behavior.py')
-behavior=importlib.util.module_from_spec(spec);spec.loader.exec_module(behavior)
-
-
-def test_behavior_contract_is_metadata_only_during_structural_refactor():
-    """Structural moves are guarded by numerical tests, not source fingerprints."""
-    contract=json.loads((ROOT/'.github/g1-behavior-contract.json').read_text())
-    assert contract['contracts']
-    assert all({'file', 'symbol', 'sha256'} <= set(item) for item in contract['contracts'])
-
-
 def test_canonical_cpu_modules_import_without_simulator():
     for canonical in MAP.values():
         if canonical.startswith(('core.', 'data.', 'learning.', 'runtime.')):

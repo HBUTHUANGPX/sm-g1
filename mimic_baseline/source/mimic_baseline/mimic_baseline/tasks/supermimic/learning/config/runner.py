@@ -86,6 +86,14 @@ def update_learning(cfg, groups):
     if (isinstance(actor, Mapping) and isinstance(algorithm, Mapping)
             and "use_relative_orientation" in actor and "actor_relative_orientation" in algorithm):
         raise ValueError("Duplicate actor orientation settings")
+    if isinstance(algorithm, Mapping) and "actor_relative_orientation" in algorithm:
+        if not isinstance(actor, Mapping):
+            raise ValueError("Expected fields in actor")
+        groups = {
+            **groups,
+            "actor": {**actor, "use_relative_orientation": algorithm["actor_relative_orientation"]},
+            "algorithm": {k: v for k, v in algorithm.items() if k != "actor_relative_orientation"},
+        }
     for group, values in groups.items():
         if group not in (
             "actor",
@@ -110,19 +118,11 @@ def update_learning(cfg, groups):
             _validate_field(key, value, default, group)
             changes[key] = value
         _replace_group(cfg, group, changes)
-    algorithm_value = groups.get("algorithm", {}).get("actor_relative_orientation")
-    if algorithm_value is not None:
-        cfg.actor = replace(cfg.actor, use_relative_orientation=algorithm_value)
-    cfg.algorithm = replace(
-        cfg.algorithm, actor_relative_orientation=cfg.actor.use_relative_orientation
-    )
 
 
 def validate_learning(cfg):
 
     _validate_field("runner", cfg, RunnerCfg(), "learning")
-    if cfg.actor.use_relative_orientation != cfg.algorithm.actor_relative_orientation:
-        raise ValueError("Actor and algorithm orientation settings differ")
     a, o = cfg.algorithm, cfg.algorithm.optim
     positive = (
         cfg.iterations,

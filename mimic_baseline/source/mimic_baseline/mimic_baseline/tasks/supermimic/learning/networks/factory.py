@@ -23,8 +23,6 @@ def build_models(cfg, *, layout, small_model=False, actor=None, critic=None, wor
         cfg = RunnerCfg.from_legacy_config(cfg, small_model=small_model)
         cfg = replace(cfg, actor=actor or cfg.actor, critic=critic or cfg.critic,
                       world_model=world_model or cfg.world_model)
-        if actor is not None:
-            cfg.algorithm = replace(cfg.algorithm, actor_relative_orientation=actor.use_relative_orientation)
     elif small_model or any(item is not None for item in (actor, critic, world_model)):
         raise ValueError("Set network settings directly on RunnerCfg")
     validate_learning(cfg)

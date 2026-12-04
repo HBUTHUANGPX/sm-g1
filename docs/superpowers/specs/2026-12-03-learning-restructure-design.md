@@ -72,7 +72,7 @@ AST 统计各 Mixin 使用的非本类定义 self 成员名称：Checkpoint 26�
 
 core/mdp 导入 data 的 CONTROL_DT/ReferenceBatch；core/kinematics 末尾保留 RX-P2 兼容类。现有层级不是严格单向。可以先用 TYPE_CHECKING 清除纯类型导入；仅在确有双向依赖时把共享定义下沉到 contracts，不能把所有东西塞入 contracts。
 
-通用机器人测试仍集中在 tests/g1，下次新增结构边界测试可独立命名；本轮不搬全测试目录。`.github/g1-behavior-contract.json` 是数值代码守卫，`.github/mimic-publication-files.txt` 控制发布；迁移必须更新定位及 allowlist，不能整批重置行为摘要来让 CI 通过。
+通用机器人测试仍集中在 tests/g1，下次新增结构边界测试可独立命名；本轮不搬全测试目录。本设计实施时使用 `.github/g1-behavior-contract.json` 守卫数值代码，要求迁移更新定位且保留原有行为摘要。后续 Final Polish 已移除该历史 AST 守卫，保留冻结数值回归作为验证依据。`.github/mimic-publication-files.txt` 仍控制发布。
 
 Newton 私有API适配有版本/hash守卫；不因本次目录整理重写它，不修改 IsaacLab 子模块。
 

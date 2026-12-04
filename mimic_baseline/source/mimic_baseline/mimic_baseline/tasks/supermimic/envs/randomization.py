@@ -1,4 +1,4 @@
-"""Episode-local domain randomization for the standalone RX-P2 simulator."""
+"""Episode-local domain randomization for ManagerBased tracking environments."""
 
 from __future__ import annotations
 
@@ -7,10 +7,10 @@ import operator
 import torch
 from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
 
+from mimic_baseline.tasks.supermimic.core.configuration import DEFAULT_MDP_CFG, DomainRandRangesCfg
 
-TRAIN_FRICTION_RANGE = (0.3, 1.2)
-TRAIN_CALIBRATION_RANGE = (-0.01, 0.01)
-TRAIN_COM_RANGE = ((-0.025, 0.025), (-0.05, 0.05), (-0.05, 0.05))
+
+EVAL_GROUND_FRICTION = 0.3
 EVAL_FRICTION = 1.0
 EVAL_CALIBRATION = 0.0
 EVAL_COM = (0.0, 0.0, 0.0)
@@ -53,8 +53,10 @@ class EpisodeRandomization:
         physics_manager=None,
         *,
         layout: TaskLayout,
+        ranges: DomainRandRangesCfg = DEFAULT_MDP_CFG.domain_randomization,
     ) -> None:
         self.layout = layout
+        self.ranges = ranges
         if not isinstance(xi, torch.Tensor):
             raise TypeError(
                 f"xi must be a torch.Tensor, got {type(xi).__name__}."
@@ -80,9 +82,10 @@ class EpisodeRandomization:
             model = physics_manager.get_model()
             self._newton_mu = _to_torch(robot.root_view.get_attribute("shape_material_mu", model)[:, 0])
             # MuJoCo combines contact friction using max. Ground must not mask
-            # the original robot friction range [0.3, 1.2].
+            # the configured robot friction range.
             shape_body = _to_torch(model.shape_body)
-            _to_torch(model.shape_material_mu)[shape_body < 0] = TRAIN_FRICTION_RANGE[0]
+            ground_mu = EVAL_GROUND_FRICTION if self.eval_mode else ranges.friction[0]
+            _to_torch(model.shape_material_mu)[shape_body < 0] = ground_mu
         else:
             self._ov_material_type = None
             if hasattr(robot.root_view, "get_material_properties"):
@@ -140,22 +143,15 @@ class EpisodeRandomization:
         else:
             self.xi[env_ids, 0] = torch.empty(
                 count, dtype=self.xi.dtype, device=self.device
-            ).uniform_(*TRAIN_FRICTION_RANGE)
+            ).uniform_(*self.ranges.friction)
             self.xi[env_ids, self.layout.calibration] = torch.empty(
                 (count, self.layout.num_joints), dtype=self.xi.dtype, device=self.device
-            ).uniform_(*TRAIN_CALIBRATION_RANGE)
+            ).uniform_(-self.ranges.calibration_scale, self.ranges.calibration_scale)
             com_offsets = torch.empty(
                 (count, 3), dtype=self.xi.dtype, device=self.device
             ).uniform_()
-            com_offsets[:, 0].mul_(
-                TRAIN_COM_RANGE[0][1] - TRAIN_COM_RANGE[0][0]
-            ).add_(TRAIN_COM_RANGE[0][0])
-            com_offsets[:, 1].mul_(
-                TRAIN_COM_RANGE[1][1] - TRAIN_COM_RANGE[1][0]
-            ).add_(TRAIN_COM_RANGE[1][0])
-            com_offsets[:, 2].mul_(
-                TRAIN_COM_RANGE[2][1] - TRAIN_COM_RANGE[2][0]
-            ).add_(TRAIN_COM_RANGE[2][0])
+            for axis, (lo, hi) in enumerate(self.ranges.com_ranges):
+                com_offsets[:, axis].mul_(hi - lo).add_(lo)
             self.xi[env_ids, self.layout.com] = com_offsets
 
         self._apply_material(env_ids)
@@ -200,7 +196,4 @@ __all__ = [
     "EVAL_CALIBRATION",
     "EVAL_COM",
     "EVAL_FRICTION",
-    "TRAIN_CALIBRATION_RANGE",
-    "TRAIN_COM_RANGE",
-    "TRAIN_FRICTION_RANGE",
 ]

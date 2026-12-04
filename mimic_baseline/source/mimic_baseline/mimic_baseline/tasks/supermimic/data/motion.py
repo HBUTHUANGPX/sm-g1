@@ -14,6 +14,7 @@ from mimic_baseline.assets import ASSET_DIR
 
 from mimic_baseline.tasks.supermimic.core.kinematics import URDFKinematics
 from mimic_baseline.tasks.supermimic.core.rotations import mat_to_6d, quat_to_mat, yaw_mat
+from mimic_baseline.tasks.supermimic.data.reference import GOAL_JOINT_VEL_SCALE
 
 
 BIN_FRAMES = 25
@@ -428,7 +429,7 @@ class MotionLib:
                 self.root_v_local[future],
                 self.root_w_local[future],
                 self.q[future][..., self.goal_selector],
-                self.qd[future][..., self.goal_selector] * 0.1,
+                self.qd[future][..., self.goal_selector] * GOAL_JOINT_VEL_SCALE,
             ),
             dim=-1,
         )
@@ -449,7 +450,7 @@ class MotionLib:
         features = torch.cat(
             (
                 self.q[future][..., self.goal_selector],
-                self.qd[future][..., self.goal_selector] * 0.1,
+                self.qd[future][..., self.goal_selector] * GOAL_JOINT_VEL_SCALE,
                 mat_to_6d(relative_rotation),
             ),
             dim=-1,

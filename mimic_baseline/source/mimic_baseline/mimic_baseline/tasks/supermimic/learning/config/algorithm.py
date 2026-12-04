@@ -22,7 +22,6 @@ class ReplayCfg:
 class SuperMimicAlgCfg:
     goal_mode: str = "reference"
     recovery_enabled: bool = False
-    actor_relative_orientation: bool = True
     actor_recompute: str = "policy"
     bound_bootstrap_value: bool = True
     num_envs: int = 4096

@@ -52,6 +52,9 @@ class DomainRandRangesCfg:
     friction: tuple[float, float] = (0.3, 1.2)
     calibration_scale: float = 0.01
     com_scale: float = 0.05
+    com_ranges: tuple[tuple[float, float], tuple[float, float], tuple[float, float]] = (
+        (-0.025, 0.025), (-0.05, 0.05), (-0.05, 0.05),
+    )
 
     def normalize(self, xi: "torch.Tensor", layout: "TaskLayout") -> "torch.Tensor":
         import torch

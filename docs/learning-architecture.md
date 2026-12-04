@@ -1,6 +1,6 @@
 # Learning ownership and compatibility
 
-The ManagerBased CLI builds one ModelBasedRunner. The [rework verification report](results/2026-12-04-learning-rework.md) describes the CPU coverage. The [earlier restructure report](results/2026-12-03-learning-restructure.md) records the preceding implementation.
+The ManagerBased CLI builds one ModelBasedRunner. The [Final Polish acceptance record](results/2026-12-04-final-polish.md) covers the current CPU checks. The [rework verification report](results/2026-12-04-learning-rework.md) describes the CPU coverage. The [earlier restructure report](results/2026-12-03-learning-restructure.md) records the preceding implementation.
 
 SuperMimicAlgorithm owns the models, optimizers, observation history and update counters. ModelBasedRunner owns iteration and fractional collection progress. ReplayBuffer owns the single ring storage and sampler caches; helpers receive references rather than copying storage. The environment remains owned by application composition, and the training adapter closes its native environment. RobotSpec and TaskLayout define identity, ordering and dimensions. Constructor defaults are legacy compatibility, not robot inference.
 
@@ -11,7 +11,10 @@ SuperMimicAlgorithm owns the models, optimizers, observation history and update 
 | learning/modules/{policy,critic,world_model} | Proprioceptive domain modules and model mathematics |
 | learning/modules/perception | Optional perception/recurrent branch, isolated from the core path |
 | learning/storage/{replay_buffer,schema,indexing,sampling} | Sole replay storage owner and sampling operations |
-| learning/algorithms/supermimic | Collect executed transitions, fit dynamics, imagine trajectories and optimize actor and critic |
+| learning/algorithms/supermimic | Orchestrate collection, replay sampling, model and normalizer modes, RNG, optimizer updates and counters |
+| learning/algorithms/rollout | Assemble observation history, reference grids and critic frames |
+| learning/algorithms/returns | Compute imagined returns and critic targets |
+| learning/algorithms/diagnostics | Reduce world-model errors and compute diagnostics |
 | learning/algorithms/supermimic_perception | Optional sensor conditioning, recurrent burn-in, decoder losses and generated-reference scopes |
 | learning/runners/model_based_runner | Warmup, update order, healthcheck, log/save/evaluation cadence |
 | learning/utils/logger | Pending metrics, distributed reductions and timed logging |
@@ -34,7 +37,7 @@ Example JSON fragment for a new run:
 
 ```json
 {
-  "actor": {"hidden_dims": [128, 64], "activation": "elu"},
+  "actor": {"hidden_dims": [128, 64], "activation": "elu", "use_relative_orientation": true},
   "algorithm": {"optim": {"actor_betas": [0.9, 0.95], "max_grad_norm": 0.5}},
   "replay": {"buffer_steps": 512, "warmup_steps": 64}
 }
@@ -42,14 +45,57 @@ Example JSON fragment for a new run:
 
 `learning.config.serialization` decodes ordered historical records and preserves unknown fields. The default checkpoint retains its outer keys and flat configuration. Nondefault settings that the flat configuration cannot represent are written under `learning.version = 1`. Loading supports the earlier unversioned actor action limit. Source-data and normalized-input evaluation preflights construct the saved policy on CPU. Generic evaluation, full resume and weights-only import check the same saved settings. Explicitly changed runner schedule or location fields can be added to a sparse checkpoint.
 
+The actor section owns `use_relative_orientation`. The flat checkpoint field
+`actor_relative_orientation` and the legacy algorithm alias resolve to that
+field. Conflicting checkpoint records are rejected. Both algorithms read
+the configured policy's orientation input width.
+
+### Policy inference
+
+`Policy.act_inference(obs_hist, goal, *, state=None, reference=None,
+perception=None, relative_orientation=None)` runs one forward pass without
+gradients and clips finite commands to the configured action limit. With
+orientation feedback enabled, pass the six-dimensional feedback explicitly or
+supply the current state and reference batch so the policy can derive feedback
+from `state[1]` and `reference.now.R` in the actual base frame. Optional
+perception tensors are forwarded to a policy that supports them.
+
+The shared evaluation rollout uses this method when available, fails on
+nonfinite commands in active rows, and masks completed rows. Plain callable
+policies remain supported. The public `evaluation.policy_action` retains its
+raw forward and gradient behavior.
+
 Policy.forward maps normalized goal and proprioceptive history to an action. Collection and imagination apply their own exploration noise and action bounds around the shared forward call. This preserves optional sensor hooks and the historical RNG sequence.
 
 The public learning package exports models, configuration, storage, services and the runner. The compatibility Trainer constructor accepts the original injected components. Collection and updates are available on its algorithm, and standalone weight import is available on its checkpointer. The native train and evaluation paths share the policy action limit. Legacy checkpoints default to 20. A nondefault limit is saved in the optional learning section and restored for both training and inference.
 
 Resume restores optimizer/normalizer/counters/RNG and refills Replay; it does not restore the full simulator. init_weights starts fresh optimizer/counters/RNG. Robot order and execution semantics are compatibility constraints; content provenance is recorded separately, not treated as blanket incompatibility.
 
-Existing public commands and task JSON sections are unchanged. Use scripts/supermimic.py for prepare/check/train/evaluate (and --resume or --init-weights as appropriate); scripts/supermimic.py evaluation-job provides full trajectories, and scripts/run_g1_evaluation.py preserves the fixed all-40 G1 preset. See the repository README and [robot onboarding guide](robot-onboarding.md) for asset/data inputs. A robot still supplies a specification, asset factory, necessary adapter and task preset, without modifying the shared algorithm or replay implementation.
+Existing public commands and task JSON sections remain supported. Use scripts/supermimic.py for prepare/check/train/evaluate (and --resume or --init-weights as appropriate); scripts/supermimic.py evaluation-job provides full trajectories, and scripts/run_g1_evaluation.py preserves the fixed all-40 G1 preset. See the repository README and [robot onboarding guide](robot-onboarding.md) for asset/data inputs. A robot still supplies a specification, asset factory, necessary adapter and task preset, without modifying the shared algorithm or replay implementation.
 
 Frozen comparisons use git archive on the pinned baseline commit. They require that commit in local Git history. CI fetches history. Source tests run with python -m pytest -q mimic_baseline/tests/g1; SUPERMIMIC_CUDA_PARITY=1 opts into the same full-cycle fixture on CUDA. Native tests remain separate. The deterministic transition fixture is a learning test, not a substitute for native physics.
 
 The Git-index checkout gate exercises only tracked sources. The CPU fixtures compare model initialization, complete optimizer cycles, checkpoint restoration, metrics, gradients and RNG against the frozen implementation.
+
+### MDP settings in task JSON and checkpoints
+
+A task configuration can override fields in `mdp.reward`, `mdp.noise`,
+`mdp.domain_randomization` and `mdp.recovery`. The supported fields and defaults
+are defined by `RewardCfg`, `ObsNoiseCfg`, `DomainRandRangesCfg` and
+`RecoveryCfg`. Timing is fixed. The task fields `term_height` and `term_tilt`
+are aliases for the corresponding reward fields. Specify each threshold once.
+
+Custom checkpoints carry a top-level `mdp` object with integer `version: 1`
+and the fields of each changed group. Omitted groups or fields inherit defaults,
+including legacy thresholds from the flat checkpoint `config`. If both records
+specify a threshold they must agree. Default checkpoints omit the extension.
+Resume, weights initialization and evaluation restore these settings. Explicit
+overrides must agree with the checkpoint. Weights initialization still starts
+with fresh optimizers, replay, sampler state and training counters.
+
+Training samples friction from `friction`, calibration symmetrically within
+`calibration_scale`, and COM offsets from the three ordered `com_ranges`
+intervals (x, y, z). The independent `com_scale` remains the COM normalization
+divisor. Newton and PhysX ground setup uses the training friction lower bound.
+Evaluation retains the historical material settings and deterministic episode
+context. Custom ranges are also used for the learner's context normalization.

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 
+from inspect import getattr_static
 from typing import Any
 
 
@@ -37,12 +38,19 @@ from .metrics import _max_step_reward, _step_metrics, normalized_clip_return
 from .reporting import motion_category
 
 
+def _declared_attribute(policy, name, default=None):
+    # Some callable proxies fabricate any missing attribute on lookup.
+    if getattr_static(policy, name, None) is None:
+        return default
+    return getattr(policy, name)
+
+
 def policy_action(
     policy, history, goal, state, reference: ReferenceBatch, perception=None
 ):
-    """Supply clean current orientation only to actors declaring the new ABI."""
+    """Return raw actor output, supplying declared orientation feedback."""
     args = (history, goal) if perception is None else (history, goal, perception)
-    if getattr(policy, "relative_orientation_dim", 0):
+    if _declared_attribute(policy, "relative_orientation_dim", 0):
         from mimic_baseline.tasks.supermimic.core.mdp import relative_root_orientation
 
         orientation = relative_root_orientation(state[1], reference.now.R)
@@ -177,6 +185,8 @@ def evaluate_tracking(
 
     if progress_callback is not None:
         progress_callback(0, transition_limit, active, steps)
+    infer = _declared_attribute(policy, "act_inference")
+    use_inference = callable(infer)
     with torch.no_grad():
         for step_index in range(transition_limit):
             state = env.state()
@@ -191,12 +201,16 @@ def evaluate_tracking(
                 history = torch.cat((history[:, 1:], obs.unsqueeze(1)), 1)
             reference = motion.sample(*motion.locate(env.f), goal_frames=goal_frames)
             goal = reference.goal(mode=goal_mode, rotation=state[1])
-            raw_action = policy_action(policy, history, goal, state, reference)
-            if not torch.isfinite(raw_action[active]).all():
+            if use_inference:
+                action = infer(history, goal, state=state, reference=reference)
+            else:
+                action = policy_action(policy, history, goal, state, reference)
+            if not torch.isfinite(action[active]).all():
                 raise FloatingPointError(
                     "Nonfinite policy action during rollout export"
                 )
-            action = clip_action(raw_action, getattr(policy, "action_limit", ACTION_LIMIT))
+            if not use_inference:
+                action = clip_action(action, _declared_attribute(policy, "action_limit", ACTION_LIMIT))
             action = action.masked_fill(~active.unsqueeze(-1), 0.0)
 
             if (

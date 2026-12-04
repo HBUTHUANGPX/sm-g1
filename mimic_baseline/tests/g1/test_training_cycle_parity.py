@@ -159,7 +159,7 @@ def test_training_cycle_and_logging_rng_parity(tmp_path, device, robot, recovery
                 algorithm = t if historical else t.algorithm
                 if recovery:
                     assert algorithm.cfg.hist == algorithm.cfg.goal_frames == 10
-                    assert algorithm.cfg.actor_relative_orientation and algorithm.cfg.recovery_enabled
+                    assert algorithm.policy.relative_orientation_dim and algorithm.cfg.recovery_enabled
                 assert algorithm.layout.num_joints == {"g1": 29, "synthetic": 5}[robot]
                 initial = [model.state_dict() for model in (algorithm.wm, algorithm.policy, algorithm.critic)]
                 initial = deepcopy(initial)
@@ -238,3 +238,31 @@ def test_custom_reward_scale_reaches_collection_and_bootstrap(tmp_path):
     assert actor_rows
     for row in actor_rows:
         assert row["Tracking/imagined_return"] == pytest.approx(row["Actor/reward_return"] / ceiling)
+
+
+def test_compatibility_checkpoint_preserves_live_reward_thresholds(tmp_path):
+    from dataclasses import replace
+    from mimic_baseline.tasks.supermimic.core.configuration import DEFAULT_MDP_CFG
+    from mimic_baseline.tasks.supermimic.runtime.configuration import checkpoint_runtime
+
+    reward = replace(DEFAULT_MDP_CFG.reward, term_height=.3, term_tilt=.6)
+    mdp = replace(DEFAULT_MDP_CFG, reward=reward)
+    trainer, _ = make_trainer(tmp_path, mdp_cfg=mdp)
+    path = tmp_path / "thresholds.pt"
+    trainer.save_checkpoint(path)
+    saved = torch.load(path, weights_only=False)
+    assert list(saved["config"]) == list(trainer.checkpointer.record)
+    assert (saved["config"]["term_height"], saved["config"]["term_tilt"]) == (.3, .6)
+    assert checkpoint_runtime(saved, "cpu").mdp == mdp
+
+    restored, _ = make_trainer(tmp_path, mdp_cfg=mdp)
+    restored.load_checkpoint(path)
+    snapshot = restored.checkpointer.checkpoint(restored.iteration, restored.step_accumulator)
+    assert_nested_equal(snapshot, saved)
+
+    fresh, _ = make_trainer(tmp_path, mdp_cfg=mdp)
+    rng = torch.get_rng_state(), random.getstate()
+    fresh.checkpointer.load_weights(path)
+    for name in ("policy", "wm", "critic"):
+        assert_nested_equal(getattr(fresh.algorithm, name).state_dict(), saved[name])
+    assert_nested_equal((torch.get_rng_state(), random.getstate()), rng)

@@ -5,6 +5,8 @@ from pathlib import Path
 import argparse
 import json
 
+from ..core.configuration import DEFAULT_MDP_CFG, MdpCfg
+from ..core.mdp_serialization import THRESHOLDS, checkpoint_mdp, update_mdp
 from ..learning.config import RunnerCfg
 from ..learning.config.serialization import legacy_bindings, saved_learning
 from ..learning.config.runner import update_learning, validate_learning
@@ -115,6 +117,17 @@ def task_config_values(path, parser):
             raise ValueError(f"Duplicate or invalid learning group {name}")
         learning.setdefault(name, {}).update(values)
 
+    mdp = payload.pop("mdp", {})
+    update_mdp(DEFAULT_MDP_CFG, mdp)
+    task_entries = payload.get("task", {})
+    if isinstance(task_entries, dict):
+        aliases = {name: task_entries.pop(name) for name in THRESHOLDS if name in task_entries}
+        if aliases.keys() & mdp.get("reward", {}).keys():
+            raise ValueError("Duplicate mdp reward threshold in task")
+        if aliases:
+            mdp["reward"] = {**mdp.get("reward", {}), **aliases}
+            update_mdp(DEFAULT_MDP_CFG, mdp)
+    values["mdp_overrides"] = mdp
     for section, entries in payload.items():
         if not isinstance(entries, dict):
             raise ValueError(f"Invalid section {section}")
@@ -183,12 +196,12 @@ class TaskCfg:
     max_delay: int = 4
     self_collisions: bool = True
     newton_velocity_limits: bool = False
-    term_height: float = 0.20
-    term_tilt: float = 0.8
 
 
 @dataclass(kw_only=True)
 class TrackingContractCfg(TaskCfg):
+    term_height: float
+    term_tilt: float
     hist: int
     goal_frames: int
     goal_mode: str
@@ -226,11 +239,13 @@ class RunConfig:
     data: DataCfg
     execution: ExecutionCfg
     relocated_assets: frozenset[str] = frozenset()
+    mdp: MdpCfg = DEFAULT_MDP_CFG
 
     def checkpoint_config(self):
         record = self.runner.to_legacy_dict()
         asset_fields = {key: getattr(self.data, key) for key in ("motion_file", "urdf", "robot_usd")}
-        for key, value in {**asdict(self.task), **asset_fields}.items():
+        thresholds = {key: getattr(self.mdp.reward, key) for key in THRESHOLDS}
+        for key, value in {**asdict(self.task), **thresholds, **asset_fields}.items():
             if key in self.relocated_assets or (key in record and record[key] != value):
                 record[key] = value
         return record
@@ -239,6 +254,8 @@ class RunConfig:
         alg = self.runner.algorithm
         return TrackingContractCfg(
             **asdict(self.task),
+            term_height=self.mdp.reward.term_height,
+            term_tilt=self.mdp.reward.term_tilt,
             hist=alg.hist,
             goal_frames=alg.goal_frames,
             goal_mode=alg.goal_mode,
@@ -266,6 +283,7 @@ def checkpoint_runtime(checkpoint, device):
         ExecutionCfg(
             backend, checkpoint.get("provenance", {}).get("small_model", False)
         ),
+        mdp=checkpoint_mdp(checkpoint),
     )
 
 
@@ -279,7 +297,12 @@ def checkpoint_task(checkpoint, effective=None):
     return TaskCfg(**{f.name: getattr(historical, f.name) for f in fields(TaskCfg)})
 
 
-def resolve_run(args, locations, checkpoint=None):
+def resolve_run(args, locations, checkpoint=None, *, weights_checkpoint=None):
+    source = checkpoint if checkpoint is not None else weights_checkpoint
+    base = checkpoint_mdp(source) if source is not None else DEFAULT_MDP_CFG
+    mdp = update_mdp(base, getattr(args, "mdp_overrides", {}))
+    if source is not None and mdp != base:
+        raise ValueError("Requested mdp settings differ from checkpoint")
     backend = resolve_backend(args.backend, checkpoint)
     if args.newton_velocity_limits and backend != "newton":
         raise ValueError("--newton-velocity-limits requires --backend newton")
@@ -363,10 +386,6 @@ def resolve_run(args, locations, checkpoint=None):
                 update_learning(runner, {group: {name: value}})
             else:
                 setattr(runner, name, value)
-        runner.algorithm = replace(
-            runner.algorithm,
-            actor_relative_orientation=runner.actor.use_relative_orientation,
-        )
         if args.save_every is None:
             runner.save_every = runner.iterations
     validate_learning(runner)
@@ -395,7 +414,7 @@ def resolve_run(args, locations, checkpoint=None):
             if f.name not in ("backend", "small_model")
         },
     )
-    return RunConfig(task, runner, data, execution, frozenset(locations) & {"urdf", "robot_usd", "motion_file"})
+    return RunConfig(task, runner, data, execution, frozenset(locations) & {"urdf", "robot_usd", "motion_file"}, mdp)
 
 
 from ..learning.networks.factory import build_models, build_g1_models

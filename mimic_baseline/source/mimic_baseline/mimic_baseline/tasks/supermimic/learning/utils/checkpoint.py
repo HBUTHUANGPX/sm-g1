@@ -17,6 +17,7 @@ from typing import Any
 import torch
 
 from ...core.action_bounds import ACTION_LIMIT
+from ...core.mdp_serialization import THRESHOLDS, checkpoint_mdp, mdp_extension
 from ..config.serialization import historical_settings, saved_learning
 from .restore import check_rng, check_tensor, counter
 from mimic_baseline.tasks.supermimic.learning.modules.perception import (
@@ -85,6 +86,11 @@ class Checkpointer:
         module_keys = ("policy", "wm", "critic", "opt_policy", "opt_wm", "opt_critic", "perception")
         # The original flat ABI interleaves runner progress with learned state.
         modules = {key: state.pop(key) for key in module_keys if key in state}
+        mdp = self.algorithm.mdp.mdp_cfg
+        record = self.record.copy()
+        for name in THRESHOLDS:
+            if name in record:
+                record[name] = getattr(mdp.reward, name)
         checkpoint = {
             "robot_contract": self.contract_provider(),
             "format": ("supermimic-" + self.config['robot_name'].replace("_", "-") + "-v1"),
@@ -92,7 +98,7 @@ class Checkpointer:
             "iteration": iteration,
             **state,
             "step_accumulator": step_accumulator,
-            "config": self.record.copy(),
+            "config": record,
             "provenance": self.provenance,
             "environment_stats": self.environment_stats()
             if self.config['motion_sharding'] == "none"
@@ -100,6 +106,9 @@ class Checkpointer:
             # Keep the legacy rank-0 entry for existing checkpoint tooling.
             "rng": legacy_rng,
         }
+        extension = mdp_extension(mdp)
+        if extension:
+            checkpoint["mdp"] = extension
         if self.runner_cfg is not None:
             from ..config.serialization import learning_extension
             extension = learning_extension(self.runner_cfg, self.record, self.provenance.get("small_model", False))
@@ -184,6 +193,8 @@ class Checkpointer:
         buffers accompany the weights. Replay, RNG, samplers and clocks stay new.
         """
         checkpoint = torch.load(path, map_location=self.device, weights_only=False)
+        if checkpoint_mdp(checkpoint) != self.algorithm.mdp.mdp_cfg:
+            raise ValueError("Checkpoint mdp configuration differs")
         self.contract_validator(checkpoint, weights_only=True)
         if checkpoint.get("format") != (
             "supermimic-" + self.config['robot_name'].replace("_", "-") + "-v1"
@@ -228,6 +239,8 @@ class Checkpointer:
         self, path: str | os.PathLike[str], *, restore_rng: bool = True
     ) -> dict[str, Any]:
         checkpoint = torch.load(path, map_location=self.device, weights_only=False)
+        if checkpoint_mdp(checkpoint) != self.algorithm.mdp.mdp_cfg:
+            raise ValueError("Checkpoint mdp configuration differs")
         self.contract_validator(checkpoint, weights_only=False)
         if checkpoint.get("format") != (
             "supermimic-" + self.config['robot_name'].replace("_", "-") + "-v1"

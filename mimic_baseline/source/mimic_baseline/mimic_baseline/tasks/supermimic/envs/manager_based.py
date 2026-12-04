@@ -149,6 +149,8 @@ class SuperMimicRLEnv(ManagerBasedRLEnv):
         bind_observation_noise(cfg.observations, self.mdp.noise_cfg)
         if cfg.eval_mode:
             cfg.observations.supermimic_obs.enable_corruption = False
+        if getattr(cfg, "backend", "ovphysx") == "ovphysx":
+            cfg.scene.bind_ground_friction(self.mdp.domain_rand_cfg, eval_mode=cfg.eval_mode)
         self._configure_scene(cfg)
         super().__init__(cfg, **kwargs)
 
@@ -168,6 +170,7 @@ class SuperMimicRLEnv(ManagerBasedRLEnv):
             torso_id,
             eval_mode=self.cfg.eval_mode,
             layout=self.mdp.layout,
+            ranges=self.mdp.domain_rand_cfg,
             physics_manager=self.sim.physics_manager
             if getattr(self.cfg, "backend", None) == "newton"
             else None,

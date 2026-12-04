@@ -204,8 +204,8 @@ class SuperMimicSceneCfg(InteractiveSceneCfg):
         spawn=sim_utils.GroundPlaneCfg(
             usd_path=GROUND_PLANE_USD,
             physics_material=sim_utils.PhysxRigidBodyMaterialCfg(
-                static_friction=0.3,
-                dynamic_friction=0.3,
+                static_friction=DEFAULT_MDP_CFG.domain_randomization.friction[0],
+                dynamic_friction=DEFAULT_MDP_CFG.domain_randomization.friction[0],
                 restitution=0.0,
                 friction_combine_mode="max",
                 restitution_combine_mode="max",
@@ -220,6 +220,12 @@ class SuperMimicSceneCfg(InteractiveSceneCfg):
         prim_path="/World/skyLight",
         spawn=sim_utils.DomeLightCfg(color=(0.13, 0.13, 0.13), intensity=1000.0),
     )
+
+    def bind_ground_friction(self, ranges, *, eval_mode):
+        if not eval_mode:
+            material = self.ground.spawn.physics_material
+            material.static_friction = ranges.friction[0]
+            material.dynamic_friction = ranges.friction[0]
 
 
 @configclass

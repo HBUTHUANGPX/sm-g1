@@ -5,7 +5,8 @@ from collections.abc import Sequence
 import torch
 from torch import nn
 from ...contracts.layouts import TaskLayout
-from ...core.mdp import RELATIVE_ORIENTATION_DIM
+from ...core.action_bounds import clip_inference_action
+from ...core.mdp import RELATIVE_ORIENTATION_DIM, relative_root_orientation
 from ..networks.normalization import RunningNorm
 from ..config.networks import ActorCfg
 from ..networks.mlp import MLP, activation_type
@@ -121,3 +122,16 @@ class Policy(nn.Module):
         elif relative_orientation is not None:
             raise ValueError("this policy was built without relative_orientation")
         return self.decoder(torch.cat(parts, dim=-1))
+
+    @torch.no_grad()
+    def act_inference(
+        self, obs_hist, goal, *, state=None, reference=None,
+        perception=None, relative_orientation=None,
+    ) -> torch.Tensor:
+        """Return a bounded action using clean current orientation feedback."""
+        if self.relative_orientation_dim and relative_orientation is None:
+            if state is None or reference is None:
+                raise ValueError("relative_orientation or both state and reference are required")
+            relative_orientation = relative_root_orientation(state[1], reference.now.R)
+        action = self(obs_hist, goal, perception, relative_orientation=relative_orientation)
+        return clip_inference_action(action, self.action_limit)
