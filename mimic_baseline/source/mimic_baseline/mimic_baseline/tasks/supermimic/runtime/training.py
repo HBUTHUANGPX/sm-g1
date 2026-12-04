@@ -8,6 +8,7 @@ from ..core.recovery import recovery_provenance
 from ..envs.control_contract import control_signature
 from ..learning.algorithms.supermimic import SuperMimicAlgorithm
 from ..learning.config import RunnerCfg
+from ..learning.config.runner import validate_learning
 from ..learning.utils.checkpoint import Checkpointer
 from ..learning.utils.logger import TrainingLogger
 from ..learning.utils.profiler import Profiler
@@ -22,11 +23,14 @@ def training_components(env, buffer, mdp, world_model, policy, critic, unflatten
     production = isinstance(legacy, RunConfig)
     if production:
         cfg = legacy.runner
+        validate_learning(cfg)
         contract = legacy.contract_settings()
         record = legacy.checkpoint_config()
     else:
         legacy.validate()
         cfg = runner_cfg or RunnerCfg.from_legacy_config(legacy)
+        if runner_cfg is not None:
+            validate_learning(cfg)
         contract = legacy
         record = legacy.as_dict()
     device = torch.device(cfg.device)

@@ -345,3 +345,34 @@ def test_sparse_controller_uses_historical_defaults():
     run = checkpoint_runtime({"format":"supermimic-g1-v1","config":raw}, "cuda:0")
     assert run.task.actuator_type == TrainingConfig().actuator_type
     assert run.checkpoint_config() == raw
+
+
+def test_direct_runner_rejects_each_invalid_setting_before_allocation(monkeypatch):
+    from dataclasses import replace
+    import pytest
+    import torch
+    from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
+    from mimic_baseline.tasks.supermimic.learning.config import RunnerCfg
+    from mimic_baseline.tasks.supermimic.learning.config.runner import validate_learning
+    from mimic_baseline.tasks.supermimic.learning.networks import factory
+
+    base = RunnerCfg(device="cpu")
+    cases = [
+        replace(base, actor=replace(base.actor, hidden_dims=(-1,))),
+        replace(base, algorithm=replace(base.algorithm,
+            optim=replace(base.algorithm.optim, actor_betas=(1.2,.9)))),
+        replace(base, actor=replace(base.actor, use_relative_orientation=False)),
+        replace(base, critic=replace(base.critic, layer_norm=1)),
+        replace(base, replay={}),
+        replace(base, seed=False),
+    ]
+    layout = TaskLayout(5, (3, 0), 2)
+    rng = torch.get_rng_state()
+    monkeypatch.setattr(factory, "WorldModel", lambda **kwargs: pytest.fail("allocated before validation"))
+    monkeypatch.setattr(factory, "Policy", lambda *a, **kw: pytest.fail("allocated before validation"))
+    for cfg in cases:
+        for build in (validate_learning, lambda c: factory.build_models(c, layout=layout),
+                      lambda c: factory.build_policy(c, layout=layout)):
+            with pytest.raises(ValueError):
+                build(cfg)
+            assert torch.equal(rng, torch.get_rng_state())

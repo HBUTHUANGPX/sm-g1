@@ -1,7 +1,8 @@
 """Top-level structured runner settings."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field, fields, replace
+from dataclasses import dataclass, field, fields, is_dataclass, replace
+import math
 from .algorithm import ReplayCfg, SuperMimicAlgCfg
 from .networks import ActorCfg, CriticCfg, WorldModelCfg
 
@@ -55,9 +56,30 @@ def _replace_group(runner, group, changes):
             setattr(runner, name, value)
 
 
+def _validate_field(key, value, default, path):
+    name = f"{path}.{key}"
+    if isinstance(default, tuple):
+        if type(value) is not tuple or not value:
+            raise ValueError(f"Invalid {name}")
+        if key == "hidden_dims":
+            valid = all(type(width) is int and width > 0 for width in value)
+        else:
+            valid = len(value) == 2 and all(type(beta) in (float, int) and 0 <= beta < 1 for beta in value)
+        if not valid:
+            raise ValueError(f"Invalid {name}")
+    elif type(default) is float:
+        if type(value) not in (float, int) or not math.isfinite(value):
+            raise ValueError(f"Invalid {name}")
+    elif type(value) is not type(default):
+        raise ValueError(f"Invalid {name}")
+    elif is_dataclass(default):
+        for item in fields(default):
+            if item.init:
+                _validate_field(item.name, getattr(value, item.name), getattr(default, item.name), name)
+
+
 def update_learning(cfg, groups):
     """Apply typed native fields and reject ambiguous values before allocating models."""
-    import math
 
     for group, values in groups.items():
         if group not in (
@@ -78,23 +100,9 @@ def update_learning(cfg, groups):
             if key not in allowed:
                 raise ValueError(f"Unknown field {group}.{key}")
             default = getattr(type(owner)(), key)
-            if isinstance(default, tuple):
-                if not isinstance(value, (list, tuple)) or not value:
-                    raise ValueError(f"Invalid {group}.{key}")
-                if key == "hidden_dims":
-                    valid = all(type(x) is int and x > 0 for x in value)
-                else:
-                    valid = len(value) == 2 and all(
-                        type(x) in (float, int) and 0 <= x < 1 for x in value
-                    )
-                if not valid:
-                    raise ValueError(f"Invalid {group}.{key}")
+            if isinstance(default, tuple) and isinstance(value, list):
                 value = tuple(value)
-            elif type(default) is float:
-                if type(value) not in (float, int) or not math.isfinite(value):
-                    raise ValueError(f"Invalid {group}.{key}")
-            elif type(value) is not type(default):
-                raise ValueError(f"Invalid {group}.{key}")
+            _validate_field(key, value, default, group)
             changes[key] = value
         _replace_group(cfg, group, changes)
     actor_value = groups.get("actor", {}).get("use_relative_orientation")
@@ -113,8 +121,10 @@ def update_learning(cfg, groups):
 
 
 def validate_learning(cfg):
-    import math
 
+    _validate_field("runner", cfg, RunnerCfg(), "learning")
+    if cfg.actor.use_relative_orientation != cfg.algorithm.actor_relative_orientation:
+        raise ValueError("Actor and algorithm orientation settings differ")
     a, o = cfg.algorithm, cfg.algorithm.optim
     positive = (
         cfg.iterations,
