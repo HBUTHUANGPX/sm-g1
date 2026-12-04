@@ -99,8 +99,8 @@ uv run --with torch --with pytest --with numpy --with pyyaml --with gymnasium py
 python .github/check_repository.py
 ```
 
-The architecture test checks the metadata fields in the historical fingerprint
-record. Numerical regression tests compare model initialization, bounded training
+Architecture tests check canonical imports, registration and compatibility paths.
+Numerical regression tests compare model initialization, bounded training
 cycles, optimizer state and RNG against an isolated frozen Git revision. These
 CPU tests use tensor transitions. CLI/import checks use the real package initializer.
 
@@ -119,7 +119,7 @@ commits record results and documentation only. See [machine-readable evidence](r
 
 - Mac CPU: 45 passed. Windows CPU: 44 passed, one Git-only export test skipped
   because Git is absent there; export was tested on Mac/CI. GPU regression: 5 passed.
-- Original function/configuration contracts: 393 unchanged; two explicit evaluation-only exceptions retain their prior hashes and regression-test links in the contract manifest.
+- The original function/configuration check reported 393 unchanged contracts and two documented evaluation-only exceptions at that revision. Frozen numerical regressions now supersede the historical AST fingerprint checker.
 - Newton recovery environment: 64 environments, 205 finite steps; delay ticks
   0–4, upside-down resets, collision clearance, self-contact, probabilistic groups,
   protection boundary, evaluation termination and partial reset checks passed.
@@ -139,8 +139,8 @@ termination steps on six clips, by up to 3036 steps. Old versus reorganized
 source changed four clips, by up to 3169 steps. Thus these results do not establish
 bitwise trajectory parity or statistical equivalence; three evaluations are not
 a performance comparison. No success outcome changed, and no improvement is
-claimed. Numerical/manager method bodies and configuration classes remain
-protected by the original-source contracts. This task did not alter physics
+claimed. The original-source contracts guarded numerical/manager method bodies
+and configuration classes during that migration. That migration did not alter physics
 settings to force repeatability. No physical robot was tested.
 
 ## Multi-robot contracts

@@ -10,6 +10,9 @@ import torch
 from mimic_baseline.tasks.supermimic.core.rotations import mat_to_6d, yaw_mat
 
 
+GOAL_JOINT_VEL_SCALE = 0.1
+
+
 @dataclass
 class ReferenceState:
     p: torch.Tensor
@@ -78,7 +81,7 @@ class ReferenceBatch:
                     future.v_local,
                     future.w_local,
                     future.q[..., self.goal_indices if self.goal_indices is not None else slice(None, self.action_dim)],
-                    future.qd[..., self.goal_indices if self.goal_indices is not None else slice(None, self.action_dim)] * 0.1,
+                    future.qd[..., self.goal_indices if self.goal_indices is not None else slice(None, self.action_dim)] * GOAL_JOINT_VEL_SCALE,
                 ),
                 dim=-1,
             )
@@ -89,7 +92,7 @@ class ReferenceBatch:
             features = torch.cat(
                 (
                     future.q[..., self.goal_indices if self.goal_indices is not None else slice(None, self.action_dim)],
-                    future.qd[..., self.goal_indices if self.goal_indices is not None else slice(None, self.action_dim)] * 0.1,
+                    future.qd[..., self.goal_indices if self.goal_indices is not None else slice(None, self.action_dim)] * GOAL_JOINT_VEL_SCALE,
                     mat_to_6d(relative_rotation),
                 ),
                 dim=-1,

@@ -23,7 +23,7 @@ The clean profile uses an empty native termination manager, disabling both termi
 
 Every source clip must be present exactly once (40 total). Clean results additionally require the exact number of transitions derived from original CSV length after resampling, before motion padding. Shorter completed rows stop accumulating metrics at their own endpoint while other vectorized rows continue.
 
-Version 2 fixes the earlier evaluator's padded-end boundary: short clips could previously continue into appended frames. Historical results retain their old protocol and must not be compared as if the measurement definition were identical. Training and checkpoint parameter shapes are unchanged. The two permitted evaluation-related function changes are explicitly listed in `.github/g1-behavior-contract.json`; the other 393 original contracts remain checked.
+Version 2 fixes the earlier evaluator's padded-end boundary: short clips could previously continue into appended frames. Historical results retain their old protocol and must not be compared as if the measurement definition were identical. Training and checkpoint parameter shapes are unchanged. The historical migration recorded two evaluation-only source exceptions and 393 unchanged contracts. Frozen numerical regressions supersede that historical AST safeguard.
 
 Each profile writes `evaluation_manifest.json`, `runtime_profile.json`, `perclip.json`, `summary.json`, and its execution log. The checkpoint hash, iteration, protocol version, expected clips and effective delay are recorded. A clean trajectory reaching its end is **coverage, not tracking success**: a fallen robot may still run to the endpoint, so inspect tracking errors and return alongside the strict result.
 

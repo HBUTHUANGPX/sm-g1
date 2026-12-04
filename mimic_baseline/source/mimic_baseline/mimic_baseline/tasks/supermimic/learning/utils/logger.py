@@ -77,9 +77,6 @@ class JsonlLogger:
             self.swanlab = None
 
 
-__all__ = ["JsonlLogger", "reduce_pending", "scalar_metrics", "format_metrics"]
-
-
 class TrainingLogger:
     """Accumulate per-rank tensors until the runner reaches a logging boundary."""
 
@@ -243,3 +240,6 @@ class TrainingLogger:
         if is_main:
             printable = format_metrics(metrics)
             print(f"iteration {iteration} | {printable}", flush=True)
+
+
+__all__ = ["JsonlLogger", "TrainingLogger", "reduce_pending", "scalar_metrics", "format_metrics"]

@@ -12,7 +12,7 @@ metadata; see [robot onboarding](robot-onboarding.md).
 release. Its required `erp` and `geometry` implementations were not distributed,
 so registration did not make it runnable. The historical source and method
 fingerprints remain available at commit `53e214ebb32d31e10cfb7f36f4e4dc7e3141c410`;
-the contract manifest records retired fingerprints separately. This is an
+the historical contract manifest recorded retired fingerprints separately before the AST safeguard was superseded. This is an
 intentional retirement of an unsupported environment, not a replacement of the
 original ManagerBased lifecycle.
 
@@ -52,7 +52,7 @@ The non-ManagerBased `TrackingSim` implementation (`envs/legacy.py`) and its
 training/evaluation paths. This deliberately removes those two historical import
 paths; it does not replace them with a misleading alias to a different API.
 Source and fingerprints are retained at `4db3dfc5be379c256def9e3098fd11a6305e6797`
-and in the manifest's retired-contract section. Historical experiments can use
+and in the historical manifest's retired-contract section. Historical experiments can use
 that revision. `env_managed.py` continues to resolve to the original ManagerBased
 environment. The four old CLI wrappers remain; other root aliases are retired as described below.
 
@@ -66,9 +66,7 @@ The package root now contains only `__init__.py` and the required
 `env_managed.py` alias. The 32 other forwarding modules (including eight files
 under the old root `mdp/`) are removed. Existing code using these imports must
 switch to canonical modules; the historical map in `.github/g1-module-map.json`
-provides the replacements. It is retained unchanged for behavior fingerprint
-normalization, not runtime alias installation. No dynamic import shim hides the
-removed files elsewhere.
+provides the replacements. The map also supports canonical import checks. The retired paths have no dynamic import shim.
 
 Examples: `training` → `learning.trainer`, `buffer` → `learning.storage`,
 `g1` → `robots.g1.kinematics`, `g1_env` → `envs.configs.g1`, and
