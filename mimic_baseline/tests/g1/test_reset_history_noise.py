@@ -8,18 +8,15 @@ from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
 
 from mimic_baseline.tasks.supermimic.core.mdp import MDP
 from mimic_baseline.tasks.supermimic.core.configuration import DEFAULT_MDP_CFG
-from mimic_baseline.tasks.supermimic.learning.algorithms.operations.collection import CollectionOps
-from mimic_baseline.tasks.supermimic.learning.algorithms.operations.actor_critic import ActorCriticOps
+from mimic_baseline.tasks.supermimic.learning.algorithms import SuperMimicAlgorithm
 
 
 class HistoryCaptured(Exception):
     pass
 
 
-class Collector(CollectionOps):
-    @property
-    def pmg(self):
-        # Stop after the production history update, before policy/simulator work.
+class Collector(SuperMimicAlgorithm):
+    def _prepare_reference(self, state):
         raise HistoryCaptured
 
 
@@ -31,7 +28,7 @@ def noise_model():
 def initialize(history):
     trainer = SimpleNamespace(_as_state=lambda x: x,
                               _obs=lambda s, a, xi: s, mdp=noise_model())
-    return ActorCriticOps._initial_observation_history(trainer, history)
+    return SuperMimicAlgorithm._initial_observation_history(trainer, history)
 
 
 @pytest.mark.parametrize('hist', [1, 2, 10])
@@ -46,7 +43,7 @@ def test_imagined_history_matches_actual_collection_with_same_frame_noise(hist):
     torch.manual_seed(71)
     imagined = initialize(history)
 
-    collector = Collector()
+    collector = Collector.__new__(Collector)
     collector.physics_health = None
     collector.cuda_cache = SimpleNamespace(before_collection=lambda _: None)
     collector.iteration = 0
@@ -61,9 +58,10 @@ def test_imagined_history_matches_actual_collection_with_same_frame_noise(hist):
         ep_step = (ages - (12-time)).clamp_min(0)
         slot = (hist-1 - (ages-ep_step)).clamp_min(0)
         collector.env.ep_step = ep_step
-        collector.env.policy_observation = lambda: draws[torch.arange(4), slot]
+        from mimic_baseline.tasks.supermimic.learning.env.vec_env import ObservationBatch
+        collector.env.observe = lambda: ObservationBatch(None, None, None, ep_step, draws[torch.arange(4), slot])
         with pytest.raises(HistoryCaptured):
-            collector.collect(1)
+            collector.collect_step()
     torch.testing.assert_close(imagined, collector._obs_history, rtol=0, atol=0)
 
 

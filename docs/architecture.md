@@ -26,11 +26,11 @@ no new simulator abstraction or learning backend.
 | `cli/` | Argument parsing and application composition |
 | `validation/` | Contract-driven native checks plus retained G1-specific assertions |
 
-`Trainer` owns model, optimizer and training counters; ReplayBuffer owns storage/cache and application composition owns the environment. Its collection,
-world-model update, policy/critic update and checkpoint methods are grouped in
-single-purpose mixins; these are not alternative trainers. The original learning algorithm is retained; dimensions and named selections
-are supplied by explicit contracts. Configuration and logging can be
-imported on CPU without importing Isaac Lab or starting simulation.
+The model-based runner schedules collection, updates, logging, evaluation and checkpoints.
+Its SuperMimicAlgorithm owns the networks, optimizers, observation history and update counts.
+ReplayBuffer owns the ring and sampling caches. Runtime composition supplies the managed
+environment, ordered robot contract and checkpoint validation callbacks. The original
+Trainer constructor builds these owners for existing callers. The learning API imports on CPU.
 
 Dependency direction is CLI → runtime composition → environment/learning/data →
 core math. Simulator APIs belong to robot assets and environment modules. Keep
@@ -202,7 +202,7 @@ five-joint example. JSON configuration separates robot, data, task, algorithm,
 execution and evaluation responsibilities without a new framework.
 
 Checkpoints extend the ordered contract with task/control semantics and retain
-model state dictionaries and original Trainer ownership. Input/code digests are
+model state dictionaries and optimizer parameter ordering. Input/code digests are
 provenance rather than unconditional incompatibilities. Evaluation snapshots
 input identity before and after the shared rollout and across both profiles;
 changed data/assets fail the job. Full_clean explicitly transforms delay only.
@@ -216,4 +216,4 @@ See [the engineering acceptance record](results/2026-12-02-engineering.md).
 
 The shared TrackingEnvCfg selects the project-local pre-integration limiter for fresh Newton jobs. Robot descriptions continue to supply velocity bounds; no robot-specific Trainer branch is required. Full restores preserve historical physics. See [configuration and compatibility](newton-velocity-limits.md).
 
-Learning internals now use canonical networks, replay helpers, updates, and explicit cold-path boundaries. See [learning ownership and compatibility](learning-architecture.md) and the [fresh learning acceptance](results/2026-12-03-learning-restructure.md). Legacy imports are finite one-way exports; no second Trainer or Replay storage is introduced.
+See [learning ownership and compatibility](learning-architecture.md) for the current learner boundaries and [the December 3 acceptance report](results/2026-12-03-learning-restructure.md) for the earlier revision.

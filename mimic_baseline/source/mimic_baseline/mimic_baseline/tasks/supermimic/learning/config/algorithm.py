@@ -1,6 +1,5 @@
 """Structured algorithm and replay settings."""
 from dataclasses import dataclass, field
-from .networks import ActorCfg, CriticCfg, WorldModelCfg
 
 @dataclass(frozen=True)
 class OptimCfg:
@@ -8,6 +7,10 @@ class OptimCfg:
     lr_scale: float = 1.0
     lr_decay_iters: int = 250_000
     lr_floor: float = 0.03
+    actor_betas: tuple[float, float] = (0.9, 0.95)
+    critic_betas: tuple[float, float] = (0.9, 0.999)
+    world_model_betas: tuple[float, float] = (0.9, 0.999)
+    actor_grad_value_clip: float = 0.1
     max_grad_norm: float = 1.0
 
 @dataclass(frozen=True)
@@ -17,6 +20,12 @@ class ReplayCfg:
 
 @dataclass(frozen=True)
 class SuperMimicAlgCfg:
+    goal_mode: str = "reference"
+    recovery_enabled: bool = False
+    actor_relative_orientation: bool = True
+    actor_recompute: str = "policy"
+    bound_bootstrap_value: bool = True
+    num_envs: int = 4096
     utd: float = 0.4
     horizon: int = 32
     hist: int = 10

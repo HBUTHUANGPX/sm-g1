@@ -1,5 +1,9 @@
 """Structured network settings layered over the legacy training ABI."""
+from collections.abc import Mapping
 from dataclasses import dataclass
+import math
+
+from ...core.action_bounds import ACTION_LIMIT
 
 @dataclass(frozen=True)
 class ActorCfg:
@@ -9,6 +13,17 @@ class ActorCfg:
     layer_norm: bool = False
     output_weight_scale: float = 0.01
     use_relative_orientation: bool = True
+    action_limit: float = ACTION_LIMIT
+
+    def __post_init__(self) -> None:
+        if isinstance(self.action_limit, bool) or not math.isfinite(self.action_limit) or self.action_limit <= 0:
+            raise ValueError("actor action_limit must be finite and positive")
+
+def checkpoint_action_limit(snapshot: Mapping) -> float:
+    """Read the optional actor setting from current and legacy snapshots."""
+    saved_actor = snapshot.get("learning", {}).get("actor", {})
+    return ActorCfg(action_limit=saved_actor.get("action_limit", ACTION_LIMIT)).action_limit
+
 
 @dataclass(frozen=True)
 class CriticCfg:

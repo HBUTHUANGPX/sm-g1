@@ -86,7 +86,7 @@ def assert_nested_equal(a, b):
 def test_supported_learning_imports_do_not_start_simulator():
     code = """
 import sys
-from mimic_baseline.tasks.supermimic.learning.models import RunningNorm, WorldModel, RecurrentWorldModel, Policy, DepthPolicy, Critic, HeightCritic
+from mimic_baseline.tasks.supermimic.learning import RunningNorm, WorldModel, RecurrentWorldModel, Policy, DepthPolicy, Critic, HeightCritic
 from mimic_baseline.tasks.supermimic.learning.storage import ReplayBuffer
 from mimic_baseline.tasks.supermimic.learning.trainer import Trainer
 from mimic_baseline.tasks.supermimic.runtime.configuration import build_models, build_g1_models
@@ -97,15 +97,9 @@ assert not any(k.startswith(("isaaclab", "omni.", "newton")) for k in sys.module
 
 def test_serialized_config_defaults_and_checkpoint_schema_preserved():
     from mimic_baseline.tasks.supermimic.learning.config import TrainingConfig
-    from mimic_baseline.tasks.supermimic.learning.utils.checkpoint import CheckpointOps
-    import inspect
     old = baseline_module("learning/config.py")
     current = TrainingConfig().as_dict()
     legacy = old.TrainingConfig().as_dict()
     assert current.keys() == legacy.keys()
     for key in ("robot_name", "hist", "goal_frames", "wm_target_mode", "recovery_enabled"):
         assert current[key] == legacy[key]
-    old_module = baseline_module("learning/checkpoint.py")
-    old_checkpoint = old_module.CheckpointMixin
-    for name in ("checkpoint", "save_checkpoint", "load_checkpoint", "load_weights"):
-        assert inspect.signature(getattr(CheckpointOps, name)) == inspect.signature(getattr(old_checkpoint, name))

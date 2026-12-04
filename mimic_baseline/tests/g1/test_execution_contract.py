@@ -37,7 +37,8 @@ def test_full_restore_restores_saved_python_rng(tmp_path, monkeypatch):
     from types import SimpleNamespace
     import torch
     from mimic_baseline.tasks.supermimic.runtime.configuration import build_models
-    from mimic_baseline.tasks.supermimic.learning.utils.checkpoint import CheckpointOps
+    from mimic_baseline.tasks.supermimic.learning.utils.checkpoint import Checkpointer
+    from mimic_baseline.tasks.supermimic.learning.algorithms import SuperMimicAlgorithm
     spec,layout,cfg,control=fixture()
     cfg.device="cpu"
     cfg.newton_velocity_limits=False  # This fixture represents a pre-execution-contract checkpoint.
@@ -57,12 +58,16 @@ def test_full_restore_restores_saved_python_rng(tmp_path, monkeypatch):
         path=tmp_path/"saved.pt";torch.save(saved,path)
         random.seed(42)
         monkeypatch.setattr("mimic_baseline.tasks.supermimic.envs.control_contract.control_signature",lambda env: {})
-        target=SimpleNamespace(device=torch.device("cpu"),cfg=cfg,mdp=SimpleNamespace(kin=SimpleNamespace(spec=spec)),
-            layout=layout,env=SimpleNamespace(),perception=None,wm=wm,policy=policy,critic=critic,
-            opt_wm=opts[0],opt_policy=opts[1],opt_critic=opts[2],sampler=None,distributed=None,
-            cuda_cache=SimpleNamespace(reset_clock=lambda: None))
-        CheckpointOps.load_checkpoint(target,path)
-        assert random.random()==expected
-        assert target.iteration==2 and target.optimizer_steps==6
+        algorithm = SuperMimicAlgorithm.__new__(SuperMimicAlgorithm)
+        algorithm.device = torch.device("cpu")
+        algorithm.wm, algorithm.policy, algorithm.critic = wm, policy, critic
+        algorithm.opt_wm, algorithm.opt_policy, algorithm.opt_critic = opts
+        algorithm.distributed = algorithm.sampler = None
+        algorithm.cuda_cache = SimpleNamespace(reset_clock=lambda: None)
+        checkpointer = Checkpointer(algorithm, cfg.as_dict(), {}, lambda: {},
+            lambda ck, **kw: validate_robot_contract(ck, spec, layout, config=cfg, control={}, **kw), lambda: {}, lambda state: None)
+        restored = checkpointer.load_checkpoint(path)
+        assert random.random() == expected
+        assert restored["iteration"] == 2 and algorithm.optimizer_steps == 6
     finally:
         random.setstate(initial)

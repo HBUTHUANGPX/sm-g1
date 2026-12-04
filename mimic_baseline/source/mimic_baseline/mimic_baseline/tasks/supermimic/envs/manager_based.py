@@ -14,7 +14,7 @@ from isaaclab.managers import TerminationTermCfg
 
 from mimic_baseline.assets import ASSET_DIR
 
-from mimic_baseline.tasks.supermimic.core.action_bounds import clip_action
+from mimic_baseline.tasks.supermimic.core.action_bounds import ACTION_LIMIT, clip_action
 
 from mimic_baseline.tasks.supermimic.envs.actuators import (
     SuperMimicDelayedPDActuator,
@@ -51,6 +51,7 @@ from mimic_baseline.tasks.supermimic.envs.managers import (
 
 
 class SuperMimicRLEnv(ManagerBasedRLEnv):
+    action_limit: float = ACTION_LIMIT
     cfg: SuperMimicEnvCfg
 
     def __init__(
@@ -230,7 +231,7 @@ class SuperMimicRLEnv(ManagerBasedRLEnv):
         return self._reward_terms
 
     def step(self, action):
-        action = clip_action(action)
+        action = clip_action(action, self.action_limit)
         self._post_state = None
         self._post_bodies = None
         self._tracking_errors = None

@@ -13,7 +13,7 @@ def fixture(tmp_path):
     import numpy as np
     from dataclasses import asdict
     from mimic_baseline.tasks.supermimic.learning.config import TrainingConfig
-    from mimic_baseline.tasks.supermimic.learning.models import Policy
+    from mimic_baseline.tasks.supermimic.learning import Policy
 
     data = tmp_path / "data"
     (data / "lafan1_g1").mkdir(parents=True)

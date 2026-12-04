@@ -56,18 +56,21 @@ def test_training_window_keeps_original_calls_and_measures_final_save():
     assert hasattr(module, 'run_training_window'), 'Training window hook is missing'
     events = []
     now = [0.0]
-    class Trainer:
-        iteration = 100
+    class Algorithm:
         def collect(self, count):
             events.append(('collect', count))
             now[0] += count
-        def _set_lr(self, iteration):
+        def set_lr(self, iteration):
             events.append(('lr', iteration))
+    class Trainer:
+        iteration = 100
+        algorithm = Algorithm()
+
         def train(self):
-            self.collect(10)
+            self.algorithm.collect(10)
             for i in range(100, 103):
-                self._set_lr(i)
-                self.collect(2)
+                self.algorithm.set_lr(i)
+                self.algorithm.collect(2)
                 self.iteration = i + 1
             now[0] += 7  # Original final checkpoint serialization belongs to last iteration.
     trainer = Trainer()
@@ -84,8 +87,8 @@ def test_training_window_keeps_original_calls_and_measures_final_save():
     assert ('start', 101) in events
     assert ('finish', 103) in events
     assert [x for x in events if x[0] == 'lr'] == [('lr', 100), ('lr', 101), ('lr', 102)]
-    assert '_set_lr' not in trainer.__dict__
-    assert 'collect' not in trainer.__dict__
+    assert 'set_lr' not in trainer.algorithm.__dict__
+    assert 'collect' not in trainer.algorithm.__dict__
 
 
 def test_training_window_restores_instance_overrides_after_failure():
@@ -93,19 +96,19 @@ def test_training_window_restores_instance_overrides_after_failure():
     from mimic_baseline.tasks.supermimic.cli.profile_runtime import run_training_window
     collect = lambda count: None
     set_lr = lambda iteration: None
-    trainer = SimpleNamespace(iteration=8, collect=collect, _set_lr=set_lr)
+    trainer = SimpleNamespace(iteration=8, algorithm=SimpleNamespace(collect=collect, set_lr=set_lr))
     finished = []
     timing = {}
     def train(instance):
-        instance.collect(4)
-        instance._set_lr(8)
+        instance.algorithm.collect(4)
+        instance.algorithm.set_lr(8)
         raise RuntimeError('training failure')
     with pytest.raises(RuntimeError, match='training failure'):
         run_training_window(trainer, train, {}, warmup_iterations=0, timing=timing,
                             start=lambda: None, finish=lambda: finished.append(True),
                             synchronize=lambda: None, clock=lambda: 0)
-    assert trainer.collect is collect
-    assert trainer._set_lr is set_lr
+    assert trainer.algorithm.collect is collect
+    assert trainer.algorithm.set_lr is set_lr
     assert finished == [True]
     assert timing['measured_training_iterations'] == 0
 
@@ -144,7 +147,9 @@ def test_training_health_checks_observe_and_restore():
     import torch
     from mimic_baseline.tasks.supermimic.cli.profile_runtime import training_health_checks
 
-    class Trainer:
+    from types import SimpleNamespace
+
+    class Algorithm:
         _obs_history = None
         def collect(self, count):
             self._obs_history = torch.ones(2, 3, 1)
@@ -153,17 +158,19 @@ def test_training_health_checks_observe_and_restore():
         @staticmethod
         def _clip_gradient_norm(stage, modules):
             return torch.tensor(2.0)
-        def _accumulate(self, metrics, **kwargs):
+    class Logger:
+        def accumulate(self, metrics, **kwargs):
             return 'unchanged'
-    trainer, result = Trainer(), {}
+    trainer, result = SimpleNamespace(algorithm=Algorithm(), logger=Logger()), {}
     with training_health_checks(trainer, result):
         history = dict(ep_step=torch.tensor([[0, 0, 1], [4, 5, 6]]),
                        observations=torch.tensor([[[1.], [1.], [2.]], [[3.], [4.], [5.]]]))
-        trainer.collect(1)
-        assert trainer._initial_observation_history(history) is history['observations']
-        assert trainer._clip_gradient_norm('actor update', None) == 2
-        assert trainer._accumulate({'Model/loss': torch.tensor(3.)}) == 'unchanged'
-    assert set(trainer.__dict__) == {"_obs_history"}
+        trainer.algorithm.collect(1)
+        assert trainer.algorithm._initial_observation_history(history) is history['observations']
+        assert trainer.algorithm._clip_gradient_norm('actor update', None) == 2
+        assert trainer.logger.accumulate({'Model/loss': torch.tensor(3.)}) == 'unchanged'
+    assert set(trainer.algorithm.__dict__) == {"_obs_history"}
+    assert vars(trainer.logger) == {}
     assert result["real_history_checks"] == 1
     assert result['passed'] and result['history']['padded_pairs'] == 1
     assert result['gradient_norms']['actor update']['max'] == 2
@@ -175,23 +182,24 @@ def test_training_health_checks_reject_invalid_values_and_restore(bad):
     import torch
     from types import SimpleNamespace
     from mimic_baseline.tasks.supermimic.cli.profile_runtime import training_health_checks
-    trainer = SimpleNamespace(
+    algorithm = SimpleNamespace(
         _initial_observation_history=lambda h: h['observations'],
         _clip_gradient_norm=lambda *a: torch.tensor(float('nan')),
-        _accumulate=lambda *a, **k: None,
         collect=lambda count: None,
     )
-    originals = dict(trainer.__dict__)
+    logger = SimpleNamespace(accumulate=lambda *a, **k: None)
+    trainer = SimpleNamespace(algorithm=algorithm, logger=logger)
+    originals = dict(algorithm.__dict__), dict(logger.__dict__)
     result = {}
     with pytest.raises((AssertionError, FloatingPointError)):
         with training_health_checks(trainer, result):
             if bad in ('padding', 'observation'):
-                trainer._initial_observation_history(dict(
+                trainer.algorithm._initial_observation_history(dict(
                     ep_step=torch.tensor([[0, 0]]),
                     observations=torch.tensor([[[1.], [2. if bad == 'padding' else float('inf')]]])))
             elif bad == 'loss':
-                trainer._accumulate({'Loss/actor': torch.tensor(float('nan'))})
+                trainer.logger.accumulate({'Loss/actor': torch.tensor(float('nan'))})
             else:
-                trainer._clip_gradient_norm('actor update', None)
-    assert trainer.__dict__ == originals
+                trainer.algorithm._clip_gradient_norm('actor update', None)
+    assert (vars(algorithm), vars(logger)) == originals
     assert not result['passed']

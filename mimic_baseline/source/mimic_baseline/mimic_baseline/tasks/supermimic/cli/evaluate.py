@@ -95,6 +95,8 @@ def preflight_inputs(saved, data_root):
             actor_relative_orientation=cfg.actor_relative_orientation,
             **kwargs,
         )
+        from ..learning.config.networks import checkpoint_action_limit
+        policy.action_limit = checkpoint_action_limit(saved)
         policy.load_state_dict(saved["policy"], strict=True)
     for relative in (
         "g1_description/g1_29dof_rev_1_0.urdf",
@@ -153,6 +155,8 @@ def preflight_normalized(saved, data_root, *, robot, motion_file, robot_urdf, ro
         kwargs={"hidden":(64,64)} if small else {}
         policy=Policy(motion.layout.obs_dim,motion.layout.goal_width(cfg.goal_mode)*cfg.goal_frames,
             hist=cfg.hist,layout=motion.layout,actor_relative_orientation=cfg.actor_relative_orientation,**kwargs)
+        from ..learning.config.networks import checkpoint_action_limit
+        policy.action_limit = checkpoint_action_limit(saved)
         policy.load_state_dict(saved["policy"],strict=True)
     return dict(zip(motion.names,(motion.original_clip_len-1).tolist()))
 

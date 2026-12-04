@@ -32,6 +32,19 @@ class TensorTransitionEnv:
         # carries a real offset during collection, fitting, and actor rollout.
         tilt = state[1].new_tensor([[1., 0., 0.], [0., .8, -.6], [0., .6, .8]])
         return (state[0], state[1] @ tilt, *state[2:])
+    def observe(self):
+        from mimic_baseline.tasks.supermimic.learning.env.vec_env import ObservationBatch
+        return ObservationBatch(self.state(), self.a_prev, self.xi, self.ep_step)
+
+    def set_action_limit(self, value):
+        self.action_limit = value
+
+    def state_dict(self):
+        return {}
+
+    def load_state_dict(self, state):
+        assert state == {}
+
     def reference_address(self):return self.motion.clip_id[self.frame],self.frame-self.motion.clip_start[self.motion.clip_id[self.frame]]
     def reference_batch(self):
         return self.mdp.reference.sample(*self.reference_address())
@@ -74,14 +87,15 @@ def g1_fixture_urdf(directory, spec):
 
 
 def make_trainer(tmp_path, *, robot="synthetic", historical=False, device="cpu",
-                 saved_config=None, small_model=True, recovery=False, mdp_cfg=None):
+                 saved_config=None, small_model=True, recovery=False, mdp_cfg=None,
+                 sensor_factory=None, sensor_arch=None, actor=None):
     # Resolve every production dependency inside the selected package context.
     def module(name):
         return import_module(PREFIX + name)
 
     paths, urdf, _ = module("robots.synthetic").write_inputs(tmp_path)
     preset = module("robots.registry").get_robot(robot)
-    if robot == "g1":
+    if robot in ("g1", "rx_p2"):
         spec = preset.specification()
         urdf = g1_fixture_urdf(tmp_path, spec)
         for path in paths:
@@ -110,19 +124,26 @@ def make_trainer(tmp_path, *, robot="synthetic", historical=False, device="cpu",
                    **({"mdp_cfg": mdp_cfg} if mdp_cfg is not None else {}))
     env = TensorTransitionEnv(mdp, core.flatten_state)
     build_models = module("runtime.configuration").build_models
-    wm,policy,critic=build_models(cfg,layout=mdp.layout,small_model=small_model)
+    if actor is not None:
+        build_models = module("learning.networks.factory").build_models
+    wm,policy,critic=build_models(cfg,layout=mdp.layout,small_model=small_model, **({"actor": actor} if actor else {}))
     buffer_cls=module("learning.replay" if historical else "learning.storage").ReplayBuffer
     buffer=buffer_cls(32,2,device,layout=mdp.layout,recovery_enabled=cfg.recovery_enabled)
     records=[]
     logger=SimpleNamespace(log=lambda metrics,iteration:records.append((iteration,{k:v for k,v in metrics.items() if not k.startswith(("Performance/","Memory/"))})))
+    options = {}
+    if sensor_factory is not None:
+        wm, policy, critic, buffer, env, options = sensor_factory(
+            module, historical, cfg, mdp, env, sensor_arch,
+        )
     trainer=module("learning.trainer").Trainer(env,buffer,motion,mdp,wm,policy,critic,
                 partial(core.unflatten_state,layout=mdp.layout),partial(core.normalize_xi,layout=mdp.layout),cfg,logger=logger,
-                provenance={"small_model": small_model})
+                provenance={"small_model": small_model}, **options)
     return trainer,records
 
 def test_cold_path_modules_are_explicit():
-    assert importlib.util.find_spec("mimic_baseline.tasks.supermimic.learning.metrics"), "metrics boundary missing"
-    from mimic_baseline.tasks.supermimic.learning.checkpoint import atomic_checkpoint
+    assert importlib.util.find_spec("mimic_baseline.tasks.supermimic.learning.utils.logger"), "metrics boundary missing"
+    from mimic_baseline.tasks.supermimic.learning.utils.checkpoint import atomic_checkpoint
     assert callable(atomic_checkpoint)
 
 @pytest.mark.parametrize("device", ["cpu", pytest.param("cuda:0", marks=pytest.mark.skipif(
@@ -135,23 +156,27 @@ def test_training_cycle_and_logging_rng_parity(tmp_path, device, robot, recovery
             with frozen_imports() if historical else nullcontext():
                 torch.manual_seed(23);random.seed(23)
                 t,records=make_trainer(tmp_path,robot=robot,historical=historical,device=device,recovery=recovery)
+                algorithm = t if historical else t.algorithm
                 if recovery:
-                    assert t.cfg.hist == t.cfg.goal_frames == 10
-                    assert t.cfg.actor_relative_orientation and t.cfg.recovery_enabled
-                assert t.layout.num_joints == {"g1": 29, "synthetic": 5}[robot]
-                initial = [model.state_dict() for model in (t.wm, t.policy, t.critic)]
+                    assert algorithm.cfg.hist == algorithm.cfg.goal_frames == 10
+                    assert algorithm.cfg.actor_relative_orientation and algorithm.cfg.recovery_enabled
+                assert algorithm.layout.num_joints == {"g1": 29, "synthetic": 5}[robot]
+                initial = [model.state_dict() for model in (algorithm.wm, algorithm.policy, algorithm.critic)]
                 initial = deepcopy(initial)
                 initial_rng = torch.get_rng_state()
-                t.train();t._log();t._log(final=True)
-                checkpoint=t.checkpoint()
+                t.train()
+                log = t._log if historical else t.log
+                log()
+                log(final=True)
+                checkpoint = t.checkpoint() if historical else t.checkpointer.checkpoint(t.iteration, t.step_accumulator)
                 assert checkpoint["iteration"] == 2
-                assert checkpoint["transitions"] >= t.cfg.num_envs * t.cfg.warmup_steps
+                assert checkpoint["transitions"] >= algorithm.cfg.num_envs * (t.cfg.warmup_steps if historical else t.cfg.replay.warmup_steps)
                 for key in ("opt_wm", "opt_policy", "opt_critic"):
                     steps = [row["step"].item() for row in checkpoint[key]["state"].values()]
                     assert steps and min(steps) == max(steps) == 2
 
                 results.append((initial,initial_rng,checkpoint,records,torch.get_rng_state(),random.getstate(),
-                                [p.grad for model in (t.wm,t.policy,t.critic) for p in model.parameters()]))
+                                [p.grad for model in (algorithm.wm,algorithm.policy,algorithm.critic) for p in model.parameters()]))
         assert_nested_equal(results[0],results[1])
 
 def test_resume_and_weights_only_preserve_distinct_semantics(tmp_path):
@@ -166,22 +191,22 @@ def test_resume_and_weights_only_preserve_distinct_semantics(tmp_path):
     restored, small_model = import_module(PREFIX + "runtime.configuration").restore_run_config(saved, {})
     assert small_model is True
     resumed,_=make_trainer(tmp_path,robot="g1",saved_config=restored,small_model=small_model);resumed.load_checkpoint(path)
-    restored_checkpoint = resumed.checkpoint()
+    restored_checkpoint = resumed.checkpointer.checkpoint(resumed.iteration, resumed.step_accumulator)
     for key in ("config", "wm", "policy", "critic", "opt_policy", "opt_wm", "opt_critic",
                 "optimizer_steps", "transitions", "rng"):
         assert_nested_equal(restored_checkpoint[key], saved[key])
-    assert resumed.iteration==2 and resumed.buffer.size==0
+    assert resumed.iteration==2 and resumed.algorithm.buffer.size==0
     assert torch.equal(torch.get_rng_state(),saved["rng"]["torch"])
     fresh,_=make_trainer(tmp_path,robot="g1",saved_config=restored,small_model=small_model);rng=torch.get_rng_state().clone()
-    fresh.load_weights(path)
-    assert fresh.iteration==fresh.optimizer_steps==fresh.buffer.size==0
+    fresh.checkpointer.load_weights(path)
+    assert fresh.iteration==fresh.algorithm.optimizer_steps==fresh.algorithm.buffer.size==0
     for name in ("policy", "critic", "wm"):
-        assert getattr(fresh, "opt_" + name).state_dict()["state"] == {}
-        assert_nested_equal(getattr(fresh, name).state_dict(), saved[name])
+        assert getattr(fresh.algorithm, "opt_" + name).state_dict()["state"] == {}
+        assert_nested_equal(getattr(fresh.algorithm, name).state_dict(), saved[name])
     assert torch.equal(torch.get_rng_state(),rng)
-    resumed.cfg.iterations=3;before=resumed.transitions
+    resumed.cfg.iterations=3;before=resumed.algorithm.transitions
     resumed.train()
-    assert resumed.iteration==3 and resumed.transitions>=before+2*resumed.cfg.warmup_steps
+    assert resumed.iteration==3 and resumed.algorithm.transitions>=before+2*resumed.cfg.replay.warmup_steps
 
 
 def test_trainer_uses_explicit_algorithm_composition_without_god_protocols():
@@ -198,12 +223,11 @@ def test_custom_reward_scale_reaches_collection_and_bootstrap(tmp_path):
     reward = replace(DEFAULT_MDP_CFG.reward, w_body_pos=6.0)
     mdp_cfg = replace(DEFAULT_MDP_CFG, reward=reward)
     trainer, logs = make_trainer(tmp_path, mdp_cfg=mdp_cfg)
-    trainer.cfg.horizon = 1
-    trainer.cfg.bound_bootstrap_value = True
+    trainer.algorithm.cfg = replace(trainer.algorithm.cfg, horizon=1, bound_bootstrap_value=True)
     ceiling = reward.max_step_reward(mdp_cfg.timing)
     assert ceiling == .2
-    upper = ceiling / (1 - trainer.cfg.gamma)
-    torch.testing.assert_close(trainer._bootstrap_value(torch.tensor([upper * 2])), torch.tensor([upper]))
+    upper = ceiling / (1 - trainer.algorithm.cfg.gamma)
+    torch.testing.assert_close(trainer.algorithm._bootstrap_value(torch.tensor([upper * 2])), torch.tensor([upper]))
     trainer.train()
     records = [row for _, row in logs if "Train/reward" in row]
     assert records

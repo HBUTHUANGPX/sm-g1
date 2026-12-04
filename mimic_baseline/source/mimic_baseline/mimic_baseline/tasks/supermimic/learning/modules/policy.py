@@ -11,7 +11,7 @@ from ..config.networks import ActorCfg
 from ..networks.mlp import MLP, activation_type
 
 class Policy(nn.Module):
-    """Motion encoder and shared deterministic 27-action decoder."""
+    """Motion encoder and shared deterministic decoder sized by the robot action layout."""
 
     def __init__(
         self,
@@ -38,6 +38,7 @@ class Policy(nn.Module):
                 f"perception_dim must be non-negative, got {perception_dim}"
             )
         self.layout = layout
+        self.action_limit = cfg.action_limit
         self.action_dim = self.layout.action_dim
         self.obs_dim = int(obs_dim)
         self.goal_dim = int(goal_dim)

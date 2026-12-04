@@ -312,6 +312,8 @@ def run_evaluate(args, cfg, managed, env, motion, mdp, policy, kin):
     )
     from mimic_baseline.tasks.supermimic.envs.control_contract import control_signature
     validate_robot_contract(ck, kin.spec, mdp.layout, config=cfg, control=control_signature(managed), evaluation_profile=args.evaluation_profile)
+    from ..learning.config.networks import checkpoint_action_limit
+    policy.action_limit = managed.action_limit = checkpoint_action_limit(ck)
     policy.load_state_dict(ck["policy"])
     policy.eval()
     from mimic_baseline.tasks.supermimic.evaluation import (
@@ -420,7 +422,7 @@ def run_train(args, cfg, env, motion, mdp, wm, policy, critic, urdf, usd):
     if args.resume:
         trainer.load_checkpoint(args.resume)
     if args.init_weights:
-        trainer.load_weights(args.init_weights)
+        trainer.checkpointer.load_weights(args.init_weights)
     trainer.train()
     assert trainer.iteration == cfg.iterations
     for model in (wm, policy, critic):

@@ -6,8 +6,8 @@ import pytest
 import torch
 
 from test_learning_contracts import PREFIX, assert_nested_equal, frozen_imports
-def model_snapshot(joints):
-    models = import_module(PREFIX + "learning.models")
+def model_snapshot(joints, *, historical=False):
+    models = import_module(PREFIX + ("learning.models" if historical else "learning"))
     layout_type = import_module(PREFIX + "contracts.layouts").TaskLayout
     layout = (layout_type(29, tuple(range(29)), 14) if joints == 29
               else layout_type(5, (3, 0, 4, 1), 6))
@@ -48,7 +48,7 @@ def model_snapshot(joints):
 @pytest.mark.parametrize("joints", [5, 29])
 def test_fixed_seed_initialization_and_forward_backward_snapshot(joints):
     with frozen_imports():
-        expected = model_snapshot(joints)
+        expected = model_snapshot(joints, historical=True)
     assert_nested_equal(expected, model_snapshot(joints))
 
 

@@ -4,7 +4,7 @@ import importlib.util
 import pytest
 import torch
 from test_learning_contracts import baseline_module, assert_nested_equal, frozen_imports
-from mimic_baseline.tasks.supermimic.learning import models
+from mimic_baseline.tasks.supermimic import learning as models
 
 def test_canonical_network_modules_available():
     assert importlib.util.find_spec("mimic_baseline.tasks.supermimic.learning.networks"), "network ownership package missing"

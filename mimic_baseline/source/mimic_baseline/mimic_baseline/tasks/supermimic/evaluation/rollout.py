@@ -9,7 +9,7 @@ from typing import Any
 import torch
 
 
-from mimic_baseline.tasks.supermimic.core.action_bounds import clip_action
+from mimic_baseline.tasks.supermimic.core.action_bounds import ACTION_LIMIT, clip_action
 
 
 from mimic_baseline.tasks.supermimic.core.mdp import flatten_state, unflatten_state
@@ -196,7 +196,7 @@ def evaluate_tracking(
                 raise FloatingPointError(
                     "Nonfinite policy action during rollout export"
                 )
-            action = clip_action(raw_action)
+            action = clip_action(raw_action, getattr(policy, "action_limit", ACTION_LIMIT))
             action = action.masked_fill(~active.unsqueeze(-1), 0.0)
 
             if (
