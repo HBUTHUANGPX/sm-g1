@@ -15,7 +15,7 @@ from mimic_baseline.tasks.supermimic.core.action_bounds import clip_action
 from mimic_baseline.tasks.supermimic.core.mdp import flatten_state, unflatten_state
 
 
-from mimic_baseline.tasks.supermimic.data.motion import CONTROL_DT
+from mimic_baseline.tasks.supermimic.core.configuration import DEFAULT_MDP_CFG
 
 
 from mimic_baseline.tasks.supermimic.data.reference import (
@@ -33,7 +33,7 @@ from .constants import (
     PUSH_FINAL_DWELL_STEPS,
     METRIC_KEYS,
 )
-from .metrics import _step_metrics, normalized_clip_return
+from .metrics import _max_step_reward, _step_metrics, normalized_clip_return
 from .reporting import motion_category
 
 
@@ -144,7 +144,7 @@ def evaluate_tracking(
             flatten_state(reference.now.state),
             reference_frames(reference),
             env.ep_step,
-            control_dt=CONTROL_DT,
+            control_dt=DEFAULT_MDP_CFG.timing.control_dt,
         )
     active = torch.ones((env.N,), dtype=torch.bool, device=trial_starts.device)
     first_termination = torch.zeros_like(active)
@@ -244,7 +244,7 @@ def evaluate_tracking(
 
             # Record rollout state if requested
             if record_rollouts and rollout_data_raw is not None:
-                current_state = unflatten_state(executed["s1"], **({"layout": mdp.layout} if hasattr(mdp, "layout") else {}))
+                current_state = unflatten_state(executed["s1"], layout=catalog.layout)
                 root_pos, root_R, root_v, root_w, q, qd = current_state
                 # Stay on device; a single batched copy happens after the rollout.
                 rollout_data_raw["root_pos"].append(root_pos)
@@ -258,7 +258,7 @@ def evaluate_tracking(
                 executed,
                 reference,
                 executed.get("terms", {}),
-                layout=getattr(mdp, "layout", None),
+                layout=catalog.layout,
             )
             for key in METRIC_KEYS:
                 metric_sums[key].add_(torch.where(was_active, metrics[key], 0.0))
@@ -274,7 +274,7 @@ def evaluate_tracking(
                 )
             else:
                 boundary = steps >= max_recovery_steps
-                actual = unflatten_state(executed["s1"], **({"layout": mdp.layout} if hasattr(mdp, "layout") else {}))
+                actual = unflatten_state(executed["s1"], layout=catalog.layout)
                 upright = actual[1][..., 2, 2] >= PUSH_UPRIGHT_THRESHOLD
                 height_ok = (
                     actual[0][..., 2] - reference.now.p[..., 2]
@@ -371,6 +371,7 @@ def evaluate_tracking(
                 float(reward),
                 start,
                 end,
+                max_step_reward=mdp.max_step_reward if mdp is not None else _max_step_reward(),
                 duration_steps=clip_steps if suite == "standing_push" else None,
             ),
             "terminated": terminated,

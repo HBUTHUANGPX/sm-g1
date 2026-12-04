@@ -1,4 +1,4 @@
-"""GPU-resident RX-P2 reference motion library."""
+"""GPU-resident reference motion library."""
 
 from __future__ import annotations
 
@@ -12,23 +12,12 @@ import yaml
 
 from mimic_baseline.assets import ASSET_DIR
 
-from mimic_baseline.tasks.supermimic.core.kinematics import RXP2Kinematics
+from mimic_baseline.tasks.supermimic.core.kinematics import URDFKinematics
 from mimic_baseline.tasks.supermimic.core.rotations import mat_to_6d, quat_to_mat, yaw_mat
 
 
-CONTROL_DT = 0.02
 BIN_FRAMES = 25
 FK_CHUNK_FRAMES = 65536
-# The action interface covers the 27 body joints; the two neck joints sit at the
-# end of the canonical order and are held by a positional servo, so they are not
-# part of the tracked goal. Declared here rather than imported from ``mdp`` to
-# avoid a cycle (``mdp`` imports this module).
-ACTION_JOINTS = 27
-# Per-frame goal width: dp(3) + rot6d(6) + v_b(3) + w_b(3) + q(27) + 0.1*qd(27).
-GOAL_PER_FRAME = 3 + 6 + 3 + 3 + ACTION_JOINTS + ACTION_JOINTS
-# Ablation control arm only: q(27) + 0.1*qd(27) + rot6d relative to the robot.
-GOAL_PER_FRAME_LEGACY = 27 + 27 + 6
-
 
 def _resolve_path(value: str | Path, parent: Path) -> Path:
     path = Path(value).expanduser()
@@ -138,7 +127,7 @@ class MotionLib:
     def __init__(
         self,
         paths: Sequence[str | Path],
-        kin: RXP2Kinematics,
+        kin: URDFKinematics,
         device: str | torch.device,
     ) -> None:
         if not paths:
@@ -164,7 +153,7 @@ class MotionLib:
     def from_yaml(
         cls,
         path: str | Path,
-        kin: RXP2Kinematics,
+        kin: URDFKinematics,
         device: str | torch.device,
         *,
         sharding: str = "none",
@@ -420,10 +409,10 @@ class MotionLib:
         inside the world model's imagination, where a robot-state-dependent goal
         would inherit the model's own prediction error.
 
-        Per-frame layout (69): heading-local position delta ``dp`` (3),
+        Per-frame layout: heading-local position delta ``dp`` (3),
         heading-local rot6d of the future root (6), root velocity in the root
-        body frame (3+3), the 27 actuated joint positions, and their scaled
-        velocities (27). Root height is deliberately excluded: height is exactly
+        body frame (3+3), the selected joint positions, and their scaled
+        velocities. Root height is deliberately excluded: height is exactly
         the quantity the termination term already penalises, so repeating it in
         the goal would give the actor a shortcut that does not transfer.
         """
@@ -438,12 +427,12 @@ class MotionLib:
                 mat_to_6d(heading_transpose @ self.root_R[future]),
                 self.root_v_local[future],
                 self.root_w_local[future],
-                self.q[future][..., getattr(self, "goal_selector", slice(None, self.action_dim))],
-                self.qd[future][..., getattr(self, "goal_selector", slice(None, self.action_dim))] * 0.1,
+                self.q[future][..., self.goal_selector],
+                self.qd[future][..., self.goal_selector] * 0.1,
             ),
             dim=-1,
         )
-        return features.reshape(f.shape + ((15 + 2 * len(getattr(self, "goal_indices", range(self.action_dim)))) * K,))
+        return features.reshape(f.shape + (self.layout.goal_dim * K,))
 
     def goal_state_relative(
         self, f: torch.Tensor, K: int, R_actual: torch.Tensor
@@ -459,13 +448,13 @@ class MotionLib:
         )
         features = torch.cat(
             (
-                self.q[future][..., getattr(self, "goal_selector", slice(None, self.action_dim))],
-                self.qd[future][..., getattr(self, "goal_selector", slice(None, self.action_dim))] * 0.1,
+                self.q[future][..., self.goal_selector],
+                self.qd[future][..., self.goal_selector] * 0.1,
                 mat_to_6d(relative_rotation),
             ),
             dim=-1,
         )
-        return features.reshape(f.shape + ((6 + 2 * len(getattr(self, "goal_indices", range(self.action_dim)))) * K,))
+        return features.reshape(f.shape + (self.layout.goal_width("state_relative") * K,))
 
 
-__all__ = ["BIN_FRAMES", "CONTROL_DT", "MotionLib"]
+__all__ = ["BIN_FRAMES", "MotionLib"]

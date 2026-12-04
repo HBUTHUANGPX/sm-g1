@@ -24,10 +24,11 @@ from mimic_baseline.tasks.supermimic.envs.actuators import (
 from mimic_baseline.tasks.supermimic.core.kinematics import RXP2Kinematics
 
 from mimic_baseline.tasks.supermimic.envs.mdp.commands import canonical_state
+from mimic_baseline.tasks.supermimic.envs.mdp.rewards import bind_reward_terms
+from mimic_baseline.tasks.supermimic.envs.mdp.observations import bind_observation_noise
 
 from mimic_baseline.tasks.supermimic.core.mdp import (
     MDP,
-    NUM_J,
     RewardCfg,
     flatten_state,
 )
@@ -131,17 +132,10 @@ class SuperMimicRLEnv(ManagerBasedRLEnv):
         self.transition = None
         self._stepping = False
         # One analytic MDP serves real rewards and differentiable imagination.
-        for name, width in (
-            ("body_position", "body_pos_std"),
-            ("body_orientation", "body_ori_std"),
-            ("body_linvel", "body_linvel_std"),
-            ("body_angvel", "body_angvel_std"),
-            ("root_position", "root_pos_std"),
-            ("root_orientation", "root_ori_std"),
-        ):
-            getattr(cfg.rewards, name).params["std"] = getattr(self.mdp.cfg, width)
-        cfg.rewards.action_rate.weight = self.mdp.cfg.w_action_rate
-        cfg.rewards.joint_limit.weight = self.mdp.cfg.w_joint_limit
+        bind_reward_terms(cfg.rewards, self.mdp.cfg)
+        if cfg.recovery_enabled:
+            for term in (cfg.terminations.ankle, cfg.terminations.wrist):
+                term.params["threshold"] = self.mdp.mdp_cfg.recovery.endpoint_threshold
         cfg.terminations.height.params["threshold"] = self.mdp.cfg.term_height
         cfg.terminations.tilt.params["threshold"] = self.mdp.cfg.term_tilt
         cfg.observations.supermimic_relative_orientation = (
@@ -151,6 +145,7 @@ class SuperMimicRLEnv(ManagerBasedRLEnv):
             if cfg.actor_relative_orientation
             else None
         )
+        bind_observation_noise(cfg.observations, self.mdp.noise_cfg)
         if cfg.eval_mode:
             cfg.observations.supermimic_obs.enable_corruption = False
         self._configure_scene(cfg)
@@ -379,7 +374,6 @@ from .configs.base import (
     DECIMATION,
     ENV_SPACING,
     MAX_EPISODE_LENGTH_S,
-    NECK_PITCH_DOWN_29DEG,
     SuperMimicObservationsCfg,
     SuperMimicActionCfg,
     SuperMimicCommandCfg,

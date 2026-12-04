@@ -8,9 +8,9 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class TaskLayout:
-    num_joints: int = 29
-    action_indices: tuple[int, ...] = tuple(range(27))
-    num_bodies: int = 14
+    num_joints: int
+    action_indices: tuple[int, ...]
+    num_bodies: int
     goal_indices: tuple[int, ...] | None = None
 
     def __post_init__(self):
@@ -66,9 +66,9 @@ class TaskLayout:
     def from_kinematics(cls, kin):
         if hasattr(kin, "layout"):
             return kin.layout
-        n = len(kin.joint_names) if hasattr(kin, 'joint_names') else len(kin.q_lo)
-        actions = tuple(getattr(kin, 'action_indices', range(getattr(kin, 'action_dim', 27))))
-        return cls(n, actions, len(getattr(kin, 'tracked_body_names', range(14))))
+        if not all(hasattr(kin, field) for field in ("joint_names", "action_indices", "tracked_body_names")):
+            raise ValueError("Kinematics requires a TaskLayout or joint_names, action_indices and tracked_body_names")
+        return cls(len(kin.joint_names), tuple(kin.action_indices), len(kin.tracked_body_names))
 
 
 @dataclass(frozen=True)

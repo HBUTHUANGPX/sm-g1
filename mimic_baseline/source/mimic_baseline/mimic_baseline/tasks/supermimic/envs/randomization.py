@@ -51,9 +51,10 @@ class EpisodeRandomization:
         torso_id: int,
         eval_mode: bool = False,
         physics_manager=None,
-        layout=None,
+        *,
+        layout: TaskLayout,
     ) -> None:
-        self.layout = layout or TaskLayout()
+        self.layout = layout
         if not isinstance(xi, torch.Tensor):
             raise TypeError(
                 f"xi must be a torch.Tensor, got {type(xi).__name__}."

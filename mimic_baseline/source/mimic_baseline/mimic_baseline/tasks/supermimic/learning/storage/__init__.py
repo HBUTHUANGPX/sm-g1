@@ -2,7 +2,6 @@
 from .replay_buffer import ReplayBuffer
 from .schema import (
     Fields,
-    FIELDS,
     PERCEPTION_FIELDS,
     RECURRENT_FIELDS,
     NoPMGDecisionSeeds,
@@ -11,7 +10,7 @@ from .schema import (
 )
 
 __all__ = [
-    "ReplayBuffer", "Fields", "FIELDS", "PERCEPTION_FIELDS",
+    "ReplayBuffer", "Fields", "PERCEPTION_FIELDS",
     "RECURRENT_FIELDS", "NoPMGDecisionSeeds", "NoMixedReplayCandidates",
     "fields_for_layout",
 ]

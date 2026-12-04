@@ -70,6 +70,9 @@ def test_retained_derived_models_and_old_state_dict_load_strictly(name,kwargs):
     old=baseline_module("learning/models.py")
     with frozen_imports():
         torch.manual_seed(1);a=getattr(old,name)(**kwargs);rng=torch.get_rng_state()
+    if name in {"RecurrentWorldModel", "DepthPolicy"}:
+        from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
+        kwargs = dict(kwargs, layout=TaskLayout(29, tuple(range(27)), 14))
     torch.manual_seed(1);b=getattr(models,name)(**kwargs)
     assert torch.equal(rng,torch.get_rng_state())
     assert_nested_equal(a.state_dict(),b.state_dict())
@@ -85,3 +88,19 @@ def test_retained_derived_models_and_old_state_dict_load_strictly(name,kwargs):
         assert torch.equal(expected,models.Policy.forward(b,x,g,latent))
     else:
         x=torch.randn(2,b.in_dim);assert torch.equal(a.net(x),b.net(x))
+
+
+def test_recurrent_model_splits_driver_after_requested_layout():
+    from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
+
+    layout = TaskLayout(5, (3, 0), 2)
+    model = models.RecurrentWorldModel(hidden=(16,), layout=layout)
+    p = torch.zeros(2, 3)
+    q = torch.zeros(2, layout.num_joints)
+    state = (p, torch.eye(3).expand(2, 3, 3), p, p, q, q)
+    a = torch.zeros(2, layout.action_dim)
+    next_state, driver = model.step(state, a, a, torch.zeros(2, layout.xi_dim),
+                                    torch.zeros(2, model.feature_dim))
+    assert model.out_norm.mean.numel() == layout.state_dim
+    assert next_state[-1].shape == q.shape
+    assert driver.shape == (2, model.driver_dim)

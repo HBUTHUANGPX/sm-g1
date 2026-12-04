@@ -4,8 +4,10 @@ from types import SimpleNamespace
 
 import pytest
 import torch
+from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
 
-from mimic_baseline.tasks.supermimic.core.mdp import MDP, OBS_NOISE
+from mimic_baseline.tasks.supermimic.core.mdp import MDP
+from mimic_baseline.tasks.supermimic.core.configuration import DEFAULT_MDP_CFG
 from mimic_baseline.tasks.supermimic.learning.algorithms.operations.collection import CollectionOps
 from mimic_baseline.tasks.supermimic.learning.algorithms.operations.actor_critic import ActorCriticOps
 
@@ -23,7 +25,7 @@ class Collector(CollectionOps):
 
 def noise_model():
     return SimpleNamespace(add_noise=lambda x: MDP.add_noise(
-        SimpleNamespace(obs_noise=torch.cat((OBS_NOISE[:64], torch.zeros(29)))), x))
+        SimpleNamespace(obs_noise=DEFAULT_MDP_CFG.noise.vector(TaskLayout(29, tuple(range(29)), 14))), x))
 
 
 def initialize(history):
@@ -89,7 +91,7 @@ def test_padding_reuses_oldest_retained_frame_and_keeps_rng_budget(steps):
 def test_production_replay_metadata_handles_wrapped_ring_and_short_episode(oldest_step):
     from mimic_baseline.tasks.supermimic.learning.storage import ReplayBuffer
 
-    buffer = ReplayBuffer(3, 1, 'cpu', action_dim=29, recovery_enabled=True)
+    buffer = ReplayBuffer(3, 1, 'cpu', layout=TaskLayout(29, tuple(range(29)), 14), recovery_enabled=True)
     buffer.size, buffer.ptr = 3, 1  # Oldest frame lives at physical row 1.
     for tensor in buffer.data.values():
         tensor.zero_()

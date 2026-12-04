@@ -3,6 +3,21 @@
 from __future__ import annotations
 
 
+def bind_observation_noise(observations, noise):
+    """Configure the same sensor amplitudes used in imagined observations."""
+    group = observations.supermimic_obs
+    for term, width in ((group.joint_pos_residual, noise.joint_pos),
+                        (group.joint_vel, noise.joint_vel),
+                        (group.body_ang_vel, noise.angular_velocity),
+                        (group.projected_gravity, noise.projected_gravity)):
+        if term.noise is not None:
+            term.noise.n_min, term.noise.n_max = -width, width
+    relative = observations.supermimic_relative_orientation
+    if relative is not None and relative.ref_root_rot6d_in_root.noise is not None:
+        relative.ref_root_rot6d_in_root.noise.n_min = -noise.relative_orientation
+        relative.ref_root_rot6d_in_root.noise.n_max = noise.relative_orientation
+
+
 def joint_pos_residual(env):
     cmd = env.command_manager.get_term("motion")
     return env.scene["robot"].data.joint_pos.torch[:, cmd.joint_ids] - cmd.default_q - env.xi[:, cmd.layout.calibration]

@@ -16,7 +16,6 @@ import torch
 from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
 import torch.distributed as dist
 
-from mimic_baseline.tasks.supermimic.core.mdp import ACT_DIM
 from mimic_baseline.tasks.supermimic.learning.modules.perception import (
     DEPTH_SHAPE,
     HEIGHT_SCAN_DIM,
@@ -44,8 +43,7 @@ class ReplayBuffer:
         scan_dim: int = HEIGHT_SCAN_DIM,
         reference: object | None = None,
         pmg_fraction: float = 0.0,
-        action_dim: int = ACT_DIM,
-        layout: TaskLayout | None = None,
+        layout: TaskLayout,
     ):
         if steps <= 0 or num_envs <= 0:
             raise ValueError(
@@ -81,7 +79,7 @@ class ReplayBuffer:
         self.sampling_metrics: dict[str, torch.Tensor] = {}
 
         # This is the only replay allocation; insertion and sampling reuse it.
-        self.layout = layout or TaskLayout(29, tuple(range(action_dim)), 14)
+        self.layout = layout
         schema = fields_for_layout(self.layout)
         action_dim = self.layout.action_dim
         self.action_dim = action_dim

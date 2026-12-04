@@ -37,8 +37,8 @@ def test_invalid_specs_and_layouts():
 
 
 def test_historical_loss_floor():
-    from mimic_baseline.tasks.supermimic.learning.trainer import Trainer
-    assert TaskLayout().wm_error_floor == Trainer.WM_ERROR_FLOOR
+    assert TaskLayout(29, tuple(range(29)), 14).wm_error_floor == (
+        (3e-3,) * 3 + (5e-3,) * 6 + (2e-2,) * 3 + (5e-2,) * 3 + (3e-3,) * 29 + (5e-2,) * 29)
 
 
 def test_task_selections_are_independent_of_robot_actions():

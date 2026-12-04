@@ -4,6 +4,7 @@ import sys
 from types import ModuleType, SimpleNamespace
 import pytest
 import torch
+from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
 
 
 @pytest.mark.parametrize("width", [27, 29])
@@ -22,7 +23,7 @@ def test_original_action_term_preserves_active_and_fixed_joints(width, monkeypat
     spec = importlib.util.spec_from_file_location("_action_test", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    command = SimpleNamespace(default_q=torch.zeros(29), joint_ids=torch.arange(29))
+    command = SimpleNamespace(layout=TaskLayout(29, tuple(range(width)), 14), default_q=torch.zeros(29), joint_ids=torch.arange(29))
     env = SimpleNamespace(
         scene={"robot": object()},
         command_manager=SimpleNamespace(get_term=lambda _: command),

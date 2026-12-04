@@ -19,7 +19,6 @@ from mimic_baseline.tasks.supermimic.core.action_bounds import (
 )
 
 
-from mimic_baseline.tasks.supermimic.core.mdp import MAX_STEP_REWARD
 
 
 from mimic_baseline.tasks.supermimic.learning.modules.perception import height_scan_orientation
@@ -110,7 +109,7 @@ class ActorCriticOps:
         """Optional A/B bound on targets; raw predictions still train under MSE."""
         if not self.cfg.bound_bootstrap_value:
             return value
-        upper = MAX_STEP_REWARD / (1.0 - self.cfg.gamma)
+        upper = self.mdp.max_step_reward / (1.0 - self.cfg.gamma)
         # A finite reward bound must not hide NaN/Inf in a failed critic.
         return torch.where(torch.isfinite(value), value.clamp_max(upper), value)
 
@@ -310,7 +309,8 @@ class ActorCriticOps:
                         "ep_step": ages.flatten(),
                     }
                     tail_remaining = remaining_protection(
-                        seed["recovery_role"], seed["ep_step"] + horizon
+                        seed["recovery_role"], seed["ep_step"] + horizon,
+                        recovery_cfg=self.mdp.mdp_cfg.recovery, timing=self.mdp.timing,
                     )
                     tail_context = {
                         "remaining": tail_remaining,
@@ -382,7 +382,7 @@ class ActorCriticOps:
                     (
                         (
                             final_critic.detach()
-                            > MAX_STEP_REWARD / (1.0 - self.cfg.gamma)
+                            > self.mdp.max_step_reward / (1.0 - self.cfg.gamma)
                         )
                         & torch.isfinite(final_critic.detach())
                     )
@@ -392,7 +392,7 @@ class ActorCriticOps:
                 actor_metrics = {
                     "Loss/actor": actor_loss.detach(),
                     "Gradient/actor": actor_grad.detach(),
-                    "Tracking/imagined_return": (reward_sum / horizon / 0.1)
+                    "Tracking/imagined_return": (reward_sum / horizon / self.mdp.max_step_reward)
                     .mean()
                     .detach(),
                     "Tracking/imagined_survival": survival.mean().detach(),
@@ -467,7 +467,8 @@ class ActorCriticOps:
                         + torch.arange(horizon + 1, device=self.device)[:, None]
                     )
                     remaining = remaining_protection(
-                        seed["recovery_role"][None], state_ages
+                        seed["recovery_role"][None], state_ages,
+                        recovery_cfg=self.mdp.mdp_cfg.recovery, timing=self.mdp.timing,
                     )
                     seed_bodies = self.mdp.kin.forward(*state0)
                     critic_bodies = tuple(

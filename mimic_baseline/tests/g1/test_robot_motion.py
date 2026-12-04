@@ -66,7 +66,9 @@ def test_small_robot_full_evaluation_uses_its_layout(tmp_path,clean):
     env=FollowingEnv(motion)
     env.a_prev=torch.zeros(2,2);env.xi=torch.zeros(2,9)
     env.policy_observation=lambda:torch.zeros(2,18)
-    rows=evaluate_tracking(env,motion,SimpleNamespace(layout=motion.layout),
+    rows=evaluate_tracking(env,motion,SimpleNamespace(layout=motion.layout, max_step_reward=.25),
         lambda h,g:torch.zeros(2,2),goal_frames=1,hist=2,use_original_lengths=True,no_termination=clean)
     assert [row['steps'] for row in rows]==[2,2]
     assert all(row['joint_rmse']==0 for row in rows)
+    for row in rows:
+        assert row['normalized_return'] == pytest.approx(row['return'] / (.25 * row['steps']))

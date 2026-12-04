@@ -5,7 +5,7 @@ from collections.abc import Sequence
 import torch
 from torch import nn
 from ...contracts.layouts import TaskLayout
-from ...core.mdp import ACT_DIM, RELATIVE_ORIENTATION_DIM
+from ...core.mdp import RELATIVE_ORIENTATION_DIM
 from .perception import LATENT_DIM, DEPTH_CLIP_M, DepthEncoder
 from ..networks.normalization import RunningNorm
 from ..networks.mlp import _mlp
@@ -23,8 +23,7 @@ class Policy(nn.Module):
         perception_dim: int = 0,
         *,
         actor_relative_orientation: bool = False,
-        action_dim: int = ACT_DIM,
-        layout: TaskLayout | None = None,
+        layout: TaskLayout,
     ):
         super().__init__()
         if obs_dim <= 0 or goal_dim <= 0 or hist <= 0 or z_dim <= 0:
@@ -33,7 +32,7 @@ class Policy(nn.Module):
             raise ValueError(
                 f"perception_dim must be non-negative, got {perception_dim}"
             )
-        self.layout = layout or TaskLayout(29, tuple(range(action_dim)), 14)
+        self.layout = layout
         self.action_dim = self.layout.action_dim
         self.obs_dim = int(obs_dim)
         self.goal_dim = int(goal_dim)
@@ -131,6 +130,7 @@ class DepthPolicy(Policy):
         perception_dim: int = LATENT_DIM,
         *,
         actor_relative_orientation: bool = False,
+        layout: TaskLayout,
     ):
         super().__init__(
             obs_dim,
@@ -140,6 +140,7 @@ class DepthPolicy(Policy):
             hidden,
             perception_dim,
             actor_relative_orientation=actor_relative_orientation,
+            layout=layout,
         )
         self.depth_encoder = DepthEncoder(self.perception_dim, clip_m=DEPTH_CLIP_M)
 

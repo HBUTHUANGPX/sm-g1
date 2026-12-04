@@ -38,7 +38,10 @@ def test_small_robot_learning_forward_backward_and_replay():
 def test_explicit_g1_layout_is_numerically_identical():
     layout = TaskLayout(29,tuple(range(29)),14)
     torch.manual_seed(71)
-    old = WorldModel(hidden=(16,),action_dim=29)
+    from test_learning_contracts import frozen_imports, PREFIX
+    from importlib import import_module
+    with frozen_imports():
+        old = import_module(PREFIX + "learning.models").WorldModel(hidden=(16,), action_dim=29)
     torch.manual_seed(71)
     new = WorldModel(hidden=(16,),layout=layout)
     for key,value in old.state_dict().items():
@@ -111,3 +114,64 @@ def test_world_model_tail_state_error_is_in_diagnostics():
     torch.testing.assert_close(metrics['Model/physical_rmse_1'],
                                torch.tensor((1 / 75) ** .5))
     assert metrics['Model/running_std_normalized_rmse_1'] > 0
+
+
+def test_configured_tracking_terms_match_manager_and_recovery_widths():
+    from dataclasses import replace
+    from mimic_baseline.tasks.supermimic.core.configuration import DEFAULT_MDP_CFG
+    from mimic_baseline.tasks.supermimic.data.reference import ReferenceState
+    from mimic_baseline.tasks.supermimic.envs.mdp import observations, rewards
+
+    layout = TaskLayout(5, (3, 0), 1)
+    p = torch.zeros(2, 3)
+    rotation = torch.eye(3).expand(2, 3, 3)
+    q = torch.zeros(2, layout.num_joints)
+    state = (p, rotation, p, p, q, q)
+    bodies = (p[:, None], rotation[:, None], p[:, None], p[:, None])
+    reference = ReferenceState(*state, p, p, *bodies)
+    kin = SimpleNamespace(layout=layout, q_lo=q[0] - 1, q_hi=q[0] + 1)
+    reward = replace(DEFAULT_MDP_CFG.reward, w_body_pos=.2, w_body_ori=.7,
+                     w_body_linvel=1.3, w_body_angvel=.9, w_root_pos=.4, w_root_ori=.3)
+    noise = replace(DEFAULT_MDP_CFG.noise, joint_pos=.073, relative_orientation=.12)
+    recovery = replace(DEFAULT_MDP_CFG.recovery, position_width=.11, tilt_width=.17)
+    cfg = replace(DEFAULT_MDP_CFG, reward=reward, noise=noise, recovery=recovery)
+    mdp = MDP(kin, SimpleNamespace(kin=kin), q[0], mdp_cfg=cfg)
+    assert mdp.cfg is reward
+    action = p[:, :2]
+    batch = SimpleNamespace(now=reference)
+    perfect = mdp.reward(state, batch, action, action, body_state=bodies)
+    torch.testing.assert_close(perfect, torch.full_like(perfect, mdp.max_step_reward))
+    # Give all six terms different errors so a swapped coefficient is detectable.
+    turn = rotation.new_tensor([[1, 0, 0], [0, .8, -.6], [0, .6, .8]])
+    disturbed = (p + .12, rotation @ turn, *state[2:])
+    displaced = (bodies[0] + .04, bodies[1] @ turn @ turn, bodies[2] + .2, bodies[3] + .6)
+    value, terms = mdp.reward(disturbed, batch, action, action, terms=True, body_state=displaced)
+    names = ("body_position", "body_orientation", "body_linvel", "body_angvel",
+             "root_position", "root_orientation")
+    weights = (.2, .7, 1.3, .9, .4, .3)
+    manager = SimpleNamespace(**{key: SimpleNamespace(params={}) for key in
+                                 (*names, "action_rate", "joint_limit")})
+    rewards.bind_reward_terms(manager, reward)
+    env = SimpleNamespace(reward_terms=lambda: terms)
+    summed = 0
+    for name, weight in zip(names, weights, strict=True):
+        term = getattr(manager, name)
+        assert term.weight == weight
+        summed += term.weight * getattr(rewards, name + "_tracking")(env, **term.params)
+    torch.testing.assert_close(value, summed * cfg.timing.control_dt)
+
+    height = (reference.p[..., 2] - disturbed[0][..., 2]).abs()
+    tilt = (reference.R[..., 2, 2] - disturbed[1][..., 2, 2]).abs()
+    expected = 1 - (1 - ((height - reward.term_height) / .11).sigmoid()) * (
+        1 - ((tilt - reward.term_tilt) / .17).sigmoid())
+    torch.testing.assert_close(mdp.soft_termination(disturbed, batch), expected)
+    assert not torch.equal(mdp.soft_termination(disturbed, batch, tz=.02, tt=.04), expected)
+
+    group = SimpleNamespace(**{key: SimpleNamespace(noise=SimpleNamespace()) for key in
+                               ("joint_pos_residual", "joint_vel", "body_ang_vel", "projected_gravity")})
+    relative = SimpleNamespace(ref_root_rot6d_in_root=SimpleNamespace(noise=SimpleNamespace()))
+    observations.bind_observation_noise(SimpleNamespace(supermimic_obs=group,
+                                        supermimic_relative_orientation=relative), noise)
+    assert (group.joint_pos_residual.noise.n_min, group.joint_pos_residual.noise.n_max) == (-.073, .073)
+    assert relative.ref_root_rot6d_in_root.noise.n_max == .12
+    assert torch.equal(mdp.obs_noise, noise.vector(layout))

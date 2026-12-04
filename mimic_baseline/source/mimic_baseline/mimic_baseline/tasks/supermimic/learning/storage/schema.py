@@ -50,9 +50,6 @@ def fields_for_layout(layout: TaskLayout) -> Fields:
     }
 
 
-# Compatibility export for callers that only need the default G1 schema.
-FIELDS: Fields = fields_for_layout(TaskLayout())
-
 # Perception is stored raw, never as an encoded latent: the encoder is trained
 # jointly, so a latent written at collection time means something different by
 # the time the window is sampled. Depth is half precision because the encoder

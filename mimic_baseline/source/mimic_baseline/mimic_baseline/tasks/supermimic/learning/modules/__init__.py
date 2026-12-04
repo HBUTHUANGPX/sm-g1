@@ -15,7 +15,6 @@ _EXPORTS = {
     "HeightCritic": (".critic", "HeightCritic"),
     "WorldModel": (".world_model", "WorldModel"),
     "RecurrentWorldModel": (".world_model", "RecurrentWorldModel"),
-    "WM_OUT": (".world_model", "WM_OUT"),
     "IDENTITY_6D": (".world_model", "IDENTITY_6D"),
 }
 __all__ = list(_EXPORTS)

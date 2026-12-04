@@ -74,7 +74,7 @@ def g1_fixture_urdf(directory, spec):
 
 
 def make_trainer(tmp_path, *, robot="synthetic", historical=False, device="cpu",
-                 saved_config=None, small_model=True, recovery=False):
+                 saved_config=None, small_model=True, recovery=False, mdp_cfg=None):
     # Resolve every production dependency inside the selected package context.
     def module(name):
         return import_module(PREFIX + name)
@@ -106,7 +106,8 @@ def make_trainer(tmp_path, *, robot="synthetic", historical=False, device="cpu",
         cfg.actor_relative_orientation = False
     if saved_config is not None:
         cfg = config_type(**saved_config)
-    mdp = core.MDP(kin, motion, torch.zeros(len(kin.joint_names)), recovery_enabled=cfg.recovery_enabled)
+    mdp = core.MDP(kin, motion, torch.zeros(len(kin.joint_names)), recovery_enabled=cfg.recovery_enabled,
+                   **({"mdp_cfg": mdp_cfg} if mdp_cfg is not None else {}))
     env = TensorTransitionEnv(mdp, core.flatten_state)
     build_models = module("runtime.configuration").build_models
     wm,policy,critic=build_models(cfg,layout=mdp.layout,small_model=small_model)
@@ -188,3 +189,28 @@ def test_trainer_uses_explicit_algorithm_composition_without_god_protocols():
     assert not importlib.util.find_spec(
         "mimic_baseline.tasks.supermimic.learning.interfaces"
     )
+
+
+def test_custom_reward_scale_reaches_collection_and_bootstrap(tmp_path):
+    from dataclasses import replace
+    from mimic_baseline.tasks.supermimic.core.configuration import DEFAULT_MDP_CFG
+
+    reward = replace(DEFAULT_MDP_CFG.reward, w_body_pos=6.0)
+    mdp_cfg = replace(DEFAULT_MDP_CFG, reward=reward)
+    trainer, logs = make_trainer(tmp_path, mdp_cfg=mdp_cfg)
+    trainer.cfg.horizon = 1
+    trainer.cfg.bound_bootstrap_value = True
+    ceiling = reward.max_step_reward(mdp_cfg.timing)
+    assert ceiling == .2
+    upper = ceiling / (1 - trainer.cfg.gamma)
+    torch.testing.assert_close(trainer._bootstrap_value(torch.tensor([upper * 2])), torch.tensor([upper]))
+    trainer.train()
+    records = [row for _, row in logs if "Train/reward" in row]
+    assert records
+    for row in records:
+        assert row["Train/reward"] == pytest.approx(.05 / ceiling)
+        assert row["Training/bootstrap_upper_bound"] == pytest.approx(upper)
+    actor_rows = [row for _, row in logs if "Actor/reward_return" in row]
+    assert actor_rows
+    for row in actor_rows:
+        assert row["Tracking/imagined_return"] == pytest.approx(row["Actor/reward_return"] / ceiling)

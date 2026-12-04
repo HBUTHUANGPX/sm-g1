@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import torch
-from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
 from isaaclab.managers.action_manager import ActionTerm
 
 
@@ -14,8 +13,7 @@ class ResidualJointPositionAction(ActionTerm):
         super().__init__(cfg, env)
         self._robot = env.scene[cfg.asset_name]
         self._command = env.command_manager.get_term("motion")
-        self.layout = getattr(self._command, "layout", None) or TaskLayout(
-            len(self._command.default_q), tuple(range(cfg.action_dim)), 1)
+        self.layout = self._command.layout
         # Prefix actions retain the original view/in-place execution. Arbitrary
         # selections use cached device indices and explicit assignment.
         indices = self.layout.action_indices

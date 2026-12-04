@@ -197,7 +197,7 @@ class CollectionOps:
                 self.global_transitions += self.cfg.num_envs * self.world_size
                 self._accumulate(
                     {
-                        "Train/reward": self._mean_tensor(executed["r"]) / 0.1,
+                        "Train/reward": self._mean_tensor(executed["r"]) / self.mdp.max_step_reward,
                         "Tracking/survival": (
                             1.0 - executed.get("done", executed["term"]).float()
                         ).mean(),

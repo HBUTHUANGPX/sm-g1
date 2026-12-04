@@ -23,8 +23,6 @@ from mimic_baseline.tasks.supermimic.core.action_bounds import ACTION_LIMIT as _
 from mimic_baseline.tasks.supermimic.learning.utils.distributed import DistributedContext
 
 from mimic_baseline.tasks.supermimic.core.mdp import (
-    MAX_STEP_REWARD,
-    RELATIVE_ORIENTATION_NOISE,
     relative_root_orientation,
 )
 
@@ -48,13 +46,6 @@ _SOURCE_COMMIT = "27126bddd74381d164118ef83ee78edb58484a6b"
 
 class Trainer:
     """Pure collect/fit-world-model/actor-critic loop over injected objects."""
-
-    # 73-D layout: p(3), 6-D rotation(6), v(3), w(3), q(29), qd(29).
-    WM_ERROR_FLOOR = (
-        ((3e-3,) * 3 + (5e-3,) * 6 + (2e-2,) * 3 + (5e-2,) * 3)
-        + (3e-3,) * 29
-        + (5e-2,) * 29
-    )
 
     # Latent floor, appended after the physical floor when perception is on.
     # ``tanh`` bounds the latent to [-1, 1], so a normalizer that has seen only
@@ -249,7 +240,8 @@ class Trainer:
             cfg.recovery_enabled,
             cfg.term_height,
             cfg.term_tilt,
-            action_dim=self.mdp.layout.action_dim,
+            recovery_cfg=self.mdp.mdp_cfg.recovery,
+            timing=self.mdp.timing,
             layout=self.mdp.layout,
         )
         self.iteration = 0
@@ -284,7 +276,6 @@ class Trainer:
                     ),
                 )
             )
-        action_dim = getattr(self.motion, "action_dim", 27)
         per_frame = self.layout.goal_width(cfg.goal_mode)
         goal_dim = per_frame * cfg.goal_frames
         if (
@@ -421,7 +412,7 @@ class Trainer:
                     generator=generator,
                 )
             )
-            value = value + (2.0 * draw - 1.0) * RELATIVE_ORIENTATION_NOISE
+            value = value + (2.0 * draw - 1.0) * self.mdp.noise_cfg.relative_orientation
         return value
 
     def _encode_perception(self, observation: dict[str, torch.Tensor]) -> torch.Tensor:
@@ -556,7 +547,7 @@ class Trainer:
                 ),
                 "Training/collection_action_limit": _COLLECTION_ACTION_LIMIT,
                 "Training/bound_bootstrap_value": float(self.cfg.bound_bootstrap_value),
-                "Training/bootstrap_upper_bound": MAX_STEP_REWARD
+                "Training/bootstrap_upper_bound": self.mdp.max_step_reward
                 / (1.0 - self.cfg.gamma),
             }
         )

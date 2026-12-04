@@ -128,8 +128,8 @@ class MdpCfg:
     recovery: RecoveryCfg = field(default_factory=RecoveryCfg)
 
 
-DEFAULT_TIMING_CFG = TimingCfg()
 DEFAULT_MDP_CFG = MdpCfg()
+DEFAULT_TIMING_CFG = DEFAULT_MDP_CFG.timing
 
 
 __all__ = [

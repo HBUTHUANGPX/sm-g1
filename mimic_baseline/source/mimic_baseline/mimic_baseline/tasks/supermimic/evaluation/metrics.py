@@ -6,7 +6,8 @@ from __future__ import annotations
 import torch
 
 
-from mimic_baseline.tasks.supermimic.core.mdp import MAX_STEP_REWARD, unflatten_state
+from mimic_baseline.tasks.supermimic.core.configuration import DEFAULT_MDP_CFG
+from mimic_baseline.tasks.supermimic.core.mdp import unflatten_state
 
 
 from mimic_baseline.tasks.supermimic.data.reference import ReferenceBatch
@@ -16,7 +17,7 @@ from mimic_baseline.tasks.supermimic.data.reference import ReferenceBatch
 
 
 def _max_step_reward() -> float:
-    return float(MAX_STEP_REWARD)
+    return DEFAULT_MDP_CFG.reward.max_step_reward(DEFAULT_MDP_CFG.timing)
 
 
 def normalized_clip_return(
@@ -25,6 +26,7 @@ def normalized_clip_return(
     clip_end: int,
     *,
     duration_steps: int | None = None,
+    max_step_reward: float = _max_step_reward(),
 ) -> float:
     """Normalize by the reward ceiling over the reported simulation duration."""
     steps = (
@@ -32,17 +34,17 @@ def normalized_clip_return(
         if duration_steps is None
         else max(int(duration_steps), 1)
     )
-    return float(total_return) / (steps * _max_step_reward())
+    return float(total_return) / (steps * max_step_reward)
 
 
 def _step_metrics(
     executed: dict[str, torch.Tensor],
     reference: ReferenceBatch,
     terms: dict[str, torch.Tensor],
-    *, layout=None,
+    *, layout,
 ) -> dict[str, torch.Tensor]:
     """Compute per-environment squared errors on the simulator device."""
-    actual = unflatten_state(executed["s1"], **({"layout": layout} if layout is not None else {}))
+    actual = unflatten_state(executed["s1"], layout=layout)
     root_error = actual[0] - reference.now.p
     relative_rotation = actual[1].transpose(-1, -2) @ reference.now.R
     cosine = ((relative_rotation.diagonal(dim1=-2, dim2=-1).sum(-1) - 1.0) * 0.5).clamp(

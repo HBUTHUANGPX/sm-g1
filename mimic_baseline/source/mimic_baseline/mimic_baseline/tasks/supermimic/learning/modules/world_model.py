@@ -8,21 +8,8 @@ import torch
 from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
 from torch import nn
 
-from mimic_baseline.tasks.supermimic.core.mdp import (
-    ACT_DIM,
-    INV_DIM,
-    NUM_J,
-    XI_DIM,
-    RELATIVE_ORIENTATION_DIM,
-)
-from mimic_baseline.tasks.supermimic.data.motion import CONTROL_DT
-from mimic_baseline.tasks.supermimic.learning.modules.perception import (
-    DEPTH_CLIP_M,
-    HEIGHT_SCAN_DIM,
-    LATENT_DIM,
-    DepthEncoder,
-    HeightEncoder,
-)
+from mimic_baseline.tasks.supermimic.core.configuration import DEFAULT_MDP_CFG
+from mimic_baseline.tasks.supermimic.learning.modules.perception import LATENT_DIM
 from mimic_baseline.tasks.supermimic.core.recovery import recovery_yaw_mat
 from mimic_baseline.tasks.supermimic.core.rotations import (
     mat_to_6d,
@@ -33,8 +20,7 @@ from mimic_baseline.tasks.supermimic.core.rotations import (
 
 from ..networks.normalization import RunningNorm
 from ..networks.mlp import _mlp
-# p(3) + rot6d increment(6) + v(3) + w(3) + q(29) + qd(29)
-WM_OUT = 3 + 6 + 3 + 3 + NUM_J + NUM_J
+
 # 6-D encoding of the identity rotation in ``mat_to_6d`` order, which flattens
 # the first two matrix columns row-major: [R00, R01, R10, R11, R20, R21].
 # The network regresses the residual around it so a zero output means "no change".
@@ -61,8 +47,7 @@ class WorldModel(nn.Module):
         latent_dim: int = 0,
         *,
         recovery_enabled: bool = False,
-        action_dim: int = ACT_DIM,
-        layout: TaskLayout | None = None,
+        layout: TaskLayout,
     ):
         super().__init__()
         if target_mode not in ("residual", "increment"):
@@ -74,7 +59,7 @@ class WorldModel(nn.Module):
         self.target_mode = target_mode
         self._heading = recovery_yaw_mat if recovery_enabled else yaw_mat
         self.latent_dim = int(latent_dim)
-        self.layout = layout or TaskLayout(29, tuple(range(action_dim)), 14)
+        self.layout = layout
         self.action_dim = self.layout.action_dim
         self.in_dim = self.layout.invariant_dim + 2 * self.action_dim + self.layout.xi_dim + self.latent_dim
         self.out_dim = self.layout.state_dim + self.latent_dim
@@ -163,7 +148,7 @@ class WorldModel(nn.Module):
         S: tuple[torch.Tensor, ...],
         S1: tuple[torch.Tensor, ...],
     ) -> torch.Tensor:
-        """Return only the 73-D physical part, without the latent residual.
+        """Return only the physical part, without the latent residual.
 
         Diagnostics still need a physical-only error when the perception branch
         is active; routing that through :meth:`targets` would force a sentinel
@@ -173,7 +158,7 @@ class WorldModel(nn.Module):
         p1, R1, v1, w1, q1, qd1 = S1
         heading = self._heading(R)
         body_from_world = R.transpose(-1, -2)
-        dt = CONTROL_DT if self.target_mode == "residual" else 0.0
+        dt = DEFAULT_MDP_CFG.timing.control_dt if self.target_mode == "residual" else 0.0
         return torch.cat(
             (
                 (
@@ -199,7 +184,7 @@ class WorldModel(nn.Module):
         """Advance one control step.
 
         Returns the next physical state. With a perception latent the result is
-        ``(S1, z1)``, because ``z`` is a rollout state alongside the 73-D state
+        ``(S1, z1)``, because ``z`` is a rollout state alongside the physical state
         and must be threaded through imagination exactly like it.
         """
         x = self.in_norm(self.inputs(S, a, a_prev, xi_n, latent))
@@ -217,11 +202,11 @@ class WorldModel(nn.Module):
         S: tuple[torch.Tensor, ...],
         delta: torch.Tensor,
     ) -> tuple[torch.Tensor, ...]:
-        """Apply the shared 73-D physical transition for all WM variants."""
+        """Apply the shared physical transition for all WM variants."""
         p, R, v, w, q, qd = S
         dp, dr6, dv, dw, dq, dqd = delta.split((3, 6, 3, 3, self.layout.num_joints, self.layout.num_joints), dim=-1)
         heading = self._heading(R)
-        dt = CONTROL_DT if self.target_mode == "residual" else 0.0
+        dt = DEFAULT_MDP_CFG.timing.control_dt if self.target_mode == "residual" else 0.0
         # Velocity first, then integrate position with the *updated* velocity:
         # this mirrors :meth:`targets`, so a zero residual reproduces
         # constant-velocity extrapolation.
@@ -275,7 +260,7 @@ class WorldModel(nn.Module):
 
 
 class RecurrentWorldModel(WorldModel):
-    """Predict 73 physical increments and a raw 64-D recurrent driver.
+    """Predict physical increments and a raw recurrent driver.
 
     Reuses the physical-only input, target, error and integration contracts of
     ``WorldModel``. Current height/depth features condition the transition; the
@@ -289,9 +274,11 @@ class RecurrentWorldModel(WorldModel):
         target_mode: str = "residual",
         *,
         recovery_enabled: bool = False,
+        layout: TaskLayout,
     ):
         nn.Module.__init__(self)
-        self.layout = TaskLayout()  # Historical perception-only constructor.
+        self.layout = layout
+        self.action_dim = layout.action_dim
         if target_mode not in ("residual", "increment"):
             raise ValueError(
                 f"target_mode must be 'residual' or 'increment', got {target_mode!r}"
@@ -302,8 +289,8 @@ class RecurrentWorldModel(WorldModel):
         self.latent_dim = 0
         self.feature_dim = 2 * LATENT_DIM
         self.driver_dim = LATENT_DIM
-        self.in_dim = INV_DIM + ACT_DIM + ACT_DIM + XI_DIM + self.feature_dim
-        self.out_dim = WM_OUT + self.driver_dim
+        self.in_dim = layout.invariant_dim + 2 * layout.action_dim + layout.xi_dim + self.feature_dim
+        self.out_dim = self.layout.state_dim + self.driver_dim
         self.net = _mlp(
             self.in_dim,
             hidden,
@@ -312,10 +299,10 @@ class RecurrentWorldModel(WorldModel):
             layer_norm=True,
         )
         # A nonzero driver head keeps input/trunk gradients alive on step one.
-        nn.init.zeros_(self.net[-1].weight[:WM_OUT])
-        nn.init.zeros_(self.net[-1].bias[:WM_OUT])
+        nn.init.zeros_(self.net[-1].weight[:self.layout.state_dim])
+        nn.init.zeros_(self.net[-1].bias[:self.layout.state_dim])
         self.in_norm = RunningNorm(self.in_dim)
-        self.out_norm = RunningNorm(WM_OUT, eps=1e-4)
+        self.out_norm = RunningNorm(self.layout.state_dim, eps=1e-4)
 
     def inputs(
         self,
@@ -340,5 +327,5 @@ class RecurrentWorldModel(WorldModel):
         features: torch.Tensor,
     ) -> tuple[tuple[torch.Tensor, ...], torch.Tensor]:
         output = self.net(self.in_norm(self.inputs(S, a, a_prev, xi_n, features)))
-        physical = output[..., :WM_OUT] * self.out_norm.std() + self.out_norm.mean
-        return self._physical_step(S, physical), output[..., WM_OUT:]
+        physical = output[..., :self.layout.state_dim] * self.out_norm.std() + self.out_norm.mean
+        return self._physical_step(S, physical), output[..., self.layout.state_dim:]
