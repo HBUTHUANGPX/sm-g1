@@ -88,8 +88,6 @@ class SuperMimicAlgorithm:
         for name, owner in (("env", env), ("buffer", buffer), ("mdp", mdp)):
             if bool(owner.recovery_enabled) != cfg.recovery_enabled:
                 raise ValueError(f"{name}.recovery_enabled must match config.recovery_enabled")
-        if bool(getattr(policy, "relative_orientation_dim", 0)) != cfg.actor_relative_orientation:
-            raise ValueError("policy relative_orientation input must match config.actor_relative_orientation")
         optim = cfg.optim
         self._current_lr = optim.lr * optim.lr_scale
         if optimizers is None:
@@ -380,7 +378,7 @@ class SuperMimicAlgorithm:
                 (policy_obs, goal),
             )
             policy_input, context = self._collection_input()
-            if self.cfg.actor_relative_orientation:
+            if bool(getattr(self.policy, "relative_orientation_dim", 0)):
                 orientation = observation.relative_orientation
                 if orientation is not None:
                     orientation = self._adjust_orientation(orientation, state, reference, decision)
@@ -643,7 +641,7 @@ class SuperMimicAlgorithm:
                 plan_ids, phases0 + step + 1, self.cfg.goal_frames
             )
             previous_actions.append(action_prev)
-            if self.cfg.actor_relative_orientation:
+            if bool(getattr(self.policy, "relative_orientation_dim", 0)):
                 # Use this pre-action predicted state/frame. Pass the tensor
                 # explicitly so recomputation cannot read a later reference.
                 orientation = self._relative_orientation(

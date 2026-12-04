@@ -195,7 +195,7 @@ class PerceptionSuperMimicAlgorithm(SuperMimicAlgorithm):
             yield None
             return
         orientation_before_replan = None
-        if self.cfg.actor_relative_orientation:
+        if bool(getattr(self.policy, "relative_orientation_dim", 0)):
             assert self.planned_reference_env is not None
             orientation_before_replan = self._relative_orientation(
                 state, self.planned_reference_env.reference_batch()

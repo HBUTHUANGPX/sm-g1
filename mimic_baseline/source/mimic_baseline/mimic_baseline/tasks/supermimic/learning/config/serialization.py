@@ -92,7 +92,7 @@ def learning_extension(cfg, record, small_model):
         changed = {
             f.name: getattr(owner, f.name)
             for f in fields(owner)
-            if f.name not in ("optim", "actor_relative_orientation") and getattr(owner, f.name) != getattr(defaults, f.name)
+            if f.name != "optim" and getattr(owner, f.name) != getattr(defaults, f.name)
         }
         if changed:
             result[group] = changed

@@ -377,7 +377,7 @@ def test_direct_runner_rejects_each_invalid_setting_before_allocation(monkeypatc
         replace(base, actor=replace(base.actor, hidden_dims=(-1,))),
         replace(base, algorithm=replace(base.algorithm,
             optim=replace(base.algorithm.optim, actor_betas=(1.2,.9)))),
-        replace(base, actor=replace(base.actor, use_relative_orientation=False)),
+        replace(base, actor=replace(base.actor, use_relative_orientation=1)),
         replace(base, critic=replace(base.critic, layer_norm=1)),
         replace(base, replay={}),
         replace(base, seed=False),

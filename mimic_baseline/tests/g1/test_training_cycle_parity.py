@@ -159,7 +159,7 @@ def test_training_cycle_and_logging_rng_parity(tmp_path, device, robot, recovery
                 algorithm = t if historical else t.algorithm
                 if recovery:
                     assert algorithm.cfg.hist == algorithm.cfg.goal_frames == 10
-                    assert algorithm.cfg.actor_relative_orientation and algorithm.cfg.recovery_enabled
+                    assert algorithm.policy.relative_orientation_dim and algorithm.cfg.recovery_enabled
                 assert algorithm.layout.num_joints == {"g1": 29, "synthetic": 5}[robot]
                 initial = [model.state_dict() for model in (algorithm.wm, algorithm.policy, algorithm.critic)]
                 initial = deepcopy(initial)

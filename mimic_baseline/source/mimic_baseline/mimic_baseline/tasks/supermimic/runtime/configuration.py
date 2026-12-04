@@ -386,10 +386,6 @@ def resolve_run(args, locations, checkpoint=None, *, weights_checkpoint=None):
                 update_learning(runner, {group: {name: value}})
             else:
                 setattr(runner, name, value)
-        runner.algorithm = replace(
-            runner.algorithm,
-            actor_relative_orientation=runner.actor.use_relative_orientation,
-        )
         if args.save_every is None:
             runner.save_every = runner.iterations
     validate_learning(runner)

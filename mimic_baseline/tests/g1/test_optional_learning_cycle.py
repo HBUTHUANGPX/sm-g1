@@ -105,7 +105,7 @@ def test_generated_reference_decision_is_released_on_failed_step():
 
     events = []
     algorithm = PerceptionSuperMimicAlgorithm.__new__(PerceptionSuperMimicAlgorithm)
-    algorithm.cfg = SimpleNamespace(actor_relative_orientation=False)
+    algorithm.policy = SimpleNamespace(relative_orientation_dim=0)
     algorithm.profiler = SimpleNamespace(record=lambda _: nullcontext())
     algorithm.pmg = SimpleNamespace(prepare=lambda *a: events.append("prepare"),
         decision_context=lambda: {}, release_decision_context=lambda: events.append("release decision"))
