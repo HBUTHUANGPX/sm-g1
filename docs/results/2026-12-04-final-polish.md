@@ -28,3 +28,23 @@ No native simulator run, formal training or all-40 evaluation was launched for
 Final Polish. The [completed G1 6600 run and evaluations](2026-12-03-g1-6600-final.md)
 are earlier evidence. Whole-branch review and PR CI are pending at the time of
 this record.
+
+### Final review repairs
+
+The compatibility Trainer now saves its live height and tilt thresholds in
+both checkpoint representations. A CPU round trip with height 0.3 and tilt 0.6
+covers complete state and RNG restoration, weights-only loading and evaluation
+configuration reconstruction. Existing sparse flat records retain their keys.
+
+The shared JSON and checkpoint decoder validates rounded protection counts
+against the replay counter's positive int32 range. It accepts 1 and 2147483647
+steps and rejects durations of 1e8 and 1e20 seconds. The default remains
+4 seconds (200 steps). Float32 sampling bounds, spans and normalization
+divisors are checked for the domain randomizer before state installation,
+including rejection of the friction interval [0, 1e40].
+
+Both full source gates passed after each repair. The checkpoint writer change
+had 410 passes and nine skips per checkout. The numeric validation change had
+411 passes and the same nine skips per checkout. Repository hygiene passed
+for each worktree and indexed checkout. These results cover CPU source
+regression. Final PR review and CI are recorded separately.
