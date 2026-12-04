@@ -500,3 +500,17 @@ def test_mdp_preflight_and_weights_only_configuration(tmp_path):
     for extension in ({"version": True}, {"version": 2}, {"version": 1, "reward": {"term_height": 1}}):
         with pytest.raises(ValueError):
             checkpoint_mdp({"config": {"term_height": .2}, "mdp": extension})
+
+
+def test_early_orientation_extensions_obey_flat_checkpoint_contract():
+    import pytest
+    from mimic_baseline.tasks.supermimic.learning.config.serialization import saved_learning
+
+    algorithm = {"actor_relative_orientation": True}
+    extension = {"version": 1, "algorithm": algorithm}
+    with pytest.raises(ValueError, match="Conflicting saved learning field actor_relative_orientation"):
+        saved_learning({"config": {"actor_relative_orientation": False}, "learning": extension})
+    for extra in ({}, {"actor": {"use_relative_orientation": True}}):
+        runner = saved_learning({"config": {}, "learning": {**extension, **extra}})
+        assert runner.actor.use_relative_orientation
+        assert not hasattr(runner.algorithm, "actor_relative_orientation")

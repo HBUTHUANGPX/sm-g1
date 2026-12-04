@@ -113,6 +113,8 @@ def saved_learning(snapshot, *, device=None):
                 raise ValueError("Unsupported learning extension version")
             groups = {k: v for k, v in extension.items() if k != "version"}
             mapped = dict(legacy_bindings(cfg))
+            # Early writers also stored the actor setting under the algorithm group.
+            mapped["algorithm"]["actor_relative_orientation"] = "actor_relative_orientation"
             for group, values in groups.items():
                 if group not in (
                     "actor",
