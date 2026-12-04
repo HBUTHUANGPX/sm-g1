@@ -2,60 +2,20 @@
 from __future__ import annotations
 
 from contextlib import contextmanager, nullcontext
-from dataclasses import dataclass
-from functools import partial
-import math
 from typing import Any
 
 import torch
 from torch import nn
-from torch.utils.checkpoint import checkpoint
 
 from ...core.action_bounds import clip_action
 from ...core.mdp import relative_root_orientation
-from ...core.recovery import remaining_protection
 from ...data.reference import ReferenceBatch
 from ..config import SuperMimicAlgCfg
 from ..utils.restore import check_module, check_optimizer, counter
 from ..env.vec_env import ModelBasedVecEnv
 from ..utils.tensor import _as_modules
-
-
-@dataclass
-class ImaginationStart:
-    seed: dict[str, torch.Tensor]
-    state: tuple[torch.Tensor, ...]
-    normalized_xi: torch.Tensor
-    plan_ids: torch.Tensor
-    phases: torch.Tensor
-    reference: ReferenceBatch
-    goal: torch.Tensor
-    history: torch.Tensor
-
-
-@dataclass
-class ImaginedTrajectory:
-    states: list[tuple[torch.Tensor, ...]]
-    actions: list[torch.Tensor]
-    previous_actions: list[torch.Tensor]
-    goals: list[torch.Tensor]
-    context: Any
-    clip_counts: list[torch.Tensor]
-    action_maxima: list[torch.Tensor]
-
-
-@dataclass
-class ImaginedReturns:
-    rewards: torch.Tensor
-    termination: torch.Tensor
-    valid: torch.Tensor
-    bodies: tuple[torch.Tensor, ...] | None
-    survival_at_step: torch.Tensor
-    survival: torch.Tensor
-    tail_value: torch.Tensor
-    discounted_reward: torch.Tensor
-    bootstrap: torch.Tensor
-    total: torch.Tensor
+from . import diagnostics, returns, rollout as rollout_math
+from .returns import ImaginationStart, ImaginedTrajectory, ImaginedReturns
 
 
 class SuperMimicAlgorithm:
@@ -102,15 +62,7 @@ class SuperMimicAlgorithm:
         self.optimizer_steps = 0
         self._obs_history: torch.Tensor | None = None
         self._floor = torch.tensor(self.layout.wm_error_floor, dtype=torch.float32, device=self.device)
-        per_frame = self.layout.goal_width(cfg.goal_mode)
-        goal_dim = per_frame * cfg.goal_frames
-        if (
-            getattr(self.policy, "goal_norm", None) is not None
-            and self.policy.goal_norm.mean.numel() != goal_dim
-        ):
-            raise ValueError(
-                f"policy goal dimension {self.policy.goal_norm.mean.numel()} does not match {per_frame}*goal_frames={goal_dim}"
-            )
+        rollout_math.validate_goal_width(policy, self.layout.goal_width(cfg.goal_mode), cfg.goal_frames)
 
     def state_dict(self) -> dict[str, Any]:
         return {
@@ -161,39 +113,10 @@ class SuperMimicAlgorithm:
 
     def training_metrics(self, iteration: int, wm_only_iters: int) -> dict[str, float]:
         return {
-            "Counts/transitions": float(self.transitions),
-            "Counts/transitions_local": float(self.transitions),
-            "Counts/transitions_global": float(self.global_transitions),
-            "Counts/windows_local": float(self.windows),
-            "Counts/windows_global": float(self.global_windows),
-            "Counts/optimizersteps": float(self.optimizer_steps),
-            "Counts/sim_steps_local": float(self.sim_steps),
-            "Counts/sim_steps_global": float(self.global_sim_steps),
-            "Training/world_size": float(self.world_size),
-            "Training/envs_local": float(self.cfg.num_envs),
-            "Training/envs_global": float(self.cfg.num_envs * self.world_size),
-            "Training/wm_batch_local": float(self.cfg.wm_batch_size),
-            "Training/wm_batch_global": float(self.cfg.wm_batch_size * self.world_size),
-            "Training/wm_batches_per_iteration_local": float(self.cfg.wm_batches),
-            "Training/wm_batches_per_iteration_global": float(
-                self.cfg.wm_batches * self.world_size
-            ),
-            "Training/policy_batch_local": float(self.cfg.policy_batch_size),
-            "Training/policy_batch_global": float(
-                self.cfg.policy_batch_size * self.world_size
-            ),
-            "Training/lr_base": float(self.cfg.optim.lr),
-            "Training/lr_scale": float(self.cfg.optim.lr_scale),
-            "Training/lr_effective": float(self._current_lr),
-            "Training/utd_per_vector_step": float(self.cfg.utd),
-            "Training/wm_only_iters": float(wm_only_iters),
-            "Training/policy_updates_enabled": float(
-                iteration > wm_only_iters
-            ),
-            "Training/collection_action_limit": self.policy.action_limit,
-            "Training/bound_bootstrap_value": float(self.cfg.bound_bootstrap_value),
-            "Training/bootstrap_upper_bound": self.mdp.max_step_reward
-            / (1.0 - self.cfg.gamma),
+            **diagnostics.count_metrics(self.transitions, self.global_transitions, self.windows,
+                                        self.global_windows, self.optimizer_steps, self.sim_steps, self.global_sim_steps),
+            **diagnostics.training_metrics(self.cfg, self.world_size, self._current_lr, iteration,
+                                          wm_only_iters, self.policy.action_limit, self.mdp.max_step_reward),
         }
 
     def _goal(
@@ -245,14 +168,7 @@ class SuperMimicAlgorithm:
             raise FloatingPointError(f"{stage}: gradient norm is non-finite") from exc
 
     def _learning_rate(self, iteration: int) -> float:
-        if iteration >= self.cfg.optim.lr_decay_iters:
-            return self.cfg.optim.lr * self.cfg.optim.lr_scale * self.cfg.optim.lr_floor
-        phase = 0.5 * (1.0 + math.cos(math.pi * iteration / self.cfg.optim.lr_decay_iters))
-        return (
-            self.cfg.optim.lr
-            * self.cfg.optim.lr_scale
-            * (self.cfg.optim.lr_floor + (1.0 - self.cfg.optim.lr_floor) * phase)
-        )
+        return rollout_math.learning_rate(iteration, self.cfg.optim)
 
     def set_lr(self, iteration: int) -> float:
         lr = self._learning_rate(iteration)
@@ -328,19 +244,10 @@ class SuperMimicAlgorithm:
             state0 = self._as_state(executed["s"])
             state1 = self._as_state(executed["s1"])
             latent, target = self._endpoint_features(state0, state1, executed, context)
-            self._update_running_norms(
-                (self.wm.in_norm, self.wm.out_norm),
-                (
-                    self.wm.inputs(
-                        state0,
-                        executed["a"],
-                        executed["a_prev"],
-                        self.normalize_xi(executed["xi"]),
-                        latent,
-                    ),
-                    target,
-                ),
+            inputs = self.wm.inputs(
+                state0, executed["a"], executed["a_prev"], self.normalize_xi(executed["xi"]), latent
             )
+            self._update_running_norms((self.wm.in_norm, self.wm.out_norm), (inputs, target))
         self.sim_steps += self.cfg.num_envs
         self.transitions += self.cfg.num_envs
         self.global_sim_steps += self.cfg.num_envs * self.world_size
@@ -351,18 +258,9 @@ class SuperMimicAlgorithm:
         policy_obs = observation.policy_observation
         if policy_obs is None:
             policy_obs = self.mdp.add_noise(self._obs(state, observation.previous_action, observation.xi))
-        fresh = observation.episode_step == 0
-        if self._obs_history is None:
-            self._obs_history = (
-                policy_obs.unsqueeze(1).expand(-1, self.cfg.hist, -1).clone()
-            )
-        else:
-            shifted = torch.cat(
-                (self._obs_history[:, 1:], policy_obs.unsqueeze(1)), 1
-            )
-            self._obs_history = torch.where(
-                fresh[:, None, None], policy_obs.unsqueeze(1), shifted
-            )
+        self._obs_history = rollout_math.observation_history(
+            self._obs_history, policy_obs, observation.episode_step, self.cfg.hist
+        )
         return policy_obs
 
     def _execute_control_step(self, state, observation, policy_obs, decision):
@@ -391,78 +289,16 @@ class SuperMimicAlgorithm:
                 )
             else:
                 action = self.policy(self._obs_history, goal, policy_input)
-            noisy_action = action + self.cfg.action_noise_std * torch.randn_like(
-                action
-            )
+            noisy_action = action + self.cfg.action_noise_std * torch.randn_like(action)
             # Noise precedes the shared execution bound; Policy.forward stays raw.
             action = clip_action(noisy_action, self.policy.action_limit)
-            self.logger.accumulate(
-                {
-                    "Collection/action_clip_fraction": (
-                        noisy_action.abs() > self.policy.action_limit
-                    )
-                    .float()
-                    .mean(),
-                    "Collection/raw_action_abs_max_mean": noisy_action.abs().amax(),
-                }
-            )
+            self.logger.accumulate(diagnostics.collection_action_metrics(noisy_action, self.policy.action_limit))
             executed = self._record_transition(action, plan_ids, decision)
         return executed, reference, context
 
     def _collection_metrics(self, executed, state0, reference):
-        self.logger.accumulate(
-            {
-                "Train/reward": self._mean_tensor(executed["r"]) / self.mdp.max_step_reward,
-                "Tracking/survival": (
-                    1.0 - executed.get("done", executed["term"]).float()
-                ).mean(),
-                "Train/termination": executed["term"].float().mean(),
-                "Tracking/root_height_error_m": (
-                    reference.now.p[:, 2] - state0[0][:, 2]
-                )
-                .abs()
-                .mean(),
-                "Tracking/gravity_z_error": (
-                    reference.now.R[:, 2, 2] - state0[1][:, 2, 2]
-                )
-                .abs()
-                .mean(),
-            }
-        )
-        if "ep_len" in executed:
-            self.logger.accumulate(
-                {"Train/episode_length": executed["ep_len"]},
-                sample_counts={
-                    "Train/episode_length": executed["ep_len"].numel()
-                },
-            )
-        if "ep_ret_norm" in executed:
-            self.logger.accumulate(
-                {
-                    "Train/reward_fraction_actual_length": executed[
-                        "ep_ret_norm"
-                    ]
-                },
-                sample_counts={
-                    "Train/reward_fraction_actual_length": executed[
-                        "ep_ret_norm"
-                    ].numel()
-                },
-            )
-        if "terms" in executed:
-            for name, value in executed["terms"].items():
-                self.logger.accumulate({f"Reward/{name}": value})
-            for name in (
-                "e_body_pos",
-                "e_body_ori",
-                "e_root_pos",
-                "action_rate",
-                "joint_limit",
-            ):
-                if name in executed["terms"]:
-                    self.logger.accumulate(
-                        {f"Tracking/{name}": executed["terms"][name]}
-                    )
+        for metrics, counts in diagnostics.collection_metrics(executed, state0, reference, self.mdp.max_step_reward, self._mean_tensor):
+            self.logger.accumulate(metrics, **counts)
 
     def _initial_observation_history(self, history):
         """Reconstruct the actor's sensor history from sampled replay states."""
@@ -471,14 +307,7 @@ class SuperMimicAlgorithm:
                 self._as_state(history["s"]), history["a_prev"], history["xi"]
             )
         noisy = self.mdp.add_noise(observation)
-        # Replay clamps missing predecessors to the oldest retained frame.
-        # Reuse that frame's noisy observation, including when it is the seed,
-        # just as collection repeats one already-noisy observation on reset.
-        # Keep the original draw shape/RNG budget; real history slots retain
-        # their exact draws. Episode steps also handle an overwritten ring edge.
-        episode_steps = history["ep_step"].long()
-        source = noisy.shape[1] - 1 - (episode_steps[:, -1:] - episode_steps)
-        return noisy.gather(1, source[..., None].expand_as(noisy))
+        return rollout_math.replay_history(noisy, history["ep_step"])
 
     def _critic_input(
         self,
@@ -498,13 +327,7 @@ class SuperMimicAlgorithm:
         )
         parts = [self.mdp.critic_features(state, reference, xi_n, **context), goal]
         parts.extend(self._critic_conditioning(state, latent))
-        result = torch.cat(parts, -1)
-        expected = getattr(self.critic, "in_dim", result.shape[-1])
-        if result.shape[-1] != expected:
-            raise ValueError(
-                f"critic input width {result.shape[-1]} does not match Critic({expected}); "
-            )
-        return result
+        return rollout_math.critic_features(parts, self.critic)
 
     def _critic_conditioning(self, state, context):
         return ()
@@ -547,16 +370,9 @@ class SuperMimicAlgorithm:
         """Optimize the policy through imagined dynamics, then fit its value function."""
         self._check_physics()
         with self.profiler.record("actor"):
+            proposal = {"bin_probabilities": self.sampler.actor_probabilities} if self.sampler is not None else {}
             seed, history = self.buffer.sample_starts(
-                self.cfg.policy_batch_size,
-                self.cfg.hist,
-                self.cfg.horizon,
-                self.motion,
-                **(
-                    {"bin_probabilities": self.sampler.actor_probabilities}
-                    if self.sampler is not None
-                    else {}
-                ),
+                self.cfg.policy_batch_size, self.cfg.hist, self.cfg.horizon, self.motion, **proposal
             )
             start = self._prepare_imagination(seed, history)
             with self._frozen_predictors():
@@ -570,8 +386,7 @@ class SuperMimicAlgorithm:
 
     def _prepare_imagination(self, seed, history):
         state0 = self._as_state(seed["s"])
-        xi = seed["xi"]
-        xi_n = self.normalize_xi(xi)
+        xi_n = self.normalize_xi(seed["xi"])
         plan_ids, phases0 = seed["ref_id"], seed["ref_phase"]
         reference0 = self.reference.sample(plan_ids, phases0, self.cfg.goal_frames)
         goal0 = self._goal(reference0, state0)
@@ -604,43 +419,19 @@ class SuperMimicAlgorithm:
                     parameter.requires_grad_(requires_grad)
 
     def _rollout_imagination(self, start):
-        seed, state0, xi_n = start.seed, start.state, start.normalized_xi
-        plan_ids, phases0, reference0 = start.plan_ids, start.phases, start.reference
-        xi, obs_history, goal = seed["xi"], start.history, start.goal
-        reference = reference0
-        action_prev = seed["a_prev"]
-        state = state0
-        states = []
-        actions = []
-        action_clip_counts = []
-        action_maxima = []
-        previous_actions = []
-        goals = []
-        policy_forward = self.policy
+        state, reference = start.state, start.reference
+        obs_history, goal = start.history, start.goal
+        action_prev, xi = start.seed["a_prev"], start.seed["xi"]
         model_step, checkpoint_context = self._imagination_model()
-        # These calls are deterministic and only read normalization state.
-        # Noise, camera queues and geometry remain outside recomputation.
-        if self.cfg.actor_recompute != "none":
-            policy_forward = partial(
-                checkpoint,
-                policy_forward,
-                use_reentrant=False,
-                preserve_rng_state=False,
-            )
-        if self.cfg.actor_recompute == "full":
-            model_step = partial(
-                checkpoint,
-                model_step,
-                use_reentrant=False,
-                preserve_rng_state=False,
-                **checkpoint_context,
-            )
-        context = self._imagination_context(seed)
+        policy_forward, model_step = rollout_math.recompute_functions(
+            self.policy, model_step, checkpoint_context, self.cfg.actor_recompute
+        )
+        context = self._imagination_context(start.seed)
+        trajectory = ImaginedTrajectory.empty(context)
         for step in range(self.cfg.horizon):
             next_reference = self.reference.sample(
-                plan_ids, phases0 + step + 1, self.cfg.goal_frames
+                start.plan_ids, start.phases + step + 1, self.cfg.goal_frames
             )
-            previous_actions.append(action_prev)
             if bool(getattr(self.policy, "relative_orientation_dim", 0)):
                 # Use this pre-action predicted state/frame. Pass the tensor
                 # explicitly so recomputation cannot read a later reference.
@@ -653,130 +444,44 @@ class SuperMimicAlgorithm:
             else:
                 raw_action = policy_forward(obs_history, goal, self._actor_context(context))
             action = clip_action(raw_action, self.policy.action_limit)
-            raw_magnitude = raw_action.detach().abs()
-            action_clip_counts.append(
-                (raw_magnitude > self.policy.action_limit).sum()
-            )
-            action_maxima.append(raw_magnitude.amax())
-            state = self._advance_imagination(model_step, state, action, action_prev, xi_n, context, step, next_reference)
+            trajectory.record_action_bounds(raw_action, self.policy.action_limit)
+            state = self._advance_imagination(model_step, state, action, action_prev, start.normalized_xi, context, step, next_reference)
             reference = next_reference
             obs = self.mdp.add_noise(self._obs(state, action, xi))
             obs_history = torch.cat((obs_history[:, 1:], obs.unsqueeze(1)), 1)
             goal = self._goal(reference, state)
-            states.append(state)
-            actions.append(action)
-            goals.append(goal)
+            trajectory.append_frame(state, action, action_prev, goal)
             action_prev = action
-        return ImaginedTrajectory(states, actions, previous_actions, goals, context, action_clip_counts, action_maxima)
+        return trajectory
 
     def _compute_imagined_returns(self, start, trajectory):
-        seed, xi_n = start.seed, start.normalized_xi
-        plan_ids, phases0, reference0 = start.plan_ids, start.phases, start.reference
-        states, actions, previous_actions = trajectory.states, trajectory.actions, trajectory.previous_actions
-        state, goal, context = states[-1], trajectory.goals[-1], trajectory.context
-        bodies = None
-        batch = self.cfg.policy_batch_size
-        horizon = self.cfg.horizon
-        flat = lambda values: torch.stack(values).flatten(0, 1)  # noqa: E731
-        states_flat = tuple(
-            flat([item[i] for item in states]) for i in range(6)
-        )
-        future_phases = (
-            phases0[None]
-            + torch.arange(1, horizon + 1, device=self.device)[:, None]
-        )
-        rollout_ids = plan_ids[None].expand_as(future_phases)
+        horizon, batch = self.cfg.horizon, self.cfg.policy_batch_size
+        rollout_ids, future_phases = rollout_math.reference_grid(start.plan_ids, start.phases, 1, horizon + 1, self.device)
         rollout_reference = self.reference.sample(
             rollout_ids.flatten(), future_phases.flatten(), bodies=True
         )
-        actions_flat = flat(actions)
-        previous_flat = flat(previous_actions)
-        body_context, clock_context, tail_context = {}, {}, {}
-        if self.cfg.recovery_enabled:
-            # Share the post-state FK across reward, hazard and both
-            # critic paths. The WM never predicts an episode clock.
-            bodies = self.mdp.kin.forward(*states_flat)
-            body_context = {"body_state": bodies}
-            ages = (
-                seed["ep_step"][None]
-                + torch.arange(horizon, device=self.device)[:, None]
-            )
-            roles = seed["recovery_role"][None].expand_as(ages)
-            clock_context = {
-                "recovery_role": roles.flatten(),
-                "ep_step": ages.flatten(),
-            }
-            tail_remaining = remaining_protection(
-                seed["recovery_role"], seed["ep_step"] + horizon,
-                recovery_cfg=self.mdp.mdp_cfg.recovery, timing=self.mdp.timing,
-            )
-            tail_context = {
-                "remaining": tail_remaining,
-                "body_state": tuple(
-                    value.reshape(horizon, batch, *value.shape[1:])[-1]
-                    for value in bodies
-                ),
-            }
-        rewards = self.mdp.reward(
-            states_flat,
-            rollout_reference,
-            actions_flat,
-            previous_flat,
-            **body_context,
-        ).view(horizon, batch)
-        termination = self.mdp.soft_termination(
-            states_flat, rollout_reference, **body_context, **clock_context
-        ).view(horizon, batch)
+        rewards, termination, bodies, tail_context = returns.score_transitions(
+            trajectory, start.seed, rollout_reference, self.mdp, horizon, batch, self.device, self.cfg.recovery_enabled
+        )
         source_reference = self.reference.sample(rollout_ids, future_phases - 1)
-        valid_reference = reference0.valid[None] & source_reference.valid
-        clip_finished = rollout_reference.expiry.episode_end.view(
-            horizon, batch
+        valid_reference = start.reference.valid[None] & source_reference.valid
+        clip_finished = rollout_reference.expiry.episode_end.view(horizon, batch)
+        discounted = returns.discounted_rewards(
+            rewards, termination, valid_reference, clip_finished, self.cfg.gamma, self.device
         )
-        rewards = torch.where(valid_reference, rewards, 0.0)
-        termination = torch.where(clip_finished, 1.0, termination)
-        alive = torch.cumprod(1.0 - termination, 0)
-        survival_at_step = torch.cat(
-            (torch.ones(1, batch, device=self.device), alive[:-1]), 0
+        tail_reference = self.reference.sample(start.plan_ids, start.phases + horizon, bodies=True)
+        tail_input = self._critic_input(
+            trajectory.states[-1], tail_reference, start.normalized_xi, trajectory.goals[-1],
+            self._critic_context(trajectory.context), **tail_context,
         )
-        discount = self.cfg.gamma ** torch.arange(
-            horizon, device=self.device, dtype=torch.float32
-        ).unsqueeze(-1)
-        imagined_return = (discount * survival_at_step * rewards).sum(0)
-        survival = alive[-1]
-        tail_reference = self.reference.sample(
-            plan_ids, phases0 + horizon, bodies=True
+        final_critic = self.critic(tail_input)
+        return discounted.with_bootstrap(
+            valid_reference, bodies, final_critic, self._bootstrap_value(final_critic), self.cfg.gamma
         )
-        final_critic = self.critic(
-            self._critic_input(
-                state,
-                tail_reference,
-                xi_n,
-                goal,
-                self._critic_context(context),
-                **tail_context,
-            )
-        )
-        reward_return = imagined_return
-        bootstrap_return = (
-            (self.cfg.gamma**horizon)
-            * survival
-            * self._bootstrap_value(final_critic)
-        )
-        imagined_return = reward_return + bootstrap_return
-        return ImaginedReturns(rewards, termination, valid_reference, bodies, survival_at_step,
-                               survival, final_critic, reward_return, bootstrap_return, imagined_return)
 
     def _optimize_actor(self, start, trajectory, outcome):
-        seed, actions = start.seed, trajectory.actions
-        action_clip_counts, action_maxima = trajectory.clip_counts, trajectory.action_maxima
-        horizon, batch = self.cfg.horizon, self.cfg.policy_batch_size
-        rewards, survival, survival_at_step = outcome.rewards, outcome.survival, outcome.survival_at_step
-        final_critic, imagined_return = outcome.tail_value, outcome.total
-        reward_return, bootstrap_return = outcome.discounted_reward, outcome.bootstrap
-        replay_weight = (
-            seed["sampling_weight"] if self.sampler is not None else 1.0
-        )
-        actor_loss = -(imagined_return * replay_weight).mean()
+        replay_weight = start.seed["sampling_weight"] if self.sampler is not None else 1.0
+        actor_loss = -(outcome.total * replay_weight).mean()
         self.opt_policy.zero_grad(set_to_none=True)
         actor_loss.backward()
         self._average_gradients(self.policy)
@@ -785,142 +490,41 @@ class SuperMimicAlgorithm:
         self.opt_policy.step()
         self.optimizer_steps += 1
 
-        reward_sum = (survival_at_step * rewards).detach().sum(0)
-        tail_over_bound = (
-            (
-                (
-                    final_critic.detach()
-                    > self.mdp.max_step_reward / (1.0 - self.cfg.gamma)
-                )
-                & torch.isfinite(final_critic.detach())
-            )
-            .float()
-            .mean()
+        return diagnostics.actor_metrics(
+            trajectory, outcome, actor_loss, actor_grad, replay_weight, self.mdp.max_step_reward,
+            self.cfg.gamma, self.cfg.bound_bootstrap_value,
         )
-        actor_metrics = {
-            "Loss/actor": actor_loss.detach(),
-            "Gradient/actor": actor_grad.detach(),
-            "Tracking/imagined_return": (reward_sum / horizon / self.mdp.max_step_reward)
-            .mean()
-            .detach(),
-            "Tracking/imagined_survival": survival.mean().detach(),
-            "Actor/reward_return": (reward_return * replay_weight)
-            .mean()
-            .detach(),
-            "Actor/bootstrap_return": (bootstrap_return * replay_weight)
-            .mean()
-            .detach(),
-            "Critic/raw_tail_value_max_mean": final_critic.detach().amax(),
-            "Critic/raw_tail_over_bound_fraction": tail_over_bound,
-            "Critic/bootstrap_bound_fraction": (
-                tail_over_bound
-                if self.cfg.bound_bootstrap_value
-                else final_critic.new_zeros(())
-            ),
-            "Imagination/action_clip_fraction": (
-                torch.stack(action_clip_counts).sum()
-                / (horizon * batch * actions[0].shape[-1])
-            ),
-            "Imagination/raw_action_abs_max_mean": torch.stack(
-                action_maxima
-            ).amax(),
-        }
-        return actor_metrics
 
     @torch.no_grad()
     def _critic_training_batch(self, start, trajectory, outcome):
-        seed, state0, xi_n = start.seed, start.state, start.normalized_xi
-        phases0, plan_ids, goal0, reference0 = start.phases, start.plan_ids, start.goal, start.reference
-        context, states, goals = trajectory.context, trajectory.states, trajectory.goals
         horizon, batch = self.cfg.horizon, self.cfg.policy_batch_size
-        valid_reference, bodies = outcome.valid, outcome.bodies
-        rewards, termination = outcome.rewards, outcome.termination
-        replay_weight = seed["sampling_weight"] if self.sampler is not None else 1.0
-        states_with_seed = tuple(
-            torch.cat(
-                (
-                    state0[i].unsqueeze(0),
-                    torch.stack([item[i].detach() for item in states]),
-                ),
-                0,
-            )
-            for i in range(6)
-        )
-        phases_with_seed = (
-            phases0[None]
-            + torch.arange(horizon + 1, device=self.device)[:, None]
-        )
-        ids_with_seed = plan_ids[None].expand_as(phases_with_seed)
+        replay_weight = start.seed["sampling_weight"] if self.sampler is not None else 1.0
+        states_with_seed = returns.prepend_seed_states(start.state, trajectory.states)
+        ids_with_seed, phases_with_seed = rollout_math.reference_grid(start.plan_ids, start.phases, 0, horizon + 1, self.device)
         critic_reference = self.reference.sample(
             ids_with_seed.flatten(), phases_with_seed.flatten(), bodies=True
         )
-        goals_with_seed = torch.cat((goal0.unsqueeze(0), torch.stack(goals)), 0)
-        xi_with_seed = xi_n.unsqueeze(0).expand(self.cfg.horizon + 1, -1, -1)
-        flat_states = tuple(value.flatten(0, 1) for value in states_with_seed)
-        critic_condition = self._critic_context(context, history=True)
+        flat_states, xi_frames, goal_frames = rollout_math.critic_frames(
+            states_with_seed, start.normalized_xi, start.goal, trajectory.goals, horizon
+        )
+        critic_condition = self._critic_context(trajectory.context, history=True)
         critic_context = {}
         if self.cfg.recovery_enabled:
-            state_ages = (
-                seed["ep_step"][None]
-                + torch.arange(horizon + 1, device=self.device)[:, None]
+            critic_context = returns.critic_recovery_context(
+                start.seed, start.state, outcome.bodies, horizon, batch, self.device, self.mdp.kin,
+                self.mdp.mdp_cfg.recovery, self.mdp.timing,
             )
-            remaining = remaining_protection(
-                seed["recovery_role"][None], state_ages,
-                recovery_cfg=self.mdp.mdp_cfg.recovery, timing=self.mdp.timing,
-            )
-            seed_bodies = self.mdp.kin.forward(*state0)
-            critic_bodies = tuple(
-                torch.cat(
-                    (
-                        start[None],
-                        future.detach().reshape(
-                            horizon, batch, *future.shape[1:]
-                        ),
-                    ),
-                    0,
-                ).flatten(0, 1)
-                for start, future in zip(seed_bodies, bodies, strict=True)
-            )
-            critic_context = {
-                "remaining": remaining.flatten(),
-                "body_state": critic_bodies,
-            }
         critic_x = self._critic_input(
-            flat_states,
-            critic_reference,
-            xi_with_seed.flatten(0, 1),
-            goals_with_seed.flatten(0, 1),
-            critic_condition,
-            **critic_context,
-        )
-        critic_x = critic_x.view(
-            self.cfg.horizon + 1, self.cfg.policy_batch_size, -1
-        )
+            flat_states, critic_reference, xi_frames, goal_frames, critic_condition, **critic_context
+        ).view(horizon + 1, batch, -1)
         norm_input = self._critic_normalization_features(critic_x.flatten(0, 1))
-        valid_states = torch.cat((reference0.valid[None], valid_reference), 0)
+        valid_states = torch.cat((start.reference.valid[None], outcome.valid), 0)
         self._update_running_norms(
             (self.critic.norm,), (norm_input[valid_states.flatten()],)
         )
         values = self._bootstrap_value(self.critic(critic_x))
-        returns = values[-1]
-        targets_descending = []
-        for step in range(self.cfg.horizon - 1, -1, -1):
-            returns = rewards[step].detach() + self.cfg.gamma * (
-                1.0 - termination[step].detach()
-            ) * (
-                (1.0 - self.cfg.gae_lambda) * values[step + 1]
-                + self.cfg.gae_lambda * returns
-            )
-            targets_descending.append(returns)
-        targets = torch.stack(targets_descending[::-1])
-        critic_inputs = critic_x[:-1].reshape(-1, critic_x.shape[-1])
-        target_values = targets.reshape(-1)
-        valid_critic = valid_reference.reshape(-1)
-        critic_weight = (
-            torch.ones_like(valid_reference, dtype=targets.dtype)
-            * replay_weight
-        ).reshape(-1)
-        return critic_inputs, target_values, valid_critic, critic_weight
+        return returns.critic_targets(critic_x, values, outcome.rewards, outcome.termination, outcome.valid,
+                                      replay_weight, self.cfg.gamma, self.cfg.gae_lambda)
 
     def _fit_critic_epochs(self, critic_inputs, target_values, valid_critic, critic_weight):
         count = critic_inputs.shape[0]
@@ -933,16 +537,8 @@ class SuperMimicAlgorithm:
                 if selected.numel() == 0:
                     continue
                 prediction = self.critic(critic_inputs[selected])
-                # Paper Eq. (3): time SUM / batch MEAN. The reference code
-                # instead takes a time-and-batch mean (a factor H smaller).
-                squared_error = (prediction - target_values[selected]).square()
-                critic_loss = (
-                    self.cfg.horizon
-                    * torch.where(
-                        valid_critic[selected],
-                        squared_error * critic_weight[selected],
-                        0.0,
-                    ).mean()
+                critic_loss = returns.critic_loss(
+                    prediction, target_values[selected], valid_critic[selected], critic_weight[selected], self.cfg.horizon
                 )
                 self.opt_critic.zero_grad(set_to_none=True)
                 critic_loss.backward()
@@ -975,12 +571,10 @@ class SuperMimicAlgorithm:
             state, context = self._predict_world_step(state, sample, step, context)
             error = self.wm.state_error(state, self._as_state(sample["s1"][:, step]))
             self._world_context_error(sample, step, context, std, mask, losses, latent_errors)
-            normalized = (error[..., :self.layout.state_dim] / std[..., :self.layout.state_dim]) ** 2
-            # Local raw-state SSE choice. Eq. (1) leaves state scaling unspecified;
-            # the reference implementation instead uses inverse-variance weights.
-            losses.append((error[..., :self.layout.state_dim].square().sum(-1) * mask).sum())
-            normalized_errors.append((normalized.mean(-1) * mask).sum())
-            physical_errors.append((error[..., :self.layout.state_dim].square().mean(-1) * mask).sum())
+            loss, normalized, physical = diagnostics.step_errors(error, std, self.layout.state_dim, mask)
+            losses.append(loss)
+            normalized_errors.append(normalized)
+            physical_errors.append(physical)
         scan_metrics = self._finish_world_context(sample, window, context, losses)
         return {
             "state": state,
@@ -1005,35 +599,15 @@ class SuperMimicAlgorithm:
         """Run one of the ten independently sampled world-model Adam updates."""
         self._check_physics()
         with self.profiler.record("model"):
-            sample = self.buffer.sample_windows(
-                self.cfg.wm_batch_size,
-                self.cfg.wm_window,
-                **(
-                    {
-                        "motion": self.motion,
-                        "bin_probabilities": self.sampler.wm_probabilities,
-                    }
-                    if self.sampler is not None
-                    else {}
-                ),
-            )
+            proposal = {}
             if self.sampler is not None:
-                # Replay caps the actual rank-local proposal. Importance
-                # weights retain the global bin objective under DDP averaging.
-                sample = {
-                    **sample,
-                    "mask": sample["mask"] * sample["sampling_weight"][:, None],
-                }
+                proposal = {"motion": self.motion, "bin_probabilities": self.sampler.wm_probabilities}
+            sample = self.buffer.sample_windows(self.cfg.wm_batch_size, self.cfg.wm_window, **proposal)
+            if self.sampler is not None:
+                sample = rollout_math.weight_window_masks(sample)
             rollout = self._world_model_rollout(sample, self.cfg.wm_window)
-            losses = rollout["losses"]
-            normalized_errors = rollout["normalized_errors"]
-            physical_errors = rollout["physical_errors"]
             batch = self.cfg.wm_batch_size
-            first_mask = sample["mask"][:, 0]
-            last_mask = sample["mask"][:, -1]
-            # Eq. 1 is feature-SUM across the window, MEAN over sampled windows.
-            # The replay window length is not part of the loss denominator.
-            loss = torch.stack(losses).sum() / batch
+            loss = returns.world_window_loss(rollout["losses"], batch)
             predicted = self._wm_modules()
             self.opt_wm.zero_grad(set_to_none=True)
             gradient_context = self._before_world_backward(rollout, batch)
@@ -1045,37 +619,16 @@ class SuperMimicAlgorithm:
             self.optimizer_steps += 1
             self.windows += batch
             self.global_windows += batch * self.world_size
-            rmse_1 = torch.sqrt(physical_errors[0] / first_mask.sum().clamp_min(1))
-            rmse_last = torch.sqrt(physical_errors[-1] / last_mask.sum().clamp_min(1))
-            normalized_1 = torch.sqrt(
-                normalized_errors[0] / first_mask.sum().clamp_min(1)
+            metrics = diagnostics.world_model_metrics(
+                rollout, sample["mask"], self.cfg.wm_window, loss, grad_norm,
             )
-            normalized_last = torch.sqrt(
-                normalized_errors[-1] / last_mask.sum().clamp_min(1)
-            )
-            return {
-                "Model/loss": loss.detach(),
-                "Model/physical_rmse_1": rmse_1.detach(),
-                f"Model/physical_rmse_{self.cfg.wm_window}": rmse_last.detach(),
-                "Model/running_std_normalized_rmse_1": normalized_1.detach(),
-                f"Model/running_std_normalized_rmse_{self.cfg.wm_window}": normalized_last.detach(),
-                "Gradient/world_model": grad_norm.detach(),
-                "Model/mean_running_std_normalized_window_error": (
-                    torch.stack(normalized_errors).sum()
-                    / sample["mask"].sum().clamp_min(1)
-                ).detach(),
-                "Model/mean_physical_mse": (
-                    torch.stack(physical_errors).sum()
-                    / sample["mask"].sum().clamp_min(1)
-                ).detach(),
-                **self._world_metrics(rollout, sample, cap_metrics),
-            }
+            metrics.update(self._world_metrics(rollout, sample, cap_metrics))
+            return metrics
 
     def world_model_diagnostics(
         self, horizons: tuple[int, ...] = (1, 8, 32)
     ) -> dict[str, torch.Tensor]:
-        available = int(self.buffer.size)
-        wanted = min(max(horizons), available)
+        wanted = min(max(horizons), int(self.buffer.size))
         if wanted < min(horizons):
             return {}
         sample = self.buffer.sample_windows(self.cfg.wm_batch_size, wanted)
@@ -1091,35 +644,7 @@ class SuperMimicAlgorithm:
                 state, context = self._predict_world_step(state, sample, step, context)
                 target = self._as_state(sample["s1"][:, step])
                 error = self.wm.state_error(state, target)
-                normalized = (error[..., :self.layout.state_dim] / std[..., :self.layout.state_dim]).square()
-                mask = sample["mask"][:, step]
-                denominator = mask.sum().clamp_min(1)
-                for horizon in horizons:
-                    if step + 1 == horizon:
-                        metrics[f"Model/physical_rmse_{horizon}"] = torch.sqrt(
-                            (error[..., :self.layout.state_dim].square().mean(-1) * mask).sum()
-                            / denominator
-                        )
-                        metrics[f"Model/running_std_normalized_rmse_{horizon}"] = (
-                            torch.sqrt((normalized.mean(-1) * mask).sum() / denominator)
-                        )
-                if step + 1 in horizons:
-                    groups = {
-                        "root_pos": slice(0, 3),
-                        "root_rot": slice(3, 9),
-                        "root_linvel": slice(9, 12),
-                        "root_angvel": slice(12, 15),
-                        "joint_pos": self.layout.joint_pos,
-                        "joint_vel": self.layout.joint_vel,
-                    }
-                    for name, group in groups.items():
-                        metrics[f"Model/physical_{name}_rmse_{step + 1}"] = torch.sqrt(
-                            (error[..., group].square().mean(-1) * mask).sum()
-                            / denominator
-                        )
-                        metrics[
-                            f"Model/running_std_normalized_{name}_rmse_{step + 1}"
-                        ] = torch.sqrt(
-                            (normalized[..., group].mean(-1) * mask).sum() / denominator
-                        )
+                metrics.update(diagnostics.horizon_errors(
+                    error, std, sample["mask"][:, step], self.layout, step + 1, horizons,
+                ))
         return metrics

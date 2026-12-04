@@ -103,6 +103,9 @@ mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/evaluation/
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/evaluation/rollout.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/__init__.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/algorithms/__init__.py
+mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/algorithms/diagnostics.py
+mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/algorithms/returns.py
+mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/algorithms/rollout.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/algorithms/supermimic.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/env/__init__.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/env/vec_env.py
