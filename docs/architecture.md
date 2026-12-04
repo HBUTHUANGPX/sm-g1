@@ -214,4 +214,12 @@ See [the engineering acceptance record](results/2026-12-02-engineering.md).
 
 The shared TrackingEnvCfg selects the project-local pre-integration limiter for fresh Newton jobs. Robot descriptions supply the velocity bounds. Full restores preserve historical physics. See [configuration and compatibility](newton-velocity-limits.md).
 
-See [learning ownership and compatibility](learning-architecture.md) for the current learner boundaries and [the December 3 acceptance report](results/2026-12-03-learning-restructure.md) for the earlier revision.
+## Final Polish boundaries
+
+The original ManagerBased environment and one model-based runner still compose
+the task. The actor owns relative-orientation configuration, evaluation shares
+policy inference, and the learner uses extracted rollout, return and diagnostic
+operations while retaining update and RNG ownership. The versioned MDP settings
+restore through the same runtime configuration for training and evaluation.
+See [learning ownership and compatibility](learning-architecture.md) and the
+[Final Polish acceptance record](results/2026-12-04-final-polish.md).
