@@ -376,3 +376,15 @@ def test_direct_runner_rejects_each_invalid_setting_before_allocation(monkeypatc
             with pytest.raises(ValueError):
                 build(cfg)
             assert torch.equal(rng, torch.get_rng_state())
+
+
+def test_duplicate_orientation_aliases_in_one_json_source(tmp_path):
+    import json
+    import pytest
+    from mimic_baseline.tasks.supermimic.cli.train import parse_arguments
+    path = tmp_path / "config.json"
+    for second in (False, True):
+        path.write_text(json.dumps({"learning":{"algorithm":{"actor_relative_orientation":False}},
+                                    "actor":{"use_relative_orientation":second}}))
+        with pytest.raises(ValueError, match="orientation"):
+            parse_arguments(["--config", str(path), "--log-dir",".","--data-root","."])

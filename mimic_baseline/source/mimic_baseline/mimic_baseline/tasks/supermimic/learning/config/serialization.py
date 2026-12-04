@@ -80,7 +80,7 @@ def learning_extension(cfg, record, small_model):
         changed = {
             f.name: getattr(owner, f.name)
             for f in fields(owner)
-            if f.name != "optim" and getattr(owner, f.name) != getattr(defaults, f.name)
+            if f.name not in ("optim", "actor_relative_orientation") and getattr(owner, f.name) != getattr(defaults, f.name)
         }
         if changed:
             result[group] = changed
@@ -122,6 +122,12 @@ def saved_learning(snapshot, *, device=None):
             groups = extension
         else:
             raise ValueError("Unknown unversioned learning extension")
+        # Early version-one writers could emit both aliases for sparse records.
+        actor = groups.get("actor", {})
+        algorithm = groups.get("algorithm", {})
+        if ("use_relative_orientation" in actor and "actor_relative_orientation" in algorithm
+                and actor["use_relative_orientation"] is algorithm["actor_relative_orientation"]):
+            groups = {**groups, "algorithm": {k:v for k,v in algorithm.items() if k != "actor_relative_orientation"}}
         update_learning(cfg, groups)
     if device is not None:
         cfg.device = device

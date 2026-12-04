@@ -81,6 +81,11 @@ def _validate_field(key, value, default, path):
 def update_learning(cfg, groups):
     """Apply typed native fields and reject ambiguous values before allocating models."""
 
+    actor = groups.get("actor", {})
+    algorithm = groups.get("algorithm", {})
+    if (isinstance(actor, Mapping) and isinstance(algorithm, Mapping)
+            and "use_relative_orientation" in actor and "actor_relative_orientation" in algorithm):
+        raise ValueError("Duplicate actor orientation settings")
     for group, values in groups.items():
         if group not in (
             "actor",
@@ -105,14 +110,7 @@ def update_learning(cfg, groups):
             _validate_field(key, value, default, group)
             changes[key] = value
         _replace_group(cfg, group, changes)
-    actor_value = groups.get("actor", {}).get("use_relative_orientation")
     algorithm_value = groups.get("algorithm", {}).get("actor_relative_orientation")
-    if (
-        actor_value is not None
-        and algorithm_value is not None
-        and actor_value != algorithm_value
-    ):
-        raise ValueError("Conflicting actor orientation settings")
     if algorithm_value is not None:
         cfg.actor = replace(cfg.actor, use_relative_orientation=algorithm_value)
     cfg.algorithm = replace(
