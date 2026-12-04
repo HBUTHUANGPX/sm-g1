@@ -107,11 +107,13 @@ def task_config_values(path, parser):
         raise ValueError("Expected task configuration sections")
     options = {action.dest: action for action in parser._actions}
     values, learning = {}, {}
+    bindings = {key: (group, name) for group, entries in legacy_bindings(RunnerCfg())
+                for name, key in entries.items()}
 
     def group(name, values):
-        if not isinstance(values, dict) or name in learning:
+        if not isinstance(values, dict) or set(values).intersection(learning.get(name, {})):
             raise ValueError(f"Duplicate or invalid learning group {name}")
-        learning[name] = values
+        learning.setdefault(name, {}).update(values)
 
     for section, entries in payload.items():
         if not isinstance(entries, dict):
@@ -138,8 +140,11 @@ def task_config_values(path, parser):
                 for key in list(entries)
                 if key not in _TASK_CONFIG_FIELDS["algorithm"]
             }
-            if native:
-                group("algorithm", native)
+            for key, value in native.items():
+                owner, field = bindings.get(key, ("algorithm", key))
+                if owner not in ("algorithm", "actor", "world_model", "optim", "replay"):
+                    raise ValueError(f"Misplaced algorithm field {key}")
+                group(owner, {field: value})
         if (
             section not in _TASK_CONFIG_FIELDS
             or set(entries) - _TASK_CONFIG_FIELDS[section]
@@ -163,10 +168,7 @@ def task_config_values(path, parser):
     validation = RunnerCfg()
     update_learning(validation, learning)
     for key in values:
-        group_name = "replay" if hasattr(validation.replay, key) else "algorithm"
-        native = {"wm_batch": "wm_batch_size", "policy_batch": "policy_batch_size"}.get(
-            key, key
-        )
+        group_name, native = bindings.get(key, (None, key))
         if native in learning.get(group_name, {}):
             raise ValueError(f"Duplicate learning setting {key}")
     return values, learning
@@ -260,6 +262,9 @@ def checkpoint_runtime(checkpoint, device):
 def checkpoint_task(checkpoint, effective=None):
     if effective is None:
         effective, _ = restore_run_config(checkpoint, {})
+    from ..learning.config.legacy import TrainingConfig
+    known = {f.name for f in fields(TrainingConfig)}
+    TrainingConfig(**{key: value for key, value in effective.items() if key in known}).validate()
     return TaskCfg(
         **{f.name: effective[f.name] for f in fields(TaskCfg) if f.name in effective}
     )

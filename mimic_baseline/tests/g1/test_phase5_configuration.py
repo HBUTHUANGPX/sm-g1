@@ -282,3 +282,22 @@ def test_sparse_boundary_keeps_unknown_runtime_names_and_changed_schedule():
     assert list(run.checkpoint_config().items()) == list(raw.items())
     run.runner.iterations = 931
     assert run.checkpoint_config() == {**raw, "iterations":931}
+
+
+def test_sectioned_algorithm_aliases_and_explicit_cli_precedence(tmp_path):
+    import json
+    import pytest
+    from mimic_baseline.tasks.supermimic.cli.train import parse_arguments
+    from mimic_baseline.tasks.supermimic.runtime.configuration import resolve_run
+    config = tmp_path / "config.json"
+    config.write_text(json.dumps({"algorithm":{"action_noise":.21, "wm_target_mode":"increment",
+        "actor_relative_orientation":False, "wm_batch_size":81, "lr":.001}}))
+    args = parse_arguments(["--data-root",".","--log-dir",".","--config",str(config),"--wm-batch","15"])
+    run = resolve_run(args, {"device":"cpu","log_dir":"."})
+    assert run.runner.algorithm.action_noise_std == .21
+    assert run.runner.algorithm.wm_batch_size == 15 and run.runner.algorithm.optim.lr == .001
+    assert run.runner.world_model.target_mode == "increment"
+    assert not run.runner.actor.use_relative_orientation
+    config.write_text(json.dumps({"algorithm":{"action_noise":.1, "action_noise_std":.2}}))
+    with pytest.raises(ValueError, match="Duplicate"):
+        parse_arguments(["--data-root",".","--log-dir",".","--config",str(config)])
