@@ -225,12 +225,13 @@ class RunConfig:
     runner: RunnerCfg
     data: DataCfg
     execution: ExecutionCfg
+    relocated_assets: frozenset[str] = frozenset()
 
     def checkpoint_config(self):
         record = self.runner.to_legacy_dict()
         asset_fields = {key: getattr(self.data, key) for key in ("motion_file", "urdf", "robot_usd")}
         for key, value in {**asdict(self.task), **asset_fields}.items():
-            if key in record and record[key] != value:
+            if key in self.relocated_assets or (key in record and record[key] != value):
                 record[key] = value
         return record
 
@@ -395,7 +396,7 @@ def resolve_run(args, locations, checkpoint=None):
             if f.name not in ("backend", "small_model")
         },
     )
-    return RunConfig(task, runner, data, execution)
+    return RunConfig(task, runner, data, execution, frozenset(locations) & {"urdf", "robot_usd", "motion_file"})
 
 
 from ..learning.networks.factory import build_models, build_g1_models

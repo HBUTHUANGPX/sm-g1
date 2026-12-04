@@ -321,3 +321,18 @@ def test_sectioned_algorithm_aliases_and_explicit_cli_precedence(tmp_path):
     config.write_text(json.dumps({"algorithm":{"action_noise":.1, "action_noise_std":.2}}))
     with pytest.raises(ValueError, match="Duplicate"):
         parse_arguments(["--data-root",".","--log-dir",".","--config",str(config)])
+
+
+def test_sparse_assets_survive_explicit_relocation():
+    from mimic_baseline.tasks.supermimic.cli.train import parse_arguments
+    from mimic_baseline.tasks.supermimic.runtime.configuration import resolve_run, checkpoint_runtime
+    raw = {"robot_name":"g1", "opaque":[1]}
+    ck = {"format":"supermimic-g1-v1", "config":raw}
+    assert list(checkpoint_runtime(ck,"cuda:0").checkpoint_config().items()) == list(raw.items())
+    args = parse_arguments(["--data-root",".","--log-dir","."])
+    assets = {"urdf":"new.urdf","robot_usd":"new.usda","motion_file":"new.npz"}
+    run = resolve_run(args, {"device":"cpu","log_dir":".",**assets}, ck)
+    record = run.checkpoint_config()
+    assert list(record)[:2] == list(raw)
+    restored = checkpoint_runtime({**ck,"config":record}, "cpu")
+    assert {name:getattr(restored.data,name) for name in assets} == assets
