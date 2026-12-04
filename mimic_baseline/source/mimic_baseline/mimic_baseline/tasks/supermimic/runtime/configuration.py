@@ -274,10 +274,9 @@ def checkpoint_task(checkpoint, effective=None):
         effective, _ = restore_run_config(checkpoint, {})
     from ..learning.config.legacy import TrainingConfig
     known = {f.name for f in fields(TrainingConfig)}
-    TrainingConfig(**{key: value for key, value in effective.items() if key in known}).validate()
-    return TaskCfg(
-        **{f.name: effective[f.name] for f in fields(TaskCfg) if f.name in effective}
-    )
+    historical = TrainingConfig(**{key: value for key, value in effective.items() if key in known})
+    historical.validate()
+    return TaskCfg(**{f.name: getattr(historical, f.name) for f in fields(TaskCfg)})
 
 
 def resolve_run(args, locations, checkpoint=None):

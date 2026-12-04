@@ -336,3 +336,12 @@ def test_sparse_assets_survive_explicit_relocation():
     assert list(record)[:2] == list(raw)
     restored = checkpoint_runtime({**ck,"config":record}, "cpu")
     assert {name:getattr(restored.data,name) for name in assets} == assets
+
+
+def test_sparse_controller_uses_historical_defaults():
+    from mimic_baseline.tasks.supermimic.runtime.configuration import checkpoint_runtime
+    from mimic_baseline.tasks.supermimic.learning.config import TrainingConfig
+    raw = {"robot_name":"g1"}
+    run = checkpoint_runtime({"format":"supermimic-g1-v1","config":raw}, "cuda:0")
+    assert run.task.actuator_type == TrainingConfig().actuator_type
+    assert run.checkpoint_config() == raw
