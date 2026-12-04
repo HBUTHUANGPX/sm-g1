@@ -1,6 +1,6 @@
 # Learning ownership and compatibility
 
-The six-batch restructuring starts at d2ce05c. The [acceptance report](results/2026-12-03-learning-restructure.md) distinguishes fixed-input equality from native integration and performance observations.
+The ManagerBased CLI builds one ModelBasedRunner. The [rework verification report](results/2026-12-04-learning-rework.md) describes the CPU coverage. The [earlier restructure report](results/2026-12-03-learning-restructure.md) records the preceding implementation.
 
 SuperMimicAlgorithm owns the models, optimizers, observation history and update counters. ModelBasedRunner owns iteration and fractional collection progress. ReplayBuffer owns the single ring storage and sampler caches; helpers receive references rather than copying storage. The environment remains owned by application composition, and the training adapter closes its native environment. RobotSpec and TaskLayout define identity, ordering and dimensions. Constructor defaults are legacy compatibility, not robot inference.
 
@@ -21,17 +21,35 @@ SuperMimicAlgorithm owns the models, optimizers, observation history and update 
 | contracts/execution | Ordered identity and execution compatibility |
 | envs/control_contract | Native controller snapshot outside the hot path |
 | runtime/preparation, provenance | Input validation and source evidence, respectively |
-| runtime/configuration | Restore settings, backend selection, sectioned task arguments |
+| runtime/configuration | Resolve JSON and explicit CLI options, task/data/execution settings and RunnerCfg |
 | cli/train | parse_arguments, run_prepare/check/train/evaluate, resource ownership |
 
-Supported application execution is proprioceptive ManagerBased training, recovery, restore, weight initialization and fixed trajectory evaluation. Historical recurrent/perception model mathematics and PMG/mixed replay helpers remain for compatibility and mathematical tests, not native deployment: camera, motion_sharding and rollout_archive implementations are absent. Unsupported selectable CLI combinations and perception checkpoint restoration fail before simulation starts. TrainingConfig stays flat and serialized fields remain readable.
+Supported application execution is proprioceptive ManagerBased training, recovery, restore, weight initialization and fixed trajectory evaluation. Historical recurrent/perception model mathematics and PMG/mixed replay helpers remain for compatibility and mathematical tests, not native deployment: camera, motion_sharding and rollout_archive implementations are absent. Unsupported selectable CLI combinations and perception checkpoint restoration fail before simulation starts. The historical flat TrainingConfig describes the checkpoint wire format and supports the injected compatibility Trainer. Production model and optimizer assembly reads RunnerCfg.
+
+### Configuration and checkpoints
+
+`runtime.configuration.resolve_run` resolves TaskCfg (robot, joints and controller), DataCfg (asset and motion paths), ExecutionCfg (backend and execution choices), and RunnerCfg (learning and schedule). For fresh runs, the CLI applies the architecture preset, sectioned JSON and explicit arguments in that order. Historical algorithm spellings such as `wm_batch` bind to their typed field. The small preset uses two 64-wide layers in the actor and world model and keeps the critic widths at 256 and 128. Fresh Newton enables velocity limits by default. An older Newton checkpoint that omits the field restores with the limits disabled.
+
+Example JSON fragment for a new run:
+
+```json
+{
+  "actor": {"hidden_dims": [128, 64], "activation": "elu"},
+  "algorithm": {"optim": {"actor_betas": [0.9, 0.95], "max_grad_norm": 0.5}},
+  "replay": {"buffer_steps": 512, "warmup_steps": 64}
+}
+```
+
+`learning.config.serialization` decodes ordered historical records and preserves unknown fields. The default checkpoint retains its outer keys and flat configuration. Nondefault settings that the flat configuration cannot represent are written under `learning.version = 1`. Loading supports the earlier unversioned actor action limit. Source-data and normalized-input evaluation preflights construct the saved policy on CPU. Generic evaluation, full resume and weights-only import check the same saved settings. Explicitly changed runner schedule or location fields can be added to a sparse checkpoint.
+
+Policy.forward maps normalized goal and proprioceptive history to an action. Collection and imagination apply their own exploration noise and action bounds around the shared forward call. This preserves optional sensor hooks and the historical RNG sequence.
 
 The public learning package exports models, configuration, storage, services and the runner. The compatibility Trainer constructor accepts the original injected components. Collection and updates are available on its algorithm, and standalone weight import is available on its checkpointer. The native train and evaluation paths share the policy action limit. Legacy checkpoints default to 20. A nondefault limit is saved in the optional learning section and restored for both training and inference.
 
 Resume restores optimizer/normalizer/counters/RNG and refills Replay; it does not restore the full simulator. init_weights starts fresh optimizer/counters/RNG. Robot order and execution semantics are compatibility constraints; content provenance is recorded separately, not treated as blanket incompatibility.
 
-Existing public commands and task JSON sections are unchanged. Use scripts/supermimic.py for prepare/check/train/evaluate (and --resume or --init-weights as appropriate); scripts/supermimic.py evaluation-job provides full trajectories, and scripts/run_g1_evaluation.py preserves the fixed all-40 G1 preset. See the repository README and [robot onboarding guide](robot-onboarding.md) for asset/data inputs. A robot still supplies a specification, asset factory, necessary adapter and task preset, without modifying Trainer/Replay mathematics.
+Existing public commands and task JSON sections are unchanged. Use scripts/supermimic.py for prepare/check/train/evaluate (and --resume or --init-weights as appropriate); scripts/supermimic.py evaluation-job provides full trajectories, and scripts/run_g1_evaluation.py preserves the fixed all-40 G1 preset. See the repository README and [robot onboarding guide](robot-onboarding.md) for asset/data inputs. A robot still supplies a specification, asset factory, necessary adapter and task preset, without modifying the shared algorithm or replay implementation.
 
-Frozen comparisons load the baseline from Git history; CI fetches history. Release-only directories explicitly skip those comparisons. No duplicate production implementation is shipped. Source tests run with python -m pytest -q mimic_baseline/tests/g1; SUPERMIMIC_CUDA_PARITY=1 opts into the same full-cycle fixture on CUDA. Native tests remain separate. The deterministic transition fixture is a learning test, not a substitute for native physics.
+Frozen comparisons use git archive on the pinned baseline commit. They require that commit in local Git history. CI fetches history. Source tests run with python -m pytest -q mimic_baseline/tests/g1; SUPERMIMIC_CUDA_PARITY=1 opts into the same full-cycle fixture on CUDA. Native tests remain separate. The deterministic transition fixture is a learning test, not a substitute for native physics.
 
 The Git-index checkout gate exercises only tracked sources. The CPU fixtures compare model initialization, complete optimizer cycles, checkpoint restoration, metrics, gradients and RNG against the frozen implementation.
