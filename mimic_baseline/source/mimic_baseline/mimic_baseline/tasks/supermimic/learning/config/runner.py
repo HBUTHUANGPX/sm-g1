@@ -1,5 +1,7 @@
 """Top-level structured runner settings."""
-from dataclasses import dataclass, field
+from collections.abc import Mapping
+from copy import deepcopy
+from dataclasses import dataclass, field, fields, replace
 from .algorithm import ReplayCfg, SuperMimicAlgCfg
 from .networks import ActorCfg, CriticCfg, WorldModelCfg
 
@@ -20,31 +22,59 @@ class RunnerCfg:
     algorithm: SuperMimicAlgCfg = field(default_factory=SuperMimicAlgCfg)
     replay: ReplayCfg = field(default_factory=ReplayCfg)
 
-    @classmethod
-    def from_legacy_config(cls, cfg):
-        from .algorithm import OptimCfg
+    _original: dict | None = field(default=None, init=False, repr=False, compare=False)
 
-        return cls(
-            seed=cfg.seed, device=cfg.device, iterations=cfg.iterations,
-            save_every=cfg.save_every, log_every=cfg.log_every, eval_every=cfg.eval_every,
-            log_dir=cfg.log_dir, wm_only_iters=cfg.wm_only_iters,
-            cuda_cache_clear_interval=cfg.cuda_cache_clear_interval,
-            actor=ActorCfg(use_relative_orientation=cfg.actor_relative_orientation),
-            world_model=WorldModelCfg(target_mode=cfg.wm_target_mode),
-            replay=ReplayCfg(buffer_steps=cfg.buffer_steps, warmup_steps=cfg.warmup_steps),
-            algorithm=SuperMimicAlgCfg(
-                num_envs=cfg.num_envs, utd=cfg.utd, horizon=cfg.horizon, hist=cfg.hist,
-                goal_frames=cfg.goal_frames, wm_window=cfg.wm_window, wm_batches=cfg.wm_batches,
-                wm_batch_size=cfg.wm_batch, policy_batch_size=cfg.policy_batch,
-                gamma=cfg.gamma, gae_lambda=cfg.gae_lambda, action_noise_std=cfg.action_noise,
-                critic_epochs=cfg.critic_epochs, critic_minibatches=cfg.critic_minibatches,
-                goal_mode=cfg.goal_mode, recovery_enabled=cfg.recovery_enabled,
-                actor_relative_orientation=cfg.actor_relative_orientation,
-                actor_recompute=cfg.actor_recompute, bound_bootstrap_value=cfg.bound_bootstrap_value,
-                optim=OptimCfg(lr=cfg.lr, lr_scale=cfg.lr_scale, lr_decay_iters=cfg.lr_decay_iters,
-                               lr_floor=cfg.lr_floor),
-            ),
-        )
+    @classmethod
+    def from_legacy_config(cls, cfg, *, small_model=False):
+        """Decode known fields while retaining the exact historical wire record."""
+        original = cfg if isinstance(cfg, Mapping) else vars(cfg)
+        result = cls()
+        for group, bindings in _bindings(result):
+            changes = {name: original[key] for name, key in bindings.items() if key in original}
+            _replace_group(result, group, changes)
+        if small_model:
+            result.actor = replace(result.actor, hidden_dims=(64, 64))
+            result.world_model = replace(result.world_model, hidden_dims=(64, 64))
+        result._original = deepcopy(dict(original))
+        return result
+
+    def to_legacy_dict(self):
+        from .legacy import TrainingConfig
+        result = deepcopy(self._original) if self._original is not None else TrainingConfig().as_dict()
+        for group, bindings in _bindings(self):
+            owner = _owner(self, group)
+            for name, key in bindings.items():
+                value = getattr(owner, name)
+                if key in result and result[key] != value:
+                    result[key] = deepcopy(value)
+        return result
+
+
+def _owner(runner, group):
+    if group == "optim":
+        return runner.algorithm.optim
+    return getattr(runner, group) if group else runner
+
+
+def _replace_group(runner, group, changes):
+    if group == "optim":
+        runner.algorithm = replace(runner.algorithm, optim=replace(runner.algorithm.optim, **changes))
+    elif group:
+        setattr(runner, group, replace(_owner(runner, group), **changes))
+    else:
+        for name, value in changes.items():
+            setattr(runner, name, value)
+
+
+def _bindings(runner):
+    from .legacy import TrainingConfig
+    flat = {item.name for item in fields(TrainingConfig)}
+    aliases = {"wm_batch_size": "wm_batch", "policy_batch_size": "policy_batch",
+               "action_noise_std": "action_noise", "target_mode": "wm_target_mode",
+               "use_relative_orientation": "actor_relative_orientation"}
+    for group in ("", "algorithm", "replay", "optim", "actor", "world_model"):
+        names = (item.name for item in fields(_owner(runner, group)))
+        yield group, {name: aliases.get(name, name) for name in names if aliases.get(name, name) in flat}
 
 
 __all__ = ["RunnerCfg"]

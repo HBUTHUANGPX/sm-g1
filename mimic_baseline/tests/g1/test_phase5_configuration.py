@@ -25,3 +25,15 @@ def test_legacy_config_is_a_compatibility_adapter_not_the_structured_owner():
     )
     assert config.TrainingConfig is legacy.TrainingConfig
     assert config.RunnerCfg.__module__.endswith("config.runner")
+
+
+def test_sparse_legacy_record_is_detached_and_preserves_unknown_fields():
+    from mimic_baseline.tasks.supermimic.learning.config import RunnerCfg
+    source = {"extra": {"x": [1, 2]}, "wm_batch": 31, "hist": 7}
+    runner = RunnerCfg.from_legacy_config(source, small_model=True)
+    assert runner.algorithm.wm_batch_size == 31
+    assert runner.critic.hidden_dims == (256, 128)
+    assert runner.actor.hidden_dims == runner.world_model.hidden_dims == (64, 64)
+    assert list(runner.to_legacy_dict().items()) == list(source.items())
+    source["extra"]["x"].append(3)
+    assert runner.to_legacy_dict()["extra"] == {"x": [1, 2]}
