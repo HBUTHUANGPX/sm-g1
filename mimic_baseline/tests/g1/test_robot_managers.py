@@ -157,3 +157,34 @@ def test_injected_mdp_rejects_same_width_different_joint_or_goal_order():
     ):
         with pytest.raises(ValueError, match='contract'):
             configuration.validate_mdp_contract(changed, motion)
+
+
+def test_scene_ground_uses_training_floor_and_preserves_evaluation_material():
+    """Instantiate the actual scene declaration with CPU stand-ins for Kit schemas."""
+    import ast
+    from copy import deepcopy
+    from mimic_baseline.tasks.supermimic.core.configuration import DEFAULT_MDP_CFG, DomainRandRangesCfg
+    from mimic_baseline.tasks.supermimic.envs import randomization
+
+    envs = Path(randomization.__file__).parent
+    source = envs / "configs/base.py"
+    tree = ast.parse(source.read_text())
+    scene = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "SuperMimicSceneCfg")
+    schemas = SimpleNamespace(**{name: SimpleNamespace for name in (
+        "GroundPlaneCfg", "PhysxRigidBodyMaterialCfg", "DistantLightCfg", "DomeLightCfg",
+    )})
+    namespace = dict(configclass=lambda cls: cls, InteractiveSceneCfg=object, AssetBaseCfg=SimpleNamespace,
+                     sim_utils=schemas, GROUND_PLANE_USD="ground.usd", ENV_SPACING=2.5,
+                     DEFAULT_MDP_CFG=DEFAULT_MDP_CFG)
+    exec(compile(ast.Module(body=[scene], type_ignores=[]), str(source), "exec"), namespace)
+
+    for bounds, evaluation, expected in (
+        ((.3, 1.2), False, .3), ((0., 1.1), False, 0.), ((1.4, 2.), False, 1.4),
+        ((0., 1.1), True, .3), ((1.4, 2.), True, .3),
+    ):
+        cfg = namespace["SuperMimicSceneCfg"]()
+        cfg.ground = deepcopy(cfg.ground)
+        cfg.bind_ground_friction(DomainRandRangesCfg(friction=bounds), eval_mode=evaluation)
+        material = cfg.ground.spawn.physics_material
+        assert material.static_friction == material.dynamic_friction == expected
+        assert material.friction_combine_mode == "max" and material.restitution == 0.
