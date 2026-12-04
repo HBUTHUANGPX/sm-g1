@@ -4,7 +4,7 @@ The storage layout is ``[time, env]``. In-place insertion avoids host transfers,
 and sampling indexes the current logical age range so slots overwritten by the
 ring are never presented as future states. The ring traversal follows the
 reviewed MIT reference, with task-layout dimensions and stricter overwrite
-clamping. Historical default dimensions remain for legacy callers.
+clamping. The supplied task layout defines physical and policy observation widths.
 """
 
 from __future__ import annotations
@@ -81,13 +81,7 @@ class ReplayBuffer:
         # This is the only replay allocation; insertion and sampling reuse it.
         self.layout = layout
         schema = fields_for_layout(self.layout)
-        action_dim = self.layout.action_dim
-        self.action_dim = action_dim
-        for name in ("s", "s1"):
-            schema[name] = ((self.layout.state_dim,), torch.float32)
-        schema["xi"] = ((self.layout.xi_dim,), torch.float32)
-        for name in ("a", "a_prev"):
-            schema[name] = ((action_dim,), torch.float32)
+        self.action_dim = layout.action_dim
         if self.recovery_enabled:
             schema["recovery_role"] = ((), torch.bool)
         self._perception_fields = tuple(
@@ -136,7 +130,7 @@ class ReplayBuffer:
                 (self.T, self.N), device=self.device, dtype=torch.bool
             )
             self.data["policy_obs"] = torch.empty(
-                (self.T, self.N, 64 + self.action_dim),
+                (self.T, self.N, self.layout.obs_dim),
                 device=self.device,
                 dtype=torch.float32,
             )

@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+import pytest
 import torch
 from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
 from mimic_baseline.tasks.supermimic.core.mdp import MDP, flatten_state, unflatten_state, normalize_xi
@@ -175,3 +176,28 @@ def test_configured_tracking_terms_match_manager_and_recovery_widths():
     assert (group.joint_pos_residual.noise.n_min, group.joint_pos_residual.noise.n_max) == (-.073, .073)
     assert relative.ref_root_rot6d_in_root.noise.n_max == .12
     assert torch.equal(mdp.obs_noise, noise.vector(layout))
+
+
+@pytest.mark.parametrize(("field", "value"), [
+    ("w_body_pos", -1), ("w_body_ori", float("nan")), ("w_root_pos", float("inf")),
+    ("w_action_rate", .1), ("w_joint_limit", float("-inf")),
+    ("body_pos_std", 0), ("root_ori_std", -.2), ("body_angvel_std", float("inf")),
+])
+def test_invalid_reward_parameter_is_rejected_at_construction(field, value):
+    from mimic_baseline.tasks.supermimic.core.configuration import RewardCfg
+
+    with pytest.raises(ValueError, match=field):
+        RewardCfg(**{field: value})
+
+
+def test_reward_ceiling_allows_disabled_terms_and_rejects_invalid_totals():
+    from dataclasses import replace
+    from mimic_baseline.tasks.supermimic.core.configuration import DEFAULT_MDP_CFG, RewardCfg
+
+    single = RewardCfg(w_body_pos=0, w_body_ori=0, w_body_linvel=0, w_body_angvel=0,
+                       w_root_pos=0, w_root_ori=.5, w_action_rate=0, w_joint_limit=0)
+    assert single.max_step_reward(DEFAULT_MDP_CFG.timing) == .01
+    with pytest.raises(ValueError, match="finite positive sum"):
+        replace(single, w_root_ori=0)
+    with pytest.raises(ValueError, match="finite positive sum"):
+        replace(single, w_root_pos=1e308, w_root_ori=1e308)
