@@ -272,3 +272,13 @@ def test_fresh_default_wire_schema_matches_historical_cli(tmp_path):
     record = run.checkpoint_config()
     assert list(record.items()) == list(expected.items())
     assert learning_extension(run.runner, record, False) == {}
+
+
+def test_sparse_boundary_keeps_unknown_runtime_names_and_changed_schedule():
+    from mimic_baseline.tasks.supermimic.runtime.configuration import checkpoint_runtime
+    raw = {"robot_name":"g1","data_root":{"private":"extension"},"clip_limit":-42}
+    snapshot = {"format":"supermimic-g1-v1","config":raw}
+    run = checkpoint_runtime(snapshot, "cuda:0")
+    assert list(run.checkpoint_config().items()) == list(raw.items())
+    run.runner.iterations = 931
+    assert run.checkpoint_config() == {**raw, "iterations":931}

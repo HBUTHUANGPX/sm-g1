@@ -35,11 +35,14 @@ def encode_legacy(runner):
         if runner._original is not None
         else TrainingConfig().as_dict()
     )
+    defaults = RunnerCfg()
     for group, bindings in legacy_bindings(runner):
         owner = _owner(runner, group)
         for name, key in bindings.items():
             value = getattr(owner, name)
-            if key in result and result[key] != value:
+            # Explicit runner schedule/location changes must survive even a sparse record.
+            added = not group and key not in result and value != getattr(defaults, name)
+            if added or (key in result and result[key] != value):
                 result[key] = deepcopy(value)
     return result
 

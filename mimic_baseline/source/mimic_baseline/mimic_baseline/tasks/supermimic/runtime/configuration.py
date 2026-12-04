@@ -215,7 +215,8 @@ class RunConfig:
 
     def checkpoint_config(self):
         record = self.runner.to_legacy_dict()
-        for key, value in {**asdict(self.task), **asdict(self.data)}.items():
+        asset_fields = {key: getattr(self.data, key) for key in ("motion_file", "urdf", "robot_usd")}
+        for key, value in {**asdict(self.task), **asset_fields}.items():
             if key in record and record[key] != value:
                 record[key] = value
         return record
