@@ -514,3 +514,52 @@ def test_early_orientation_extensions_obey_flat_checkpoint_contract():
         runner = saved_learning({"config": {}, "learning": {**extension, **extra}})
         assert runner.actor.use_relative_orientation
         assert not hasattr(runner.algorithm, "actor_relative_orientation")
+
+
+def test_mdp_float32_and_step_boundaries(tmp_path, monkeypatch):
+    import json
+    import pytest
+    import torch
+    from test_training_cycle_parity import make_trainer
+    from mimic_baseline.tasks.supermimic.cli.train import parse_arguments
+    from mimic_baseline.tasks.supermimic.core.configuration import DEFAULT_MDP_CFG
+    from mimic_baseline.tasks.supermimic.core.mdp_serialization import checkpoint_mdp
+
+    dt = DEFAULT_MDP_CFG.timing.control_dt
+    max_steps = torch.iinfo(torch.int32).max
+    max_float = torch.finfo(torch.float32).max
+    assert DEFAULT_MDP_CFG.recovery.protection_steps(DEFAULT_MDP_CFG.timing) == 200
+    for steps in (1, max_steps):
+        cfg = checkpoint_mdp({"config": {}, "mdp": {
+            "version": 1, "recovery": {"protection_seconds": steps * dt},
+            "domain_randomization": {"friction": [0, max_float]},
+        }})
+        assert cfg.recovery.protection_steps(cfg.timing) == steps
+        assert cfg.domain_randomization.friction == (0, max_float)
+
+    runner, _ = make_trainer(tmp_path)
+    saved = runner.checkpointer.checkpoint(0, 0)
+    def unexpected_write(*args, **kwargs):
+        pytest.fail("invalid numeric domain reached state installation")
+    monkeypatch.setattr(runner.algorithm, "load_state_dict", unexpected_write)
+    path = tmp_path / "bad.json"
+    target = tmp_path / "bad.pt"
+    invalid = (
+        *(("recovery", "protection_seconds", seconds) for seconds in
+          (dt * .5, (max_steps + 1) * dt, 1e8, 1e20, 1e308)),
+        ("domain_randomization", "friction", [0, 1e40]),
+        ("domain_randomization", "friction", [0, 2**-149]),
+        ("domain_randomization", "calibration_scale", max_float),
+        ("domain_randomization", "com_scale", 1e-100),
+        ("domain_randomization", "com_ranges", [[-max_float, max_float]] * 3),
+    )
+    for group, name, value in invalid:
+        changes = {group: {name: value}}
+        path.write_text(json.dumps({"mdp": changes}))
+        with pytest.raises(ValueError, match=name):
+            parse_arguments(["--data-root", ".", "--log-dir", ".", "--config", str(path)])
+        saved["mdp"] = {"version": 1, **changes}
+        torch.save(saved, target)
+        for load in (runner.load_checkpoint, runner.checkpointer.load_weights):
+            with pytest.raises(ValueError, match=name):
+                load(target)
