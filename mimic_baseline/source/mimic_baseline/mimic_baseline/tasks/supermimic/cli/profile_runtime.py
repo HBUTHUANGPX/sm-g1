@@ -76,21 +76,22 @@ def allocator_snapshot(cuda):
 def run_training_window(trainer, original_train, kwargs, *, warmup_iterations,
                         timing, start, finish, synchronize, clock=time.perf_counter):
     """Observe original iteration boundaries; retain refill/log/save behavior."""
-    original_collect = trainer.collect
-    original_set_lr = trainer._set_lr
-    previous = {name: trainer.__dict__.get(name) for name in ("collect", "_set_lr")}
-    existed = {name: name in trainer.__dict__ for name in previous}
+    algorithm = trainer.algorithm
+    original_collect = algorithm.collect
+    original_set_lr = algorithm.set_lr
+    previous = {name: algorithm.__dict__.get(name) for name in ("collect", "set_lr")}
+    existed = {name: name in algorithm.__dict__ for name in previous}
     first_iteration = trainer.iteration
     boundary = None
     measured_start = None
     timing["iteration_seconds"] = []
 
-    def refill(count):
+    def refill(count, **kwargs):
         begin = clock()
-        result = original_collect(count)
+        result = original_collect(count, **kwargs)
         synchronize()
         timing["refill_seconds"] = clock() - begin
-        trainer.collect = original_collect
+        algorithm.collect = original_collect
         return result
 
     def set_lr(iteration):
@@ -107,16 +108,16 @@ def run_training_window(trainer, original_train, kwargs, *, warmup_iterations,
                 boundary = now
         return original_set_lr(iteration)
 
-    trainer.collect = refill
-    trainer._set_lr = set_lr
+    algorithm.collect = refill
+    algorithm.set_lr = set_lr
     try:
         return original_train(trainer, **kwargs)
     finally:
         for name in previous:
             if existed[name]:
-                setattr(trainer, name, previous[name])
+                setattr(algorithm, name, previous[name])
             else:
-                delattr(trainer, name)
+                delattr(algorithm, name)
         if boundary is not None:
             synchronize()
             timing["iteration_seconds"].append(clock() - boundary)
@@ -135,9 +136,15 @@ def training_health_checks(trainer, result):
 
     result.update(passed=False, history={"calls": 0, "rows": 0, "padded_pairs": 0},
                   losses={}, gradient_norms={}, real_history_checks=0)
-    names = ("_initial_observation_history", "_clip_gradient_norm", "_accumulate", "collect")
-    original = {name: getattr(trainer, name) for name in names}
-    owned = {name: trainer.__dict__[name] for name in names if name in trainer.__dict__}
+    algorithm = trainer.algorithm
+    owners = {
+        "_initial_observation_history": algorithm,
+        "_clip_gradient_norm": algorithm,
+        "accumulate": trainer.logger,
+        "collect": algorithm,
+    }
+    original = {name: getattr(owner, name) for name, owner in owners.items()}
+    owned = {name: owner.__dict__[name] for name, owner in owners.items() if name in owner.__dict__}
 
     def record(table, name, value):
         value = torch.as_tensor(value).detach()
@@ -170,30 +177,30 @@ def training_health_checks(trainer, result):
         for name, value in metrics.items():
             if "loss" in name.lower():
                 record(result["losses"], name, value)
-        return original["_accumulate"](metrics, **kwargs)
+        return original["accumulate"](metrics, **kwargs)
 
-    def collect_check(count):
-        value = original["collect"](count)
-        actual = trainer._obs_history
+    def collect_check(count, **kwargs):
+        value = original["collect"](count, **kwargs)
+        actual = algorithm._obs_history
         if actual is not None:
             if not torch.isfinite(actual).all().item():
                 raise FloatingPointError("Nonfinite collected observation history")
             result["real_history_checks"] += 1
         return value
 
-    trainer.collect = collect_check
-    trainer._initial_observation_history = history_check
-    trainer._clip_gradient_norm = gradient_check
-    trainer._accumulate = metrics_check
+    algorithm.collect = collect_check
+    algorithm._initial_observation_history = history_check
+    algorithm._clip_gradient_norm = gradient_check
+    trainer.logger.accumulate = metrics_check
     try:
         yield
         result["passed"] = True
     finally:
-        for name in names:
+        for name, owner in owners.items():
             if name in owned:
-                setattr(trainer, name, owned[name])
+                setattr(owner, name, owned[name])
             else:
-                delattr(trainer, name)
+                delattr(owner, name)
 
 
 def audit(
@@ -307,9 +314,9 @@ def audit(
         str(output / "run"),
     ]
     if target == "training":
-        from ..learning.trainer import Trainer
+        from ..learning.runners.model_based_runner import ModelBasedRunner
 
-        original_train = Trainer.train
+        original_train = ModelBasedRunner.train
 
         def train(trainer, **kwargs):
             context = training_health_checks(trainer, health) if verify_training_health else nullcontext()
@@ -368,7 +375,7 @@ def audit(
         if target == "training" and kinematics == "batched":
             G1Kinematics.forward = G1Kinematics.forward_fast
         if target == "training":
-            Trainer.train = train
+            ModelBasedRunner.train = train
         else:
             evaluation.evaluate_tracking = evaluate
         if verify_state_cache:
@@ -385,7 +392,7 @@ def audit(
         G1EvaluationEnv.state = original_state
         G1Kinematics.forward = original_fk
         if target == "training":
-            Trainer.train = original_train
+            ModelBasedRunner.train = original_train
         else:
             evaluation.evaluate_tracking = original_evaluate
         rows = []

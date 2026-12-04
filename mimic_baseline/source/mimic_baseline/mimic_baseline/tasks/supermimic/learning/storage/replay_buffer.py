@@ -4,7 +4,7 @@ The storage layout is ``[time, env]``. In-place insertion avoids host transfers,
 and sampling indexes the current logical age range so slots overwritten by the
 ring are never presented as future states. The ring traversal follows the
 reviewed MIT reference, with task-layout dimensions and stricter overwrite
-clamping. Historical default dimensions remain for legacy callers.
+clamping. The supplied task layout defines physical and policy observation widths.
 """
 
 from __future__ import annotations
@@ -16,13 +16,13 @@ import torch
 from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
 import torch.distributed as dist
 
-from mimic_baseline.tasks.supermimic.core.mdp import ACT_DIM
 from mimic_baseline.tasks.supermimic.learning.modules.perception import (
     DEPTH_SHAPE,
     HEIGHT_SCAN_DIM,
 )
 
 
+from ..config.algorithm import ReplayCfg
 from .schema import Fields, PERCEPTION_FIELDS, RECURRENT_FIELDS, NoPMGDecisionSeeds, NoMixedReplayCandidates, fields_for_layout
 from . import indexing, sampling
 
@@ -31,7 +31,7 @@ class ReplayBuffer:
 
     def __init__(
         self,
-        steps: int,
+        steps: int | ReplayCfg,
         num_envs: int,
         device: str | torch.device,
         *,
@@ -44,9 +44,10 @@ class ReplayBuffer:
         scan_dim: int = HEIGHT_SCAN_DIM,
         reference: object | None = None,
         pmg_fraction: float = 0.0,
-        action_dim: int = ACT_DIM,
-        layout: TaskLayout | None = None,
+        layout: TaskLayout,
     ):
+        if isinstance(steps, ReplayCfg):
+            steps = steps.buffer_steps
         if steps <= 0 or num_envs <= 0:
             raise ValueError(
                 f"steps and num_envs must be positive, got {steps}, {num_envs}"
@@ -81,15 +82,9 @@ class ReplayBuffer:
         self.sampling_metrics: dict[str, torch.Tensor] = {}
 
         # This is the only replay allocation; insertion and sampling reuse it.
-        self.layout = layout or TaskLayout(29, tuple(range(action_dim)), 14)
+        self.layout = layout
         schema = fields_for_layout(self.layout)
-        action_dim = self.layout.action_dim
-        self.action_dim = action_dim
-        for name in ("s", "s1"):
-            schema[name] = ((self.layout.state_dim,), torch.float32)
-        schema["xi"] = ((self.layout.xi_dim,), torch.float32)
-        for name in ("a", "a_prev"):
-            schema[name] = ((action_dim,), torch.float32)
+        self.action_dim = layout.action_dim
         if self.recovery_enabled:
             schema["recovery_role"] = ((), torch.bool)
         self._perception_fields = tuple(
@@ -138,7 +133,7 @@ class ReplayBuffer:
                 (self.T, self.N), device=self.device, dtype=torch.bool
             )
             self.data["policy_obs"] = torch.empty(
-                (self.T, self.N, 64 + self.action_dim),
+                (self.T, self.N, self.layout.obs_dim),
                 device=self.device,
                 dtype=torch.float32,
             )

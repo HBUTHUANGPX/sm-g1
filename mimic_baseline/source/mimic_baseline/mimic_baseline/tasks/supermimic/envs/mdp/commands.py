@@ -15,7 +15,7 @@ import torch
 from isaaclab.managers import CommandTerm, CommandTermCfg
 from isaaclab.utils.configclass import configclass
 
-from mimic_baseline.tasks.supermimic.core.mdp import MAX_STEP_REWARD
+from mimic_baseline.tasks.supermimic.core.configuration import DEFAULT_MDP_CFG
 from mimic_baseline.tasks.supermimic.data.sampling import MasterySampler
 
 
@@ -394,13 +394,13 @@ class SuperMimicMotionCommand(CommandTerm):
         reset_ids = (terminated | truncated).nonzero(as_tuple=False).squeeze(-1)
         episode_lengths = lengths[reset_ids]
         if reset_ids.numel() > 0:
-            max_step_reward = self.mdp.mdp_cfg.reward.max_step_reward(self.mdp.mdp_cfg.timing)
+            max_step_reward = self.mdp.max_step_reward
             self.last_episode_metrics = {
                 "ep_len": episode_lengths,
                 "ep_ret_norm": self.ep_ret[reset_ids] / (episode_lengths * max_step_reward),
             }
 
-        max_step_reward = self.mdp.mdp_cfg.reward.max_step_reward(self.mdp.mdp_cfg.timing)
+        max_step_reward = self.mdp.max_step_reward
         self.sampler.record_step(
             self.time_steps, (tracking_reward / max_step_reward).clamp(0.0, 1.0),
             terminated, truncated,
@@ -418,7 +418,7 @@ class SuperMimicMotionCommandCfg(CommandTermCfg):
     motion_paths: list[str] = []
     motion_file: str | None = None
     urdf_path: str | None = None
-    step_dt: float = 0.02
+    step_dt: float = DEFAULT_MDP_CFG.timing.control_dt
     gamma: float = 0.99
     goal_frames: int = 10
     eval_mode: bool = False

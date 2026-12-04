@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 
+import math
 import os
 
 
@@ -15,15 +16,22 @@ from typing import Any
 
 import torch
 
-
-from torch.utils.checkpoint import checkpoint
-
-
+from ...core.action_bounds import ACTION_LIMIT
+from ..config.serialization import historical_settings, saved_learning
+from .restore import check_rng, check_tensor, counter
 from mimic_baseline.tasks.supermimic.learning.modules.perception import (
-    HEIGHT_SCAN_RESOLUTION,
-    HEIGHT_SCAN_SIZE,
     height_scan_shape,
 )
+
+
+def effective_settings(record, runner=None):
+    settings = historical_settings(record)
+    if runner is not None:
+        settings.update(hist=runner.algorithm.hist, goal_frames=runner.algorithm.goal_frames,
+                        goal_mode=runner.algorithm.goal_mode, wm_target_mode=runner.world_model.target_mode,
+                        recovery_enabled=runner.algorithm.recovery_enabled,
+                        actor_relative_orientation=runner.actor.use_relative_orientation)
+    return settings
 
 
 def atomic_checkpoint(path: Path, snapshot) -> None:
@@ -34,24 +42,35 @@ def atomic_checkpoint(path: Path, snapshot) -> None:
     os.replace(temporary, path)
 
 
-class CheckpointOps:
-    """Checkpoint operations bound to a Trainer by composition."""
+class Checkpointer:
+    """Serialize learner state and runtime metadata at the runner's save boundary."""
 
-    def _environment_stats(self) -> dict[str, torch.Tensor]:
-        result: dict[str, torch.Tensor] = {}
-        for name in ("bin_G", "bin_w_avg"):
-            value = getattr(self.env, name, None)
-            if torch.is_tensor(value):
-                result[name] = value.detach().cpu()
-        return result
+    def __init__(self, algorithm, config, provenance, contract_provider,
+                 contract_validator, environment_stats, restore_environment_stats,
+                 on_policy_restored=None, runner_cfg=None):
+        self.runner_cfg = runner_cfg
+        self.algorithm = algorithm
+        self.record = config
+        self.config = effective_settings(config, runner_cfg)
+        self.provenance = provenance
+        self.contract_provider = contract_provider
+        self.contract_validator = contract_validator
+        self.environment_stats = environment_stats
+        self.restore_environment_stats = restore_environment_stats
+        self.on_policy_restored = on_policy_restored
+        self.distributed = algorithm.distributed
+        self.device = algorithm.device
+        self.sampler = algorithm.sampler
 
     def checkpoint(
         self,
+        iteration: int,
+        step_accumulator: float,
         *,
         rank_rng_states: list[dict[str, Any]] | None = None,
         sampler_state: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        self._check_physics()
+        self.algorithm._check_physics()
         if rank_rng_states is None:
             local_rng = {
                 "torch": torch.get_rng_state(),
@@ -62,51 +81,35 @@ class CheckpointOps:
             legacy_rng = local_rng
         else:
             legacy_rng = rank_rng_states[0]
-        from mimic_baseline.tasks.supermimic.contracts.execution import robot_contract
-        from mimic_baseline.tasks.supermimic.envs.control_contract import control_signature
+        state = self.algorithm.state_dict()
+        module_keys = ("policy", "wm", "critic", "opt_policy", "opt_wm", "opt_critic", "perception")
+        # The original flat ABI interleaves runner progress with learned state.
+        modules = {key: state.pop(key) for key in module_keys if key in state}
         checkpoint = {
-            "robot_contract": robot_contract(self.mdp.kin.spec, self.layout, config=self.cfg, control=control_signature(self.env)),
-            "format": ("supermimic-" + self.cfg.robot_name.replace("_", "-") + "-v1"),
-            "policy": self.policy.state_dict(),
-            "wm": self.wm.state_dict(),
-            "critic": self.critic.state_dict(),
-            "opt_policy": self.opt_policy.state_dict(),
-            "opt_wm": self.opt_wm.state_dict(),
-            "opt_critic": self.opt_critic.state_dict(),
-            # Absent for pure-proprioception checkpoints; the loader only
-            # insists on it when the saved config enabled perception.
-            **(
-                {"perception": self.perception.state_dict()}
-                if self.perception is not None
-                else {}
-            ),
-            "iteration": self.iteration,
-            "sim_steps": self.sim_steps,
-            "transitions": self.transitions,
-            "windows": self.windows,
-            "local_counts": {
-                "sim_steps": self.sim_steps,
-                "transitions": self.transitions,
-                "windows": self.windows,
-            },
-            "global_counts": {
-                "sim_steps": self.global_sim_steps,
-                "transitions": self.global_transitions,
-                "windows": self.global_windows,
-            },
-            "optimizer_steps": self.optimizer_steps,
-            "step_accumulator": self.step_accumulator,
-            "config": self.cfg.as_dict(),
+            "robot_contract": self.contract_provider(),
+            "format": ("supermimic-" + self.config['robot_name'].replace("_", "-") + "-v1"),
+            **modules,
+            "iteration": iteration,
+            **state,
+            "step_accumulator": step_accumulator,
+            "config": self.record.copy(),
             "provenance": self.provenance,
-            "environment_stats": self._environment_stats()
-            if self.cfg.motion_sharding == "none"
+            "environment_stats": self.environment_stats()
+            if self.config['motion_sharding'] == "none"
             else {},
             # Keep the legacy rank-0 entry for existing checkpoint tooling.
             "rng": legacy_rng,
         }
+        if self.runner_cfg is not None:
+            from ..config.serialization import learning_extension
+            extension = learning_extension(self.runner_cfg, self.record, self.provenance.get("small_model", False))
+            if extension:
+                checkpoint["learning"] = extension
+        elif self.algorithm.policy.action_limit != ACTION_LIMIT:
+            checkpoint["learning"] = {"actor": {"action_limit": self.algorithm.policy.action_limit}}
         if rank_rng_states is not None:
             checkpoint["rng_by_rank"] = rank_rng_states
-        sampler = getattr(self, "sampler", None)
+        sampler = self.sampler
         if sampler is not None:
             if sampler_state is None and sampler.sharded:
                 if sampler.world_size > 1:
@@ -123,8 +126,8 @@ class CheckpointOps:
             )
         return checkpoint
 
-    def save_checkpoint(self, path: Path) -> None:
-        self._check_physics()
+    def save_checkpoint(self, path: Path, iteration: int, step_accumulator: float) -> None:
+        self.algorithm._check_physics()
         # Every rank participates before rank 0 writes. Do not lose pending
         # evidence from the other ranks or count it once per rank on restore.
         sampler_state = None
@@ -153,8 +156,26 @@ class CheckpointOps:
         if self.distributed is not None and not self.distributed.is_main:
             return
         atomic_checkpoint(path, lambda: self.checkpoint(
-            rank_rng_states=rank_rng_states, sampler_state=sampler_state
+            iteration, step_accumulator, rank_rng_states=rank_rng_states, sampler_state=sampler_state
         ))
+
+    def _saved_action_limit(self, checkpoint, saved, *, weights_only):
+        if self.runner_cfg is None and "version" not in checkpoint.get("learning", {}):
+            return saved.actor.action_limit
+        current = self.runner_cfg
+        if current is None:
+            raise ValueError("Structured checkpoint requires structured runner assembly")
+        for name in ("actor", "critic", "world_model"):
+            if getattr(current, name) != getattr(saved, name):
+                raise ValueError(f"Checkpoint {name} configuration differs")
+        if not weights_only and (saved.algorithm != current.algorithm or saved.replay != current.replay):
+            raise ValueError("Checkpoint optimizer, algorithm or replay configuration differs")
+        return saved.actor.action_limit
+
+    def _restore_action_limit(self, limit):
+        self.algorithm.policy.action_limit = limit
+        if self.on_policy_restored is not None:
+            self.on_policy_restored(limit)
 
     def load_weights(self, path: str | os.PathLike[str]) -> None:
         """Initialize a fresh run without importing optimizer or old motion-catalog state.
@@ -163,14 +184,13 @@ class CheckpointOps:
         buffers accompany the weights. Replay, RNG, samplers and clocks stay new.
         """
         checkpoint = torch.load(path, map_location=self.device, weights_only=False)
-        from mimic_baseline.tasks.supermimic.contracts.execution import validate_robot_contract
-        from mimic_baseline.tasks.supermimic.envs.control_contract import control_signature
-        validate_robot_contract(checkpoint, self.mdp.kin.spec, self.layout, config=self.cfg, control=control_signature(self.env), weights_only=True)
+        self.contract_validator(checkpoint, weights_only=True)
         if checkpoint.get("format") != (
-            "supermimic-" + self.cfg.robot_name.replace("_", "-") + "-v1"
+            "supermimic-" + self.config['robot_name'].replace("_", "-") + "-v1"
         ):
             raise ValueError("--init_weights requires a SuperMimic checkpoint")
-        saved = checkpoint["config"]
+        learning = saved_learning(checkpoint)
+        saved = effective_settings(checkpoint["config"], learning)
         for name in (
             "hist",
             "goal_frames",
@@ -185,21 +205,21 @@ class CheckpointOps:
             "height_scan_frame",
             "height_scan_resolution",
         ):
-            if saved.get(name) != getattr(self.cfg, name):
+            if saved[name] != self.config[name]:
                 raise ValueError(f"--init_weights {name} differs from the checkpoint")
-        if tuple(saved["height_scan_size"]) != tuple(self.cfg.height_scan_size):
+        if tuple(saved["height_scan_size"]) != tuple(self.config['height_scan_size']):
             raise ValueError(
                 "--init_weights height_scan_size differs from the checkpoint"
             )
-        for name in ("policy", "wm", "critic", "perception"):
-            module = getattr(self, name)
-            if module is not None:
-                module.load_state_dict(checkpoint[name])
+        limit = self._saved_action_limit(checkpoint, learning, weights_only=True)
+        iteration = counter(checkpoint["iteration"], "iteration")
+        self.algorithm.load_state_dict(checkpoint, weights_only=True)
+        self._restore_action_limit(limit)
         self.provenance["weights_initialization"] = {
             "checkpoint": str(Path(path).resolve()),
-            "source_iteration": checkpoint["iteration"],
+            "source_iteration": iteration,
             "source_newton_velocity_limits": checkpoint["config"].get("newton_velocity_limits", False),
-            "target_newton_velocity_limits": self.cfg.newton_velocity_limits,
+            "target_newton_velocity_limits": self.config['newton_velocity_limits'],
             "normalization": "inherited",
             "training_state": "fresh",
         }
@@ -208,23 +228,22 @@ class CheckpointOps:
         self, path: str | os.PathLike[str], *, restore_rng: bool = True
     ) -> dict[str, Any]:
         checkpoint = torch.load(path, map_location=self.device, weights_only=False)
-        from mimic_baseline.tasks.supermimic.contracts.execution import validate_robot_contract
-        from mimic_baseline.tasks.supermimic.envs.control_contract import control_signature
-        validate_robot_contract(checkpoint, self.mdp.kin.spec, self.layout, config=self.cfg, control=control_signature(self.env))
+        self.contract_validator(checkpoint, weights_only=False)
         if checkpoint.get("format") != (
-            "supermimic-" + self.cfg.robot_name.replace("_", "-") + "-v1"
+            "supermimic-" + self.config['robot_name'].replace("_", "-") + "-v1"
         ):
             raise ValueError(
                 f"unsupported SuperMimic checkpoint format: {checkpoint.get('format')!r}"
             )
-        saved_config = checkpoint.get("config", {})
-        if saved_config.get("motion_sharding", "none") != self.cfg.motion_sharding:
+        learning = saved_learning(checkpoint)
+        saved_config = effective_settings(checkpoint["config"], learning)
+        if saved_config.get("motion_sharding", "none") != self.config['motion_sharding']:
             raise ValueError(
                 "checkpoint motion_sharding differs; full resume requires the same partition mode"
             )
-        sampler = getattr(self, "sampler", None)
+        sampler = self.sampler
         sampler_state = checkpoint.get("sampler")
-        if self.cfg.motion_sharding == "group":
+        if self.config['motion_sharding'] == "group":
             if sampler is None or not sampler.sharded:
                 raise ValueError(
                     "Sharded full resume requires a rank-local mastery sampler."
@@ -255,25 +274,23 @@ class CheckpointOps:
                     "Sharded checkpoint sampler rank/world size identities differ."
                 )
             sampler_state = states[sampler.rank]
-        saved_size = saved_config.get("height_scan_size", HEIGHT_SCAN_SIZE)
-        saved_resolution = saved_config.get(
-            "height_scan_resolution", HEIGHT_SCAN_RESOLUTION
-        )
+        saved_size = saved_config["height_scan_size"]
+        saved_resolution = saved_config["height_scan_resolution"]
         height_scan_shape(saved_size, saved_resolution)
         if (
-            tuple(saved_size) != tuple(self.cfg.height_scan_size)
-            or saved_resolution != self.cfg.height_scan_resolution
+            tuple(saved_size) != tuple(self.config['height_scan_size'])
+            or saved_resolution != self.config['height_scan_resolution']
         ):
             raise ValueError(
                 "checkpoint height_scan geometry differs; changing size/resolution requires a fresh run"
             )
-        if saved_config.get("height_scan_frame", "yaw") != self.cfg.height_scan_frame:
+        if saved_config.get("height_scan_frame", "yaw") != self.config['height_scan_frame']:
             raise ValueError(
                 "checkpoint height_scan_frame differs; scan semantics and encoder widths require a fresh run"
             )
         if (
             bool(saved_config.get("recovery_enabled", False))
-            != self.cfg.recovery_enabled
+            != self.config['recovery_enabled']
         ):
             raise ValueError(
                 "checkpoint recovery_enabled mode differs from this run; full resume requires the same "
@@ -281,7 +298,7 @@ class CheckpointOps:
             )
         if (
             bool(saved_config.get("actor_relative_orientation", False))
-            != self.cfg.actor_relative_orientation
+            != self.config['actor_relative_orientation']
         ):
             raise ValueError(
                 "checkpoint actor_relative_orientation differs; full resume requires matching actor inputs"
@@ -289,35 +306,35 @@ class CheckpointOps:
         # The perception branch changes the policy and world-model input widths,
         # so a mismatch must be reported as a perception mismatch rather than as
         # a confusing tensor-shape error during load.
-        if self.perception is not None and "perception" not in checkpoint:
+        if self.config['perception'] and "perception" not in checkpoint:
             raise ValueError(
                 "this run was configured with perception but the checkpoint has "
                 "no perception state (it is a pure-proprioception model)"
             )
-        if self.perception is None and "perception" in checkpoint:
+        if not self.config['perception'] and "perception" in checkpoint:
             raise ValueError(
                 "the checkpoint carries a perception branch but this run was "
                 "configured without config.perception"
             )
         if (
-            self.perception is not None
+            self.config['perception']
             and saved_config.get("perception_arch", "latent")
-            != self.cfg.perception_arch
+            != self.config['perception_arch']
         ):
             raise ValueError(
                 "checkpoint perception_arch does not match config.perception_arch"
             )
         if (
             bool(saved_config.get("critic_perception", False))
-            != self.cfg.critic_perception
+            != self.config['critic_perception']
         ):
             raise ValueError(
                 "checkpoint critic_perception does not match config.critic_perception"
             )
         if (
-            self.perception is not None
+            self.config['perception']
             and saved_config.get("perception_latent_dim")
-            != self.cfg.perception_latent_dim
+            != self.config['perception_latent_dim']
         ):
             raise ValueError(
                 "checkpoint perception_latent_dim does not match config.perception_latent_dim"
@@ -325,50 +342,40 @@ class CheckpointOps:
         saved_critic_mean = checkpoint["critic"].get("norm.mean")
         if (
             torch.is_tensor(saved_critic_mean)
-            and saved_critic_mean.numel() != self.critic.norm.mean.numel()
+            and saved_critic_mean.numel() != self.algorithm.critic.norm.mean.numel()
         ):
             raise ValueError(
                 f"checkpoint critic input width {saved_critic_mean.numel()} does not match "
-                f"Critic({self.critic.in_dim}); critic_perception={self.cfg.critic_perception}"
+                f"Critic({self.algorithm.critic.in_dim}); critic_perception={self.config['critic_perception']}"
             )
+        limit = self._saved_action_limit(checkpoint, learning, weights_only=False)
+        counter(checkpoint["iteration"], "iteration")
+        remainder = float(checkpoint["step_accumulator"])
+        if not math.isfinite(remainder) or not 0 <= remainder < 1:
+            raise ValueError("Invalid checkpoint fractional collection accumulator")
+        stats = checkpoint.get("environment_stats", {})
+        if not isinstance(stats, dict):
+            raise ValueError("Invalid checkpoint environment_stats")
+        current_stats = self.environment_stats()
+        for name, value in stats.items():
+            if name not in current_stats:
+                raise ValueError(f"Unknown checkpoint environment_stats.{name}")
+            check_tensor(value, current_stats[name], f"environment_stats.{name}")
+        if sampler is not None and sampler_state is not None:
+            sampler.validate_state_dict(sampler_state)
+        if restore_rng:
+            rank = self.distributed.rank if self.distributed is not None else None
+            check_rng(checkpoint, self.device, rank)
+
+        # The algorithm checks all module and optimizer payloads before its first write.
+        self.algorithm.load_state_dict(checkpoint)
         if sampler is not None:
             if sampler_state is not None:
                 sampler.load_state_dict(sampler_state)
             else:
-                print(
-                    "Checkpoint has no mastery sampler state; starting uniform 25-step bins.",
-                    flush=True,
-                )
-        self.policy.load_state_dict(checkpoint["policy"])
-        self.wm.load_state_dict(checkpoint["wm"])
-        self.critic.load_state_dict(checkpoint["critic"])
-        self.opt_policy.load_state_dict(checkpoint["opt_policy"])
-        self.opt_wm.load_state_dict(checkpoint["opt_wm"])
-        self.opt_critic.load_state_dict(checkpoint["opt_critic"])
-        if self.perception is not None:
-            self.perception.load_state_dict(checkpoint["perception"])
-        self.iteration = int(checkpoint["iteration"])
-        self.cuda_cache.reset_clock()
-        self.sim_steps = int(checkpoint["sim_steps"])
-        self.transitions = int(checkpoint["transitions"])
-        self.windows = int(checkpoint["windows"])
-        global_counts = checkpoint.get("global_counts")
-        if global_counts is not None:
-            self.global_sim_steps = int(global_counts["sim_steps"])
-            self.global_transitions = int(global_counts["transitions"])
-            self.global_windows = int(global_counts["windows"])
-        else:
-            # Legacy checkpoints only had one learner. Their counters were global.
-            self.global_sim_steps = self.sim_steps
-            self.global_transitions = self.transitions
-            self.global_windows = self.windows
-        self.optimizer_steps = int(checkpoint["optimizer_steps"])
-        self.step_accumulator = float(checkpoint["step_accumulator"])
-        for name, value in checkpoint.get("environment_stats", {}).items():
-            if hasattr(self.env, name):
-                # Managers own these tensors. Rebinding an adapter attribute
-                # would leave the actual command sampler at its initial values.
-                getattr(self.env, name).copy_(value)
+                print("Checkpoint has no mastery sampler state; starting uniform 25-step bins.", flush=True)
+        self._restore_action_limit(limit)
+        self.restore_environment_stats(stats)
         if restore_rng:
             if self.distributed is not None:
                 self.distributed.restore_checkpoint_rng(checkpoint)

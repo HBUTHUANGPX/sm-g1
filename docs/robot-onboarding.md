@@ -1,7 +1,7 @@
 # Adding and running a robot
 
 The supported path is the original ManagerBased environment, its managers,
-ReplayBuffer and Trainer. Each robot trains its own policy. Start with
+ReplayBuffer, SuperMimicAlgorithm and ModelBasedRunner. Each robot trains its own policy. Start with
 [the Linux cu128 environment](linux-cuda128.md) and the
 [verified fresh-install record](results/2026-12-02-engineering.md).
 Use a private persistent workspace for all generated files.
@@ -96,7 +96,7 @@ complete implementation in `robots/synthetic.py`:
    Use the generic native validation profile; retain specialized assertions in
    robot-specific profiles when needed.
 
-Do not add robot-name branches to Trainer, Replay or ManagerBased. Name binding
+Do not add robot-name branches to SuperMimicAlgorithm, ReplayBuffer or ManagerBased. Name binding
 occurs at initialization; native execution uses cached indices and tensor
 operations. A fixed position servo is actively held, not a passive joint.
 
@@ -183,7 +183,7 @@ export SUPERMIMIC_NATIVE_DATA_ROOT="$DATA"
 python -m pytest -q mimic_baseline/tests/native_robot_gpu
 ```
 
-The opt-in native suite actually invokes the original ManagerBased/Trainer.
+The opt-in native suite actually invokes the original ManagerBased environment and learning entry point.
 It checks two goal modes, preparation, native/analytic observations, action
 scatter and servo, bounded train/resume, both evaluation profiles and reference/
 grouped recovery. G1-specific delay, collisions and state-relative checks remain

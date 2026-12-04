@@ -9,57 +9,58 @@ from mimic_baseline.tasks.supermimic.core.rotations import quat_to_mat
 def check_environment(env):
     from isaaclab.envs import ManagerBasedRLEnv
 
-    assert isinstance(env.env, ManagerBasedRLEnv)
-    assert env.action_manager.total_action_dim == env.mdp.layout.action_dim
+    managed = env.env
+    assert isinstance(managed, ManagerBasedRLEnv)
+    assert managed.action_manager.total_action_dim == managed.mdp.layout.action_dim
     ids = torch.arange(env.N, device=env.device)
-    frames = env.motion.clip_start[ids % len(env.motion.names)]
+    frames = managed.motion.clip_start[ids % len(managed.motion.names)]
     env.reset(ids, frames=frames)
-    assert env.policy_observation().shape == (env.N, env.mdp.layout.obs_dim)
-    kin = env.mdp.kin
-    robot = env.scene["robot"]
+    assert env.policy_observation().shape == (env.N, managed.mdp.layout.obs_dim)
+    kin = managed.mdp.kin
+    robot = managed.scene["robot"]
     bp, bR, _, _ = kin.forward(*env.state())
     body_ids = [robot.body_names.index(n) for n in kin.tracked_body_names]
     poses = robot.data.body_link_pose_w.torch[:, body_ids]
     sim_R = quat_to_mat(poses[..., [6, 3, 4, 5]])
-    pos_error = (bp - (poses[..., :3] - env.scene.env_origins[:, None])).norm(dim=-1).max().item()
+    pos_error = (bp - (poses[..., :3] - managed.scene.env_origins[:, None])).norm(dim=-1).max().item()
     rot_error = (bR - sim_R).abs().max().item()
     assert pos_error < 1e-3 and rot_error < 1e-3, (pos_error, rot_error)
     from ..envs.mdp import observations as native_obs
-    clean = torch.cat([term(env.env) for term in (
+    clean = torch.cat([term(managed) for term in (
         native_obs.joint_pos_residual, native_obs.joint_vel,
         native_obs.body_ang_vel, native_obs.projected_gravity, native_obs.last_action)], dim=-1)
-    analytic_obs = env.mdp.obs(env.state(), env.a_prev, env.xi)
+    analytic_obs = managed.mdp.obs(env.state(), env.a_prev, env.xi)
     observation_error = (clean - analytic_obs).abs().max().item()
     assert observation_error < 1e-6, observation_error
-    action = env.action_manager.get_term("joint_pos")
-    probe = torch.arange(env.mdp.layout.action_dim, device=env.device).float()[None].expand(env.N,-1) * .1
+    action = managed.action_manager.get_term("joint_pos")
+    probe = torch.arange(managed.mdp.layout.action_dim, device=env.device).float()[None].expand(env.N,-1) * .1
     action.process_actions(probe)
-    command = env.command_manager.get_term("motion")
-    expected = command.default_q + env.xi[:, env.mdp.layout.calibration]
+    command = managed.command_manager.get_term("motion")
+    expected = command.default_q + env.xi[:, managed.mdp.layout.calibration]
     expected = expected.clone()
     indices = list(kin.spec.action_indices)
-    expected[:, indices] += env.action_scale * probe
+    expected[:, indices] += managed.action_scale * probe
     for name, target in kin.spec.fixed_joint_positions:
         expected[:, kin.joint_names.index(name)] = target
     action_error = (action._targets - expected).abs().max().item()
     assert action_error < 1e-6, action_error
     action.apply_actions()
     env.reset(ids, frames=frames)
-    randomization = env.env.randomization
-    context_before = env.env.xi.clone()
+    randomization = managed.randomization
+    context_before = managed.xi.clone()
     com_before = robot.data.body_com_pose_b.torch.clone()
     before = flatten_state(env.state()).clone()
     env.reset(ids[:1], frames=frames[:1])
     partial_error = (flatten_state(env.state())[1:] - before[1:]).abs().max().item() if env.N > 1 else 0.0
     assert partial_error < 1e-5, partial_error
-    assert torch.equal(env.env.xi[1:], context_before[1:])
+    assert torch.equal(managed.xi[1:], context_before[1:])
     assert torch.equal(robot.data.body_com_pose_b.torch[1:], com_before[1:])
-    com_expected = randomization._nominal_com[:, :3] + env.env.xi[:, env.mdp.layout.com]
+    com_expected = randomization._nominal_com[:, :3] + managed.xi[:, managed.mdp.layout.com]
     com_error = (robot.data.body_com_pose_b.torch[:, randomization.torso_id, :3] - com_expected).abs().max().item()
     assert com_error < 1e-6, com_error
     friction_error = None
     if randomization._newton_manager is not None:
-        friction_error = (randomization._newton_mu - env.env.xi[:, :1]).abs().max().item()
+        friction_error = (randomization._newton_mu - managed.xi[:, :1]).abs().max().item()
         assert friction_error < 1e-6, friction_error
     terminal_count = 0
     reward_error = 0.0
@@ -68,13 +69,13 @@ def check_environment(env):
     for _ in range(4):
         manager = randomization._newton_manager
         time_before = manager._sim_time if manager is not None else None
-        tr = env.step(torch.zeros(env.N, env.mdp.layout.action_dim, device=env.device))
+        tr = env.step(torch.zeros(env.N, managed.mdp.layout.action_dim, device=env.device))
         if manager is not None:
             actual_control_dt = manager._sim_time - time_before
             assert abs(actual_control_dt - 0.02) < 1e-8, actual_control_dt
         assert torch.isfinite(tr["s1"]).all()
         ref = env.reference.sample(tr["ref_id"], tr["ref_phase"] + 1, bodies=True)
-        analytic = env.mdp.reward(unflatten_state(tr["s1"], layout=env.mdp.layout), ref, tr["a"], tr["a_prev"])
+        analytic = managed.mdp.reward(unflatten_state(tr["s1"], layout=managed.mdp.layout), ref, tr["a"], tr["a_prev"])
         err = (analytic - tr["r"]).abs().max().item()
         reward_error = max(reward_error, err)
         assert err < 1e-5, err
@@ -97,33 +98,33 @@ def check_environment(env):
             attr = prim.GetAttribute("newton:selfCollisionEnabled")
             if attr and "/Robot/" in str(prim.GetPath()):
                 self_collision_values.append(bool(attr.Get()))
-        assert self_collision_values and all(v == env.env.cfg.self_collisions for v in self_collision_values)
+        assert self_collision_values and all(v == managed.cfg.self_collisions for v in self_collision_values)
         velocity_policy = getattr(solver, "velocity_limit_policy", None)
-        if env.env.cfg.newton_velocity_limits:
+        if managed.cfg.newton_velocity_limits:
             assert velocity_policy is not None, "Configured velocity limiter is not active"
         else:
             assert velocity_policy is None, "Legacy run unexpectedly enabled velocity limits"
         solver_exclusions = int(solver.mj_model.nexclude)
         # Deliberate endpoints detect a fixed ground coefficient masking the
         # low end. This runs only in the disposable check environment.
-        env.env.xi[0, 0] = 0.3
+        managed.xi[0, 0] = 0.3
         if env.N > 1:
-            env.env.xi[1, 0] = 1.2
+            managed.xi[1, 0] = 1.2
         randomization._apply_material(ids)
-        env.env.sim.step(render=False)
+        managed.sim.step(render=False)
         friction = wp.to_torch(solver.mjw_model.geom_friction)[..., 0]
         body_ids = torch.as_tensor(solver.mj_model.geom_bodyid.copy(), device=env.device)
         ground = body_ids == 0
         robot_geoms = body_ids > 0
         assert ground.any() and robot_geoms.any()
-        solver_friction_error = (friction[:, robot_geoms] - env.env.xi[:, :1]).abs().max().item()
+        solver_friction_error = (friction[:, robot_geoms] - managed.xi[:, :1]).abs().max().item()
         assert solver_friction_error < 1e-6, solver_friction_error
         assert torch.all(friction[:, ground] <= 0.3 + 1e-6)
     return {
         "environment": "SuperMimicRLEnv",
         "managerbased": True,
-        "backend": getattr(env.env.cfg, "backend", "ovphysx"),
-        "control_dt": env.env.step_dt,
+        "backend": getattr(managed.cfg, "backend", "ovphysx"),
+        "control_dt": managed.step_dt,
         "actual_control_dt": actual_control_dt,
         "newton_self_collision_values": self_collision_values,
         "newton_velocity_policy": velocity_policy,
@@ -132,8 +133,8 @@ def check_environment(env):
         "torso_com_max_error": com_error,
         "friction_max_error": friction_error,
         "num_envs": env.N,
-        "action_dim": env.mdp.layout.action_dim,
-        "observation_dim": env.mdp.layout.obs_dim,
+        "action_dim": managed.mdp.layout.action_dim,
+        "observation_dim": managed.mdp.layout.obs_dim,
         "native_analytic_observation_max_error": observation_error,
         "action_target_max_error": action_error,
         "canonical_joint_names": list(kin.joint_names),
@@ -157,7 +158,7 @@ def check_recovery_environment(env, *, require_self_contacts=False, expected_arm
     managed = env.env
     assert isinstance(managed.termination_manager, SuperMimicTerminationManager)
     command = managed.command_manager.get_term("motion")
-    actuators = list(env.scene["robot"].actuators.values())
+    actuators = list(managed.scene["robot"].actuators.values())
     delayed = all(isinstance(a, G1DelayedPDActuator) for a in actuators)
     actuator = actuators[0]
     count = 0
@@ -177,8 +178,8 @@ def check_recovery_environment(env, *, require_self_contacts=False, expected_arm
             clearance_error = max(clearance_error, error)
             assert error < 1e-4, error
             assert max(v[role].abs().max(), w[role].abs().max(), qd[role].abs().max()) < 1e-5
-            assert (q[role] >= env.mdp.kin.q_lo - 1e-5).all()
-            assert (q[role] <= env.mdp.kin.q_hi + 1e-5).all()
+            assert (q[role] >= managed.mdp.kin.q_lo - 1e-5).all()
+            assert (q[role] <= managed.mdp.kin.q_hi + 1e-5).all()
             upside_down += int((rotation[role, 2, 2] < 0).sum())
     fraction = count / (8 * env.N)
     assert .08 < fraction < .22 and upside_down > 0, (fraction, upside_down)
@@ -247,7 +248,7 @@ def check_recovery_environment(env, *, require_self_contacts=False, expected_arm
             assert abs(armature - expected_armature).max() < 1e-6
     for step in range(205):
         heads = [getattr(a.positions_delay_buffer, "buffer", a.positions_delay_buffer)._head for a in actuators] if delayed else []
-        tr = env.step(torch.zeros(env.N, env.mdp.layout.action_dim, device=env.device))
+        tr = env.step(torch.zeros(env.N, managed.mdp.layout.action_dim, device=env.device))
         assert torch.isfinite(tr["s1"]).all() and torch.isfinite(tr["r"]).all(), {"step":step, "bad_state_rows": (~torch.isfinite(tr["s1"]).all(-1)).nonzero().tolist(), "reward_finite":bool(torch.isfinite(tr["r"]).all()), "max_finite_state":tr["s1"][torch.isfinite(tr["s1"])].abs().max().item()}
         assert tr["recovery_role"].dtype == torch.bool
         transitions += int(tr["done"].sum())

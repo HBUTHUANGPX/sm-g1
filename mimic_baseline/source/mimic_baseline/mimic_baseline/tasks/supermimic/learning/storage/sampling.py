@@ -2,7 +2,7 @@
 from __future__ import annotations
 import torch
 import torch.distributed as dist
-from .schema import Fields, FIELDS, PERCEPTION_FIELDS, RECURRENT_FIELDS, NoPMGDecisionSeeds, NoMixedReplayCandidates
+from .schema import Fields, PERCEPTION_FIELDS, RECURRENT_FIELDS, NoPMGDecisionSeeds, NoMixedReplayCandidates
 
 def weighted_logical(B: int, kind: str, window: int, motion: object, probabilities: torch.Tensor, generator: torch.Generator | None, *, _generation, _motion_clip_end, _rows_for_ages, _sampling_cache, burn_in, camera_capacity, data, device, distributed, recurrent, sampling_metrics, size) -> tuple[torch.Tensor, torch.Tensor]:
     "Draw logical row/env indices from a cached, density-corrected CDF.\n\n        Callers pass validated actor p or WM 0.8*p + 0.2/num_bins. Unsupported\n        mass is measured before renormalization, globally under DDP. A second\n        bin-space projection caps each rank's actual proposal. Cached bin\n        importance weights recover the global target after DDP averaging.\n        "

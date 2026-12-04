@@ -262,3 +262,22 @@ def test_progress_does_not_change_rollout_results(tmp_path):
     progress = json.loads((tmp_path / "progress.json").read_text())
     assert progress["phase"] == "rollout_complete" and progress["step"] == 10
     assert progress["active_clips"] == 0 and progress["evaluated_transitions"] == 15
+
+
+def test_checkpoint_action_limit_reaches_executed_evaluation_action(tmp_path):
+    from mimic_baseline.tasks.supermimic.learning.config.networks import checkpoint_action_limit
+
+    motion = make_motion(tmp_path)
+    env = FollowingEnv(motion)
+    observed = []
+    step = env.step
+    def record(action):
+        observed.append(action.detach().clone())
+        return step(action)
+    env.step = record
+    def policy(history, goal):
+        return torch.full((2, 29), 3.)
+    policy.action_limit = checkpoint_action_limit({"learning": {"actor": {"action_limit": .75}}})
+    evaluate_tracking(env, motion, None, policy, goal_frames=1, hist=1, use_original_lengths=True)
+    assert observed and torch.all(observed[0] == .75)
+    assert max(a.max().item() for a in observed) == .75

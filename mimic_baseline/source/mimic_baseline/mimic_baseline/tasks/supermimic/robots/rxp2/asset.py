@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from typing import TYPE_CHECKING
 
@@ -11,6 +12,7 @@ if TYPE_CHECKING:
     from isaaclab.assets import ArticulationCfg
 
 
+NECK_PITCH_DOWN_29DEG = math.radians(29.0)
 _ACTION_JOINT_NAMES = RXP2_JOINT_NAMES[:27]
 _ACTUATOR_TYPES = frozenset(("implicit", "delayed_torque_speed"))
 

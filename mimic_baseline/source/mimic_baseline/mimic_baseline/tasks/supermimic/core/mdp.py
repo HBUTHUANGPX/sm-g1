@@ -1,4 +1,4 @@
-"""Analytic SuperMimic motion-tracking MDP for RX-P2."""
+"""Analytic SuperMimic motion-tracking MDP."""
 
 from __future__ import annotations
 
@@ -13,38 +13,21 @@ from mimic_baseline.tasks.supermimic.core.configuration import (
     DEFAULT_MDP_CFG,
     DomainRandRangesCfg,
     MdpCfg,
-    ObsNoiseCfg,
     RewardCfg,
 )
 if TYPE_CHECKING:
-    from mimic_baseline.tasks.supermimic.core.kinematics import RXP2Kinematics
+    from mimic_baseline.tasks.supermimic.core.kinematics import URDFKinematics
     from mimic_baseline.tasks.supermimic.data.motion import MotionLib
 from mimic_baseline.tasks.supermimic.data.reference import ReferenceBatch, ensure_static_reference
 from mimic_baseline.tasks.supermimic.core.rotations import mat_to_6d, rot6d_to_mat, rot_angle_sq, yaw_mat
 
 
 RELATIVE_ORIENTATION_DIM = 6
-RELATIVE_ORIENTATION_NOISE = DEFAULT_MDP_CFG.noise.relative_orientation
-
-# Compatibility values are derived from the default TaskLayout.  Production
-# code below uses the explicit layout; these aliases are retained only for old
-# imports and checkpoint tooling.
-_DEFAULT_LAYOUT = TaskLayout()
-ACT_DIM = _DEFAULT_LAYOUT.action_dim
-NUM_J = _DEFAULT_LAYOUT.num_joints
-STATE_DIM = _DEFAULT_LAYOUT.state_dim
-OBS_DIM = _DEFAULT_LAYOUT.obs_dim
-XI_DIM = _DEFAULT_LAYOUT.xi_dim
-INV_DIM = _DEFAULT_LAYOUT.invariant_dim
-CRITIC_EXTRA = _DEFAULT_LAYOUT.critic_dim - _DEFAULT_LAYOUT.invariant_dim
-MAX_STEP_REWARD = DEFAULT_MDP_CFG.reward.max_step_reward(DEFAULT_MDP_CFG.timing)
-OBS_NOISE = DEFAULT_MDP_CFG.noise.vector(_DEFAULT_LAYOUT)
-
 
 def flatten_state(
     state: tuple[torch.Tensor, ...],
 ) -> torch.Tensor:
-    """Pack ``(p,R,v,w,q,qd)`` into the 73-D state with a 6-D rotation."""
+    """Pack ``(p,R,v,w,q,qd)`` into the packed state with a 6-D rotation."""
     p, rotation, velocity, angular_velocity, joint_pos, joint_vel = state
     return torch.cat(
         (
@@ -60,9 +43,9 @@ def flatten_state(
 
 
 def unflatten_state(
-    packed: torch.Tensor, *, layout: TaskLayout = TaskLayout(),
+    packed: torch.Tensor, *, layout: TaskLayout,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
-    """Unpack a 73-D state into pose, world velocity, and 29 joint tensors."""
+    """Unpack a packed state into pose, world velocity, and joint tensors."""
     if packed.shape[-1] != layout.state_dim:
         raise ValueError(f"Expected packed state width {layout.state_dim}, got {packed.shape[-1]}.")
     return (
@@ -80,7 +63,7 @@ def invariant_features(
     *,
     heading: torch.Tensor | None = None,
 ) -> torch.Tensor:
-    """Return the 33 heading- and position-invariant state features."""
+    """Return the heading- and position-invariant state features."""
     p, rotation, velocity, angular_velocity, joint_pos, joint_vel = state
     heading = yaw_mat(rotation) if heading is None else heading
     rotation_transpose = rotation.transpose(-1, -2)
@@ -105,7 +88,7 @@ def relative_root_orientation(actual: torch.Tensor, reference: torch.Tensor) -> 
 def normalize_xi(
     xi: torch.Tensor,
     *,
-    layout: TaskLayout = TaskLayout(),
+    layout: TaskLayout,
     ranges: DomainRandRangesCfg = DEFAULT_MDP_CFG.domain_randomization,
 ) -> torch.Tensor:
     """Normalize Table A.3 domain-randomization parameters."""
@@ -119,10 +102,10 @@ class MDP:
 
     def __init__(
         self,
-        kin: RXP2Kinematics,
+        kin: URDFKinematics,
         motion: MotionLib,
         default_q: torch.Tensor,
-        cfg: RewardCfg = DEFAULT_MDP_CFG.reward,
+        cfg: RewardCfg | None = None,
         *,
         recovery_enabled: bool = False,
         reference=None,
@@ -137,9 +120,11 @@ class MDP:
         self.reference = reference if reference is not None else ensure_static_reference(motion)
         self.motion = self.reference.catalog
         self.default_q = default_q
+        cfg = mdp_cfg.reward if cfg is None else cfg
         self.cfg = cfg
         self.mdp_cfg = mdp_cfg if cfg is mdp_cfg.reward else replace(mdp_cfg, reward=cfg)
         self.timing = self.mdp_cfg.timing
+        self.max_step_reward = cfg.max_step_reward(self.timing)
         self.noise_cfg = self.mdp_cfg.noise
         self.domain_rand_cfg = self.mdp_cfg.domain_randomization
         self.recovery_enabled = bool(recovery_enabled)
@@ -202,7 +187,7 @@ class MDP:
         *,
         body_state: tuple[torch.Tensor, ...] | None = None,
     ) -> torch.Tensor | tuple[torch.Tensor, dict[str, torch.Tensor]]:
-        """Return the Table A.2 tracking reward multiplied by the 20 ms step."""
+        """Return the Table A.2 tracking reward scaled by the control timestep."""
         cfg = self.cfg
         ref = reference.now.detach()
         p, rotation, velocity, angular_velocity, joint_pos, joint_vel = state
@@ -233,12 +218,12 @@ class MDP:
         root_orientation_error = rot_angle_sq(reference_R, rotation)
 
         tracking = (
-            torch.exp(-body_position_error / cfg.body_pos_std**2)
-            + torch.exp(-body_orientation_error / cfg.body_ori_std**2)
-            + torch.exp(-body_linear_velocity_error / cfg.body_linvel_std**2)
-            + torch.exp(-body_angular_velocity_error / cfg.body_angvel_std**2)
-            + 0.5 * torch.exp(-root_position_error / cfg.root_pos_std**2)
-            + 0.5 * torch.exp(-root_orientation_error / cfg.root_ori_std**2)
+            cfg.w_body_pos * torch.exp(-body_position_error / cfg.body_pos_std**2)
+            + cfg.w_body_ori * torch.exp(-body_orientation_error / cfg.body_ori_std**2)
+            + cfg.w_body_linvel * torch.exp(-body_linear_velocity_error / cfg.body_linvel_std**2)
+            + cfg.w_body_angvel * torch.exp(-body_angular_velocity_error / cfg.body_angvel_std**2)
+            + cfg.w_root_pos * torch.exp(-root_position_error / cfg.root_pos_std**2)
+            + cfg.w_root_ori * torch.exp(-root_orientation_error / cfg.root_ori_std**2)
         )
         action_rate = (action - a_prev).square().sum(-1)
         joint_limit_error = (
@@ -292,8 +277,8 @@ class MDP:
         self,
         state: tuple[torch.Tensor, ...],
         reference: ReferenceBatch,
-        tz: float = 0.02,
-        tt: float = 0.04,
+        tz: float | None = None,
+        tt: float | None = None,
         *,
         recovery_role: torch.Tensor | None = None,
         ep_step: torch.Tensor | None = None,
@@ -315,6 +300,8 @@ class MDP:
         reference_R = reference.now.R.detach()
         height_error = (reference_p[..., 2] - p[..., 2]).abs()
         tilt_error = (reference_R[..., 2, 2] - rotation[..., 2, 2]).abs()
+        tz = self.mdp_cfg.recovery.position_width if tz is None else tz
+        tt = self.mdp_cfg.recovery.tilt_width if tt is None else tt
         alive = (
             1.0
             - torch.sigmoid(
@@ -396,22 +383,12 @@ class MDP:
 
 
 __all__ = [
-    "ACT_DIM",
-    "CRITIC_EXTRA",
-    "INV_DIM",
-    "MAX_STEP_REWARD",
     "MDP",
-    "NUM_J",
-    "OBS_DIM",
-    "OBS_NOISE",
     "RewardCfg",
-    "STATE_DIM",
-    "XI_DIM",
     "flatten_state",
     "invariant_features",
     "normalize_xi",
     "relative_root_orientation",
     "RELATIVE_ORIENTATION_DIM",
-    "RELATIVE_ORIENTATION_NOISE",
     "unflatten_state",
 ]

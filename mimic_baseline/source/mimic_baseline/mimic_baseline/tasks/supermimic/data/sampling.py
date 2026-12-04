@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import operator
+
 import torch
 import torch.distributed as dist
 
@@ -272,15 +274,7 @@ class MasterySampler:
             "max_ratio": self._max_ratio.clone(),
         }
 
-    @torch.no_grad()
-    def load_state_dict(self, state: dict) -> None:
-        """Restore local evidence, or shared-catalog pooled evidence on any topology.
-
-        Pooled pending evidence is owned by rank zero after restore; other ranks
-        start with zero pending. This preserves integral counts and ensures the
-        next collective counts saved evidence exactly once. Global cumulative
-        counts, mastery and probabilities are replicated, never summed again.
-        """
+    def validate_state_dict(self, state: dict) -> None:
         if state.get("format") != "supermimic-mastery-v1":
             raise ValueError("Unsupported mastery sampler checkpoint format.")
         scope = state.get("scope")
@@ -297,13 +291,34 @@ class MasterySampler:
             raise ValueError("Rank-local sampler state requires the same rank and world size.")
         names = ("mastery", "pending_sums", "pending_counts", "pending_failures", "visit_counts", "fail_counts")
         for name in ("probabilities", *names):
-            if state[name].shape != self.probabilities.shape:
+            value = state[name]
+            if (not torch.is_tensor(value) or value.shape != self.probabilities.shape
+                    or value.layout != torch.strided or value.device.type == "meta" or value.is_quantized):
                 raise ValueError(f"Checkpoint {name} does not match the motion bin catalog.")
+        for name in ("min_ratio", "max_ratio"):
+            value = state[name]
+            if (not torch.is_tensor(value) or value.shape != self._min_ratio.shape
+                    or value.layout != torch.strided or value.device.type == "meta" or value.is_quantized):
+                raise ValueError(f"Invalid mastery sampler checkpoint {name}.")
+        for name, minimum in (("update_interval", 1), ("updates", 0), ("global_transitions", 0)):
+            if not minimum <= operator.index(state[name]) <= torch.iinfo(torch.int64).max:
+                raise ValueError(f"Invalid mastery sampler checkpoint {name}.")
+
+    @torch.no_grad()
+    def load_state_dict(self, state: dict) -> None:
+        """Restore local evidence, or shared-catalog pooled evidence on any topology.
+
+        Pooled pending evidence is owned by rank zero after restore; other ranks
+        start with zero pending. This preserves integral counts and ensures the
+        next collective counts saved evidence exactly once. Global cumulative
+        counts, mastery and probabilities are replicated, never summed again.
+        """
+        self.validate_state_dict(state)
+        scope = state["scope"]
+        names = ("mastery", "pending_sums", "pending_counts", "pending_failures", "visit_counts", "fail_counts")
         self.update_interval = int(state["update_interval"])
         self.updates = int(state["updates"])
         self.global_transitions = int(state["global_transitions"])
-        if self.update_interval < 1 or self.updates < 0 or self.global_transitions < 0:
-            raise ValueError("Invalid mastery sampler checkpoint counters.")
         for name in names:
             destination = getattr(self, name)
             if scope == "global" and self.rank != 0 and name.startswith("pending_"):

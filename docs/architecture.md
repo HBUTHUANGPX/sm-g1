@@ -17,20 +17,20 @@ no new simulator abstraction or learning backend.
 | `envs/mdp/` | Native action, command, event, observation, reward and termination terms |
 | `envs/managers.py` | Transition capture and four-group probabilistic termination |
 | `envs/manager_based.py` | Original environment lifecycle and reset behavior |
-| `envs/adapter.py` | Original transition API exposed to the model-based Trainer |
+| `envs/adapter.py` | Managed observations and transitions consumed by the model-based algorithm |
 | `envs/actuators.py`, `randomization.py` | Delay buffers and physical randomization |
 | `envs/simulation.py` | Shared simulation construction defaults |
-| `learning/` | Networks, replay, configuration, Trainer composition and update methods |
+| `learning/` | ModelBasedRunner, algorithms, networks, replay, typed configuration and checkpoint services |
 | `evaluation/` | Rollout execution, tracking metrics and report serialization |
 | `runtime/` | Configuration restoration, runtime checks and release paths |
 | `cli/` | Argument parsing and application composition |
 | `validation/` | Contract-driven native checks plus retained G1-specific assertions |
 
-`Trainer` owns model, optimizer and training counters; ReplayBuffer owns storage/cache and application composition owns the environment. Its collection,
-world-model update, policy/critic update and checkpoint methods are grouped in
-single-purpose mixins; these are not alternative trainers. The original learning algorithm is retained; dimensions and named selections
-are supplied by explicit contracts. Configuration and logging can be
-imported on CPU without importing Isaac Lab or starting simulation.
+The model-based runner schedules collection, updates, logging, evaluation and checkpoints.
+Its SuperMimicAlgorithm owns the networks, optimizers, observation history and update counts.
+ReplayBuffer owns the ring and sampling caches. Runtime composition supplies the managed
+environment, ordered robot contract and checkpoint validation callbacks. The original
+Trainer constructor builds these owners for existing callers. The learning API imports on CPU.
 
 Dependency direction is CLI → runtime composition → environment/learning/data →
 core math. Simulator APIs belong to robot assets and environment modules. Keep
@@ -58,8 +58,7 @@ Only the explicitly supported `env_managed` import remains as a root alias.
 Other historical leaf imports and the root `mdp/` forwarding directory have
 been retired; import canonical modules under `core`, `data`, `learning`, `robots`,
 `envs`, `runtime` and `validation`. `.github/g1-module-map.json` is a historical
-migration map used to normalize frozen behavior fingerprints, not a list of
-supported aliases. Evaluation remains a package with its established exports.
+migration map from previous module paths to canonical import targets. Evaluation remains a package with its established exports.
 
 Checkpoint format remains `supermimic-g1-v1`. No state-dict key migration is
 required. Configuration restoration still rejects incompatible architecture and
@@ -100,10 +99,10 @@ uv run --with torch --with pytest --with numpy --with pyyaml --with gymnasium py
 python .github/check_repository.py
 ```
 
-The behavior contract fingerprints original function bodies independently of
-import relocation and formatting. It catches accidental numerical/control-flow
-changes, but does not replace simulator validation or cover every class-level
-configuration. CLI/import checks use the real package initializer.
+The architecture test checks the metadata fields in the historical fingerprint
+record. Numerical regression tests compare model initialization, bounded training
+cycles, optimizer state and RNG against an isolated frozen Git revision. These
+CPU tests use tensor transitions. CLI/import checks use the real package initializer.
 
 Exports consume only the committed publication allowlist and record file SHA256s.
 Keep every running experiment's exported source immutable until its automatic
@@ -146,9 +145,9 @@ settings to force repeatability. No physical robot was tested.
 
 ## Multi-robot contracts
 
-The same ManagerBased managers, Trainer, ReplayBuffer, networks and FK execution
+The same ManagerBased managers, ModelBasedRunner, ReplayBuffer, networks and FK execution
 paths serve every registered preset. Robot names are resolved at composition
-time in `robots/registry.py`, not inside the shared environment or Trainer.
+time in `robots/registry.py`.
 
 - `RobotSpec` records immutable, ordered state joints, policy-controlled joints,
   root/tracked bodies, explicit fixed-servo targets and optional recovery roles.
@@ -170,8 +169,7 @@ For a new robot, implement a specification factory and native asset factory,
 register a `RobotPreset`, provide normalized named NPZ/YAML motion plus URDF/USD
 assets, and select a tracking task. The asset factory supplies action-order
 scales. An optional data factory supports a robot-specific source adapter. Keep
-robot-specific names and calibration in presets; extend neither the shared
-Trainer nor the environment with robot-name branches.
+robot-specific names and calibration in presets.
 
 `scripts/train_g1.py` retains its historical filename and default G1/LAFAN1
 behavior. It also accepts `--robot`, `--motion-file`, `--robot-urdf`,
@@ -202,18 +200,18 @@ five-joint example. JSON configuration separates robot, data, task, algorithm,
 execution and evaluation responsibilities without a new framework.
 
 Checkpoints extend the ordered contract with task/control semantics and retain
-model state dictionaries and original Trainer ownership. Input/code digests are
+model state dictionaries and optimizer parameter ordering. Input/code digests are
 provenance rather than unconditional incompatibilities. Evaluation snapshots
 input identity before and after the shared rollout and across both profiles;
 changed data/assets fail the job. Full_clean explicitly transforms delay only.
 
 Common native validation lives in `validation/native.py`; G1 wrappers preserve
 its armature and self-contact assertions. The native synthetic test invokes real
-CLI preparation, ManagerBased, Trainer, restore and evaluation subprocesses.
+CLI preparation, ManagerBased training, restore and evaluation subprocesses.
 See [the engineering acceptance record](results/2026-12-02-engineering.md).
 
 ## Newton integration velocity policy
 
-The shared TrackingEnvCfg selects the project-local pre-integration limiter for fresh Newton jobs. Robot descriptions continue to supply velocity bounds; no robot-specific Trainer branch is required. Full restores preserve historical physics. See [configuration and compatibility](newton-velocity-limits.md).
+The shared TrackingEnvCfg selects the project-local pre-integration limiter for fresh Newton jobs. Robot descriptions supply the velocity bounds. Full restores preserve historical physics. See [configuration and compatibility](newton-velocity-limits.md).
 
-Learning internals now use canonical networks, replay helpers, updates, and explicit cold-path boundaries. See [learning ownership and compatibility](learning-architecture.md) and the [fresh learning acceptance](results/2026-12-03-learning-restructure.md). Legacy imports are finite one-way exports; no second Trainer or Replay storage is introduced.
+See [learning ownership and compatibility](learning-architecture.md) for the current learner boundaries and [the December 3 acceptance report](results/2026-12-03-learning-restructure.md) for the earlier revision.

@@ -55,9 +55,9 @@ class ReferenceBatch:
     future: ReferenceState | None
     valid: torch.Tensor
     expiry: ReferenceExpiry
+    action_dim: int
     source_frame: torch.Tensor | None = None
     scene_id: torch.Tensor | None = None
-    action_dim: int = 27
     goal_indices: tuple[int, ...] | None = None
 
     def goal(
@@ -157,8 +157,8 @@ class StaticReference:
             )
             future = self._state(future_frames)
         return ReferenceBatch(
-            action_dim=getattr(self.catalog, "action_dim", 27),
-            goal_indices=getattr(self.catalog, "goal_selector", None),
+            action_dim=self.catalog.layout.action_dim,
+            goal_indices=self.catalog.goal_selector,
             now=now,
             future=future,
             valid=(offsets >= 0) & (offsets < last),
@@ -219,8 +219,8 @@ class FixedReference:
                 )
             )
         return ReferenceBatch(
-            action_dim=getattr(self.catalog, "action_dim", 27),
-            goal_indices=getattr(self.catalog, "goal_selector", None),
+            action_dim=self.catalog.layout.action_dim,
+            goal_indices=self.catalog.goal_selector,
             now=now,
             future=future,
             valid=torch.ones_like(offsets, dtype=torch.bool),

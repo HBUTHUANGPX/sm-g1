@@ -5,13 +5,13 @@ from collections.abc import Sequence
 import torch
 from torch import nn
 from ...contracts.layouts import TaskLayout
-from ...core.mdp import ACT_DIM, RELATIVE_ORIENTATION_DIM
-from .perception import LATENT_DIM, DEPTH_CLIP_M, DepthEncoder
+from ...core.mdp import RELATIVE_ORIENTATION_DIM
 from ..networks.normalization import RunningNorm
-from ..networks.mlp import _mlp
+from ..config.networks import ActorCfg
+from ..networks.mlp import MLP, activation_type
 
 class Policy(nn.Module):
-    """Motion encoder and shared deterministic 27-action decoder."""
+    """Motion encoder and shared deterministic decoder sized by the robot action layout."""
 
     def __init__(
         self,
@@ -23,17 +23,22 @@ class Policy(nn.Module):
         perception_dim: int = 0,
         *,
         actor_relative_orientation: bool = False,
-        action_dim: int = ACT_DIM,
-        layout: TaskLayout | None = None,
+        cfg: ActorCfg | None = None,
+        layout: TaskLayout,
     ):
         super().__init__()
+        if cfg is None:
+            cfg = ActorCfg(hidden_dims=tuple(hidden), z_dim=z_dim,
+                           use_relative_orientation=actor_relative_orientation)
+        z_dim = cfg.z_dim
         if obs_dim <= 0 or goal_dim <= 0 or hist <= 0 or z_dim <= 0:
             raise ValueError("Policy dimensions and history length must be positive")
         if perception_dim < 0:
             raise ValueError(
                 f"perception_dim must be non-negative, got {perception_dim}"
             )
-        self.layout = layout or TaskLayout(29, tuple(range(action_dim)), 14)
+        self.layout = layout
+        self.action_limit = cfg.action_limit
         self.action_dim = self.layout.action_dim
         self.obs_dim = int(obs_dim)
         self.goal_dim = int(goal_dim)
@@ -41,27 +46,27 @@ class Policy(nn.Module):
         self.z_dim = int(z_dim)
         self.perception_dim = int(perception_dim)
         self.relative_orientation_dim = (
-            RELATIVE_ORIENTATION_DIM if actor_relative_orientation else 0
+            RELATIVE_ORIENTATION_DIM if cfg.use_relative_orientation else 0
         )
-        self.encoder = _mlp(
+        self.encoder = MLP(
             self.goal_dim,
-            hidden,
+            cfg.hidden_dims,
             self.z_dim,
-            activation=nn.ELU,
-            layer_norm=False,
+            activation=activation_type(cfg.activation),
+            layer_norm=cfg.layer_norm,
         )
-        self.decoder = _mlp(
+        self.decoder = MLP(
             self.z_dim
             + self.obs_dim * self.hist
             + self.perception_dim
             + self.relative_orientation_dim,
-            hidden,
+            cfg.hidden_dims,
             self.action_dim,
-            activation=nn.ELU,
-            layer_norm=False,
+            activation=activation_type(cfg.activation),
+            layer_norm=cfg.layer_norm,
         )
         with torch.no_grad():
-            self.decoder[-1].weight.mul_(0.01)
+            self.decoder[-1].weight.mul_(cfg.output_weight_scale)
             self.decoder[-1].bias.zero_()
         self.obs_norm = RunningNorm(self.obs_dim)
         self.goal_norm = RunningNorm(self.goal_dim)
@@ -116,45 +121,3 @@ class Policy(nn.Module):
         elif relative_orientation is not None:
             raise ValueError("this policy was built without relative_orientation")
         return self.decoder(torch.cat(parts, dim=-1))
-
-
-class DepthPolicy(Policy):
-    """Policy with an independently trained 2 m encoder of raw ERP frames."""
-
-    def __init__(
-        self,
-        obs_dim: int,
-        goal_dim: int,
-        hist: int = 10,
-        z_dim: int = 32,
-        hidden: Sequence[int] = (2048, 1024, 512, 256),
-        perception_dim: int = LATENT_DIM,
-        *,
-        actor_relative_orientation: bool = False,
-    ):
-        super().__init__(
-            obs_dim,
-            goal_dim,
-            hist,
-            z_dim,
-            hidden,
-            perception_dim,
-            actor_relative_orientation=actor_relative_orientation,
-        )
-        self.depth_encoder = DepthEncoder(self.perception_dim, clip_m=DEPTH_CLIP_M)
-
-    def encode_perception(
-        self, depth: torch.Tensor, valid: torch.Tensor | None = None
-    ) -> torch.Tensor:
-        return self.depth_encoder(depth, valid)
-
-    def forward(
-        self,
-        obs_hist: torch.Tensor,
-        goal: torch.Tensor,
-        depth: torch.Tensor,
-        relative_orientation: torch.Tensor | None = None,
-    ) -> torch.Tensor:
-        return super().forward(
-            obs_hist, goal, self.encode_perception(depth), relative_orientation
-        )

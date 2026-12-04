@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import math
-
 from typing import Literal
 
 import isaaclab.sim as sim_utils
@@ -36,8 +34,7 @@ from mimic_baseline.tasks.supermimic.envs.simulation import GROUND_PLANE_USD, ma
 
 from mimic_baseline.tasks.supermimic.envs.mdp.commands import SuperMimicMotionCommandCfg
 
-from mimic_baseline.tasks.supermimic.core.configuration import DEFAULT_MDP_CFG, DEFAULT_TIMING_CFG
-from mimic_baseline.tasks.supermimic.core.mdp import ACT_DIM
+from mimic_baseline.tasks.supermimic.core.configuration import DEFAULT_MDP_CFG
 
 from mimic_baseline.tasks.supermimic.learning.modules.perception import (
     HEIGHT_SCAN_RESOLUTION,
@@ -48,14 +45,16 @@ from mimic_baseline.tasks.supermimic.robots.rxp2.asset import make_robot_cfg
 
 _MDP = "mimic_baseline.tasks.supermimic.envs.mdp"
 
-PHYSICS_DT = DEFAULT_TIMING_CFG.physics_dt
-DECIMATION = DEFAULT_TIMING_CFG.decimation
+PHYSICS_DT = DEFAULT_MDP_CFG.timing.physics_dt
+DECIMATION = DEFAULT_MDP_CFG.timing.decimation
 
 ENV_SPACING = 2.5
 
 MAX_EPISODE_LENGTH_S = 10.0
 
-NECK_PITCH_DOWN_29DEG = math.radians(29.0)
+
+def _uniform_noise(width):
+    return UniformNoiseCfg(n_min=-width, n_max=width)
 
 
 @configclass
@@ -65,19 +64,19 @@ class SuperMimicObservationsCfg:
         # The two independently controlled neck joints remain in proprioception.
         joint_pos_residual = ObservationTermCfg(
             func=f"{_MDP}.observations:joint_pos_residual",
-            noise=UniformNoiseCfg(n_min=-0.01, n_max=0.01),
+            noise=_uniform_noise(DEFAULT_MDP_CFG.noise.joint_pos),
         )
         joint_vel = ObservationTermCfg(
             func=f"{_MDP}.observations:joint_vel",
-            noise=UniformNoiseCfg(n_min=-0.5, n_max=0.5),
+            noise=_uniform_noise(DEFAULT_MDP_CFG.noise.joint_vel),
         )
         body_ang_vel = ObservationTermCfg(
             func=f"{_MDP}.observations:body_ang_vel",
-            noise=UniformNoiseCfg(n_min=-0.2, n_max=0.2),
+            noise=_uniform_noise(DEFAULT_MDP_CFG.noise.angular_velocity),
         )
         projected_gravity = ObservationTermCfg(
             func=f"{_MDP}.observations:projected_gravity",
-            noise=UniformNoiseCfg(n_min=-0.05, n_max=0.05),
+            noise=_uniform_noise(DEFAULT_MDP_CFG.noise.projected_gravity),
         )
         last_action = ObservationTermCfg(func=f"{_MDP}.observations:last_action")
         concatenate_terms = True
@@ -93,10 +92,7 @@ class SuperMimicObservationsCfg:
     class RelativeOrientationCfg(ObservationGroupCfg):
         ref_root_rot6d_in_root = ObservationTermCfg(
             func=f"{_MDP}.observations:ref_root_rot6d_in_root",
-            noise=UniformNoiseCfg(
-                n_min=-DEFAULT_MDP_CFG.noise.relative_orientation,
-                n_max=DEFAULT_MDP_CFG.noise.relative_orientation,
-            ),
+            noise=_uniform_noise(DEFAULT_MDP_CFG.noise.relative_orientation),
         )
         concatenate_terms = True
         enable_corruption = True
@@ -112,14 +108,14 @@ class SuperMimicActionCfg:
     class JointPositionActionCfg(ActionTermCfg):
         class_type = f"{_MDP}.actions:ResidualJointPositionAction"
         asset_name: str = "robot"
-        action_dim: int = ACT_DIM
+        action_dim: int | None = None
 
     joint_pos = JointPositionActionCfg()
 
 
 @configclass
 class SuperMimicCommandCfg:
-    motion = SuperMimicMotionCommandCfg(step_dt=DEFAULT_TIMING_CFG.control_dt, gamma=0.99)
+    motion = SuperMimicMotionCommandCfg(step_dt=DEFAULT_MDP_CFG.timing.control_dt, gamma=0.99)
 
 
 @configclass
@@ -128,47 +124,47 @@ class SuperMimicRewardCfg:
 
     body_position = RewardTermCfg(
         func=f"{_MDP}.rewards:body_position_tracking",
-        weight=1.0,
-        params={"std": 0.3},
+        weight=DEFAULT_MDP_CFG.reward.w_body_pos,
+        params={"std": DEFAULT_MDP_CFG.reward.body_pos_std},
     )
     body_orientation = RewardTermCfg(
         func=f"{_MDP}.rewards:body_orientation_tracking",
-        weight=1.0,
-        params={"std": 0.4},
+        weight=DEFAULT_MDP_CFG.reward.w_body_ori,
+        params={"std": DEFAULT_MDP_CFG.reward.body_ori_std},
     )
     body_linvel = RewardTermCfg(
         func=f"{_MDP}.rewards:body_linvel_tracking",
-        weight=1.0,
-        params={"std": 1.0},
+        weight=DEFAULT_MDP_CFG.reward.w_body_linvel,
+        params={"std": DEFAULT_MDP_CFG.reward.body_linvel_std},
     )
     body_angvel = RewardTermCfg(
         func=f"{_MDP}.rewards:body_angvel_tracking",
-        weight=1.0,
-        params={"std": 3.14},
+        weight=DEFAULT_MDP_CFG.reward.w_body_angvel,
+        params={"std": DEFAULT_MDP_CFG.reward.body_angvel_std},
     )
     root_position = RewardTermCfg(
         func=f"{_MDP}.rewards:root_position_tracking",
-        weight=0.5,
-        params={"std": 0.3},
+        weight=DEFAULT_MDP_CFG.reward.w_root_pos,
+        params={"std": DEFAULT_MDP_CFG.reward.root_pos_std},
     )
     root_orientation = RewardTermCfg(
         func=f"{_MDP}.rewards:root_orientation_tracking",
-        weight=0.5,
-        params={"std": 0.4},
+        weight=DEFAULT_MDP_CFG.reward.w_root_ori,
+        params={"std": DEFAULT_MDP_CFG.reward.root_ori_std},
     )
-    action_rate = RewardTermCfg(func=f"{_MDP}.rewards:action_rate_penalty", weight=-0.1)
-    joint_limit = RewardTermCfg(func=f"{_MDP}.rewards:joint_limit_penalty", weight=-2.0)
+    action_rate = RewardTermCfg(func=f"{_MDP}.rewards:action_rate_penalty", weight=DEFAULT_MDP_CFG.reward.w_action_rate)
+    joint_limit = RewardTermCfg(func=f"{_MDP}.rewards:joint_limit_penalty", weight=DEFAULT_MDP_CFG.reward.w_joint_limit)
 
 
 @configclass
 class SuperMimicTerminationCfg:
     height = TerminationTermCfg(
         func=f"{_MDP}.terminations:height_termination",
-        params={"threshold": 0.20},
+        params={"threshold": DEFAULT_MDP_CFG.reward.term_height},
     )
     tilt = TerminationTermCfg(
         func=f"{_MDP}.terminations:tilt_termination",
-        params={"threshold": 0.8},
+        params={"threshold": DEFAULT_MDP_CFG.reward.term_tilt},
     )
     motion_end = TerminationTermCfg(
         func=f"{_MDP}.terminations:motion_end", time_out=True
@@ -256,7 +252,7 @@ class SuperMimicEnvCfg(ManagerBasedRLEnvCfg):
     robot_name: str = "rx_p2"
     goal_joint_names: tuple[str, ...] | None = None
     tracked_body_names: tuple[str, ...] | None = None
-    action_dim: int = ACT_DIM
+    action_dim: int | None = None
     torso_body_name: str = "waist_pitch_link"
     robot_urdf: str | None = None
     ground_usd: str | None = None

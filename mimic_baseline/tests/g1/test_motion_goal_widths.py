@@ -1,12 +1,14 @@
 import pytest
 import torch
 from mimic_baseline.tasks.supermimic.data.motion import MotionLib
+from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout, joint_selector
 
 
 @pytest.mark.parametrize('actions', [27, 29])
 def test_legacy_motion_goal_interfaces_follow_active_joints(actions):
     motion = MotionLib.__new__(MotionLib)
-    motion.action_dim = actions
+    motion.layout = TaskLayout(29, tuple(range(actions)), 14)
+    motion.goal_selector = joint_selector(motion.layout.goal_indices, "cpu")
     motion.clip_end = torch.tensor([3])
     motion.clip_id = torch.zeros(4, dtype=torch.long)
     motion.root_p = torch.zeros(4, 3)

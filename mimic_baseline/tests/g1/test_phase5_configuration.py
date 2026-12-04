@@ -8,7 +8,9 @@ def test_structured_config_exports_and_legacy_round_trip():
         TrainingConfig,
     )
 
-    legacy = TrainingConfig(robot_name="g1", hist=2, goal_frames=3, recovery_enabled=True)
+    legacy = TrainingConfig(
+        robot_name="g1", hist=2, goal_frames=3, recovery_enabled=True
+    )
     restored = TrainingConfig(**legacy.as_dict())
     assert restored.as_dict() == legacy.as_dict()
     assert RunnerCfg().actor == ActorCfg()
@@ -17,11 +19,415 @@ def test_structured_config_exports_and_legacy_round_trip():
 def test_legacy_config_is_a_compatibility_adapter_not_the_structured_owner():
     import importlib
 
-    config = importlib.import_module(
-        "mimic_baseline.tasks.supermimic.learning.config"
-    )
+    config = importlib.import_module("mimic_baseline.tasks.supermimic.learning.config")
     legacy = importlib.import_module(
         "mimic_baseline.tasks.supermimic.learning.config.legacy"
     )
     assert config.TrainingConfig is legacy.TrainingConfig
     assert config.RunnerCfg.__module__.endswith("config.runner")
+
+
+def test_sparse_legacy_record_is_detached_and_preserves_unknown_fields():
+    from mimic_baseline.tasks.supermimic.learning.config import RunnerCfg
+
+    source = {"extra": {"x": [1, 2]}, "wm_batch": 31, "hist": 7}
+    runner = RunnerCfg.from_legacy_config(source, small_model=True)
+    assert runner.algorithm.wm_batch_size == 31
+    assert runner.critic.hidden_dims == (256, 128)
+    assert runner.actor.hidden_dims == runner.world_model.hidden_dims == (64, 64)
+    assert list(runner.to_legacy_dict().items()) == list(source.items())
+    source["extra"]["x"].append(3)
+    assert runner.to_legacy_dict()["extra"] == {"x": [1, 2]}
+
+
+def test_production_custom_run_and_checkpoint_reassembly(tmp_path, monkeypatch):
+    import json
+    import torch
+    from test_training_cycle_parity import make_trainer
+    from mimic_baseline.tasks.supermimic.cli.train import parse_arguments, run_train
+    from mimic_baseline.tasks.supermimic.runtime.configuration import resolve_run
+    from mimic_baseline.tasks.supermimic.learning.networks.factory import build_models
+    from mimic_baseline.tasks.supermimic.learning.runners.model_based_runner import (
+        ModelBasedRunner,
+    )
+
+    fixture, _ = make_trainer(tmp_path)
+    env, mdp = fixture.algorithm.env, fixture.algorithm.mdp
+    locations = {"device": "cpu", "log_dir": str(tmp_path)}
+    payload = {
+        "execution": {"mode": "train", "log_dir": str(tmp_path), "small_model": True},
+        "data": {"data_root": str(tmp_path)},
+        "robot": {"robot": "synthetic"},
+        "task": {"recovery_enabled": False},
+        "actor": {
+            "hidden_dims": [11],
+            "z_dim": 4,
+            "activation": "tanh",
+            "action_limit": 0.75,
+            "use_relative_orientation": False,
+        },
+        "algorithm": {
+            "hist": 2,
+            "goal_frames": 2,
+            "optim": {"max_grad_norm": 0.37, "actor_betas": [0.81, 0.93]},
+        },
+        "replay": {"buffer_steps": 35, "warmup_steps": 16},
+    }
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps(payload))
+    args = parse_arguments(
+        ["--config", str(path), "--num-envs", "2", "--iterations", "1"]
+    )
+    run = resolve_run(args, locations)
+    from mimic_baseline.tasks.supermimic.cli.train import build_tracking_mdp
+    from dataclasses import replace
+    run = replace(run, task=replace(run.task, term_height=0.30, term_tilt=0.70))
+    mdp = build_tracking_mdp(run, mdp.kin, mdp.motion)
+    networks = build_models(run.runner, layout=mdp.layout)
+    captured = []
+
+    original_train = ModelBasedRunner.train
+
+    def capture(runner):
+        captured.append(runner)
+        original_train(runner)
+
+    monkeypatch.setattr(ModelBasedRunner, "train", capture)
+    run_train(args, run, env, mdp.motion, mdp, *networks, path, path)
+    (runner,) = captured
+    assert runner.algorithm.opt_policy.state
+    assert runner.algorithm.buffer.T == 35
+    assert runner.algorithm.opt_policy.param_groups[0]["betas"] == (0.81, 0.93)
+    assert runner.algorithm.cfg.optim.max_grad_norm == 0.37
+    assert networks[1].encoder[0].out_features == 11
+    target = tmp_path / "saved.pt"
+    runner.save_checkpoint(target)
+    snapshot = torch.load(target, weights_only=False)
+    assert snapshot["learning"]["version"] == 1
+    args = parse_arguments(
+        [
+            "--data-root",
+            ".",
+            "--log-dir",
+            str(tmp_path),
+            "--mode",
+            "evaluate",
+            "--robot",
+            "synthetic",
+            "--resume",
+            str(target),
+        ]
+    )
+    rebuilt = resolve_run(args, locations, snapshot)
+    mdp = build_tracking_mdp(rebuilt, mdp.kin, mdp.motion)
+    assert (mdp.cfg.term_height, mdp.cfg.term_tilt) == (0.30, 0.70)
+    groups = snapshot["provenance"]["recovery"]["tracking_groups"]
+    assert [g["threshold"] for g in groups.values()][:2] == [mdp.cfg.term_height, mdp.cfg.term_tilt]
+    assert rebuilt.runner == run.runner
+    policy = build_models(rebuilt.runner, layout=mdp.layout)[1]
+    policy.load_state_dict(snapshot["policy"])
+    assert isinstance(policy.encoder[1], torch.nn.Tanh)
+    assert policy.action_limit == 0.75
+    goal = torch.randn(2, policy.goal_dim)
+    history = torch.randn(2, policy.hist, policy.obs_dim)
+    assert torch.equal(networks[1](history, goal), policy(history, goal))
+    from mimic_baseline.tasks.supermimic.cli.train import run_evaluate
+    from mimic_baseline.tasks.supermimic import evaluation
+    from mimic_baseline.tasks.supermimic.evaluation import profiles
+
+    observed = []
+    def rollout(env, motion, mdp, evaluated, **kwargs):
+        observed.append(evaluated(history, goal))
+        assert env.action_limit == evaluated.action_limit == .75
+        return []
+    monkeypatch.setattr(evaluation, "evaluate_tracking", rollout)
+    monkeypatch.setattr(evaluation, "write_results", lambda *args, **kwargs: None)
+    monkeypatch.setattr(profiles, "runtime_profile", lambda *args: {})
+    run_evaluate(args, rebuilt, env, env, mdp.motion, mdp, policy, mdp.kin, snapshot)
+    assert len(observed) == 1 and torch.equal(networks[1](history, goal), observed[0])
+    args = parse_arguments(["--data-root",".","--log-dir",str(tmp_path),"--mode","train",
+        "--robot","synthetic","--resume",str(target),"--iterations","2"])
+    resumed = resolve_run(args, locations, snapshot)
+    fresh_networks = build_models(resumed.runner, layout=mdp.layout)
+    run_train(args, resumed, env, mdp.motion, mdp, *fresh_networks, path, path)
+    assert captured[-1].iteration == 2
+    assert captured[-1].algorithm.optimizer_steps > runner.algorithm.optimizer_steps
+
+
+def test_fixed_preflight_restores_saved_policy_and_rejects_unknown_version(tmp_path):
+    import pytest
+    import torch
+    from test_evaluation_cli import fixture
+    from mimic_baseline.tasks.supermimic.cli.evaluate import preflight_inputs
+    from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
+    from mimic_baseline.tasks.supermimic.learning.config.serialization import (
+        saved_learning,
+    )
+    from mimic_baseline.tasks.supermimic.learning.networks.factory import build_policy
+
+    checkpoint, data, _ = fixture(tmp_path)
+    saved = torch.load(checkpoint, weights_only=False)
+    saved["config"]["opaque_extension"] = {"schema": [1]}
+    saved["learning"] = {
+        "version": 1,
+        "actor": {"hidden_dims": [9], "activation": "tanh"},
+    }
+    cfg = saved_learning(saved, device="cpu")
+    saved["policy"] = build_policy(
+        cfg, layout=TaskLayout(29, tuple(range(29)), 14)
+    ).state_dict()
+    assert len(preflight_inputs(saved, data)) == 40
+    saved["learning"]["version"] = 2
+    with pytest.raises(ValueError, match="version"):
+        preflight_inputs(saved, data)
+
+
+def test_normalized_preflight_uses_saved_actor(tmp_path):
+    from mimic_baseline.tasks.supermimic.cli.evaluate import preflight_normalized
+    from mimic_baseline.tasks.supermimic.robots.synthetic import write_inputs
+    from mimic_baseline.tasks.supermimic.learning.networks.factory import build_policy
+    from mimic_baseline.tasks.supermimic.learning.config.serialization import (
+        saved_learning,
+    )
+    from test_training_cycle_parity import make_trainer
+
+    fixture, _ = make_trainer(tmp_path)
+    paths, urdf, usd = write_inputs(tmp_path)
+    ground = tmp_path / "ground/default_ground_plane.usda"
+    ground.parent.mkdir()
+    ground.write_text("fixture")
+    saved = fixture.checkpointer.checkpoint(0, 0)
+    saved["learning"] = {
+        "version": 1,
+        "actor": {"hidden_dims": [9], "activation": "tanh"},
+    }
+    saved["policy"] = build_policy(
+        saved_learning(saved), layout=fixture.algorithm.mdp.layout
+    ).state_dict()
+    assert preflight_normalized(
+        saved,
+        tmp_path,
+        robot="synthetic",
+        motion_file=paths[0],
+        robot_urdf=urdf,
+        robot_usd=usd,
+    ) == {paths[0].stem: 50}
+
+
+def test_fresh_and_legacy_newton_defaults(tmp_path):
+    from mimic_baseline.tasks.supermimic.cli.train import parse_arguments
+    from mimic_baseline.tasks.supermimic.runtime.configuration import resolve_run
+    from mimic_baseline.tasks.supermimic.learning.config import TrainingConfig
+
+    locations = {"device": "cpu", "log_dir": str(tmp_path)}
+    for backend in ("ovphysx", "newton"):
+        args = parse_arguments(
+            ["--backend", backend, "--log-dir", str(tmp_path), "--data-root", "."]
+        )
+        fresh = resolve_run(args, locations)
+        assert fresh.task.newton_velocity_limits == (backend == "newton")
+        legacy = TrainingConfig(robot_name="g1").as_dict()
+        del (
+            legacy["self_collisions"],
+            legacy["newton_velocity_limits"],
+            legacy["recovery_enabled"],
+        )
+        checkpoint = {
+            "format": "supermimic-g1-v1",
+            "config": legacy,
+            "provenance": {"backend": backend},
+        }
+        restored = resolve_run(args, locations, checkpoint)
+        assert restored.task.newton_velocity_limits is False
+        assert restored.task.self_collisions == (backend != "newton")
+        assert not restored.runner.algorithm.recovery_enabled
+        assert restored.checkpoint_config().keys() == legacy.keys()
+
+
+def test_invalid_native_fields_and_conflicting_checkpoint_fail_before_build(tmp_path):
+    import json
+    import pytest
+    from mimic_baseline.tasks.supermimic.cli.train import parse_arguments
+    from mimic_baseline.tasks.supermimic.runtime.configuration import resolve_run
+    from mimic_baseline.tasks.supermimic.learning.config.serialization import (
+        saved_learning,
+    )
+
+    for groups in (
+        {"optim": {"lr": float("nan")}},
+        {"replay": {"buffer_steps": False}},
+        {"actor": {"hidden_dims": [0]}},
+        {"actor": {"activation": "unknown"}},
+        {"algorithm": {"wm_batch": 2, "wm_batch_size": 5}},
+        {"algorithm": {"hist": 0}},
+    ):
+        path = tmp_path / "invalid.json"
+        path.write_text(json.dumps(groups))
+        with pytest.raises(ValueError):
+            args = parse_arguments(
+                ["--data-root", ".", "--log-dir", ".", "--config", str(path)]
+            )
+            resolve_run(args, {"device": "cpu", "log_dir": "."})
+    with pytest.raises(ValueError, match="Conflicting"):
+        saved_learning(
+            {"config": {"lr": 0.25}, "learning": {"version": 1, "optim": {"lr": 0.5}}}
+        )
+
+
+def test_fresh_default_wire_schema_matches_historical_cli(tmp_path):
+    from mimic_baseline.tasks.supermimic.cli.train import parse_arguments
+    from mimic_baseline.tasks.supermimic.runtime.configuration import resolve_run
+    from mimic_baseline.tasks.supermimic.learning.config import TrainingConfig
+    from mimic_baseline.tasks.supermimic.learning.config.serialization import (
+        learning_extension,
+    )
+
+    args = parse_arguments(["--data-root", ".", "--log-dir", str(tmp_path)])
+    run = resolve_run(args, {"device": "cpu", "log_dir": str(tmp_path)})
+    expected = TrainingConfig(
+        robot_name="g1",
+        num_envs=64,
+        iterations=10,
+        eval_every=0,
+        save_every=10,
+        log_every=1,
+        actuator_type="delayed_pd",
+        recovery_enabled=True,
+        newton_velocity_limits=False,
+        device="cpu",
+        log_dir=str(tmp_path),
+    ).as_dict()
+    record = run.checkpoint_config()
+    assert list(record.items()) == list(expected.items())
+    assert learning_extension(run.runner, record, False) == {}
+
+
+def test_sparse_boundary_keeps_unknown_runtime_names_and_changed_schedule():
+    from mimic_baseline.tasks.supermimic.runtime.configuration import checkpoint_runtime
+    raw = {"robot_name":"g1","data_root":{"private":"extension"},"clip_limit":-42}
+    snapshot = {"format":"supermimic-g1-v1","config":raw}
+    run = checkpoint_runtime(snapshot, "cuda:0")
+    assert list(run.checkpoint_config().items()) == list(raw.items())
+    run.runner.iterations = 931
+    assert run.checkpoint_config() == {**raw, "iterations":931}
+
+
+def test_sectioned_algorithm_aliases_and_explicit_cli_precedence(tmp_path):
+    import json
+    import pytest
+    from mimic_baseline.tasks.supermimic.cli.train import parse_arguments
+    from mimic_baseline.tasks.supermimic.runtime.configuration import resolve_run
+    config = tmp_path / "config.json"
+    config.write_text(json.dumps({"algorithm":{"action_noise":.21, "wm_target_mode":"increment",
+        "actor_relative_orientation":False, "wm_batch_size":81, "lr":.001}}))
+    args = parse_arguments(["--data-root",".","--log-dir",".","--config",str(config),"--wm-batch","15"])
+    run = resolve_run(args, {"device":"cpu","log_dir":"."})
+    assert run.runner.algorithm.action_noise_std == .21
+    assert run.runner.algorithm.wm_batch_size == 15 and run.runner.algorithm.optim.lr == .001
+    assert run.runner.world_model.target_mode == "increment"
+    assert not run.runner.actor.use_relative_orientation
+    config.write_text(json.dumps({"algorithm":{"action_noise":.1, "action_noise_std":.2}}))
+    with pytest.raises(ValueError, match="Duplicate"):
+        parse_arguments(["--data-root",".","--log-dir",".","--config",str(config)])
+
+
+def test_sparse_assets_survive_explicit_relocation():
+    from mimic_baseline.tasks.supermimic.cli.train import parse_arguments
+    from mimic_baseline.tasks.supermimic.runtime.configuration import resolve_run, checkpoint_runtime
+    raw = {"robot_name":"g1", "opaque":[1]}
+    ck = {"format":"supermimic-g1-v1", "config":raw}
+    assert list(checkpoint_runtime(ck,"cuda:0").checkpoint_config().items()) == list(raw.items())
+    args = parse_arguments(["--data-root",".","--log-dir","."])
+    assets = {"urdf":"new.urdf","robot_usd":"new.usda","motion_file":"new.npz"}
+    run = resolve_run(args, {"device":"cpu","log_dir":".",**assets}, ck)
+    record = run.checkpoint_config()
+    assert list(record)[:2] == list(raw)
+    restored = checkpoint_runtime({**ck,"config":record}, "cpu")
+    assert {name:getattr(restored.data,name) for name in assets} == assets
+
+
+def test_sparse_controller_uses_historical_defaults():
+    from mimic_baseline.tasks.supermimic.runtime.configuration import checkpoint_runtime
+    from mimic_baseline.tasks.supermimic.learning.config import TrainingConfig
+    raw = {"robot_name":"g1"}
+    run = checkpoint_runtime({"format":"supermimic-g1-v1","config":raw}, "cuda:0")
+    assert run.task.actuator_type == TrainingConfig().actuator_type
+    assert run.checkpoint_config() == raw
+
+
+def test_direct_runner_rejects_each_invalid_setting_before_allocation(monkeypatch):
+    from dataclasses import replace
+    import pytest
+    import torch
+    from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
+    from mimic_baseline.tasks.supermimic.learning.config import RunnerCfg
+    from mimic_baseline.tasks.supermimic.learning.config.runner import validate_learning
+    from mimic_baseline.tasks.supermimic.learning.networks import factory
+
+    base = RunnerCfg(device="cpu")
+    cases = [
+        replace(base, actor=replace(base.actor, hidden_dims=(-1,))),
+        replace(base, algorithm=replace(base.algorithm,
+            optim=replace(base.algorithm.optim, actor_betas=(1.2,.9)))),
+        replace(base, actor=replace(base.actor, use_relative_orientation=False)),
+        replace(base, critic=replace(base.critic, layer_norm=1)),
+        replace(base, replay={}),
+        replace(base, seed=False),
+    ]
+    layout = TaskLayout(5, (3, 0), 2)
+    rng = torch.get_rng_state()
+    monkeypatch.setattr(factory, "WorldModel", lambda **kwargs: pytest.fail("allocated before validation"))
+    monkeypatch.setattr(factory, "Policy", lambda *a, **kw: pytest.fail("allocated before validation"))
+    for cfg in cases:
+        for build in (validate_learning, lambda c: factory.build_models(c, layout=layout),
+                      lambda c: factory.build_policy(c, layout=layout)):
+            with pytest.raises(ValueError):
+                build(cfg)
+            assert torch.equal(rng, torch.get_rng_state())
+
+
+def test_duplicate_orientation_aliases_in_one_json_source(tmp_path):
+    import json
+    import pytest
+    from mimic_baseline.tasks.supermimic.cli.train import parse_arguments
+    path = tmp_path / "config.json"
+    for second in (False, True):
+        path.write_text(json.dumps({"learning":{"algorithm":{"actor_relative_orientation":False}},
+                                    "actor":{"use_relative_orientation":second}}))
+        with pytest.raises(ValueError, match="orientation"):
+            parse_arguments(["--config", str(path), "--log-dir",".","--data-root","."])
+
+
+def test_sparse_g1_checkpoint_uses_effective_settings_for_both_imports(tmp_path, monkeypatch):
+    import pytest
+    import torch
+    from test_training_cycle_parity import make_trainer
+    from mimic_baseline.tasks.supermimic.runtime.configuration import checkpoint_runtime
+    from mimic_baseline.tasks.supermimic.runtime.training import training_components
+    from mimic_baseline.tasks.supermimic.learning.runners.model_based_runner import ModelBasedRunner
+
+    fixture, _ = make_trainer(tmp_path, robot="g1")
+    saved = fixture.checkpointer.checkpoint(0, 0)
+    for key in ("perception", "height_scan_size", "height_scan_resolution",
+                "height_scan_frame", "recovery_enabled", "actor_relative_orientation"):
+        del saved["config"][key]
+    run = checkpoint_runtime(saved, "cpu")
+    alg = fixture.algorithm
+    runner = ModelBasedRunner(*training_components(
+        alg.env, alg.buffer, alg.mdp, alg.wm, alg.policy, alg.critic,
+        alg.unflatten, alg.normalize_xi, run,
+    ))
+    path = tmp_path / "sparse.pt"
+    torch.save(saved, path)
+    runner.load_checkpoint(path)
+    runner.checkpointer.load_weights(path)
+    assert list(runner.checkpointer.checkpoint(0, 0)["config"].items()) == list(saved["config"].items())
+
+    saved["config"]["height_scan_size"] = [1.0, 1.0]
+    torch.save(saved, path)
+    def unexpected_write(*args, **kwargs):
+        pytest.fail("incompatible geometry reached model state installation")
+    monkeypatch.setattr(runner.algorithm, "load_state_dict", unexpected_write)
+    for load in (runner.load_checkpoint, runner.checkpointer.load_weights):
+        with pytest.raises(ValueError, match="height_scan"):
+            load(path)

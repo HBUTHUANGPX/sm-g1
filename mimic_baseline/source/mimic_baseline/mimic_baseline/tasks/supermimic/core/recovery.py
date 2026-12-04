@@ -65,8 +65,7 @@ def recovery_provenance(
     term_height=.20,
     term_tilt=.8,
     *,
-    action_dim: int = 27,
-    layout=None,
+    layout,
     recovery_cfg: RecoveryCfg | None = None,
     timing: TimingCfg | None = None,
 ) -> dict:
@@ -100,8 +99,8 @@ def recovery_provenance(
         "tracking_state": "post_step_state_and_next_reference",
         "critic_context": "role * clamp(200 - episode_age, 0, 200) / 200",
         "critic_extra_scalars": int(enabled),
-        "actor_observation_dim": layout.obs_dim if layout is not None else 64 + action_dim,
-        "action_dim": action_dim,
+        "actor_observation_dim": layout.obs_dim,
+        "action_dim": layout.action_dim,
         "actor_unchanged": True,
         "time_limit_semantics": "real_collection_truncation_only",
     }

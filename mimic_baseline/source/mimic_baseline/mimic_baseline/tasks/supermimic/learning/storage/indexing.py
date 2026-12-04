@@ -2,7 +2,7 @@
 from __future__ import annotations
 import torch
 import torch.distributed as dist
-from .schema import Fields, FIELDS, PERCEPTION_FIELDS, RECURRENT_FIELDS, NoPMGDecisionSeeds, NoMixedReplayCandidates
+from .schema import Fields, PERCEPTION_FIELDS, RECURRENT_FIELDS, NoPMGDecisionSeeds, NoMixedReplayCandidates
 
 def rows_for_ages(ages: torch.Tensor, *, T, ptr, size) -> torch.Tensor:
     if size == 0:

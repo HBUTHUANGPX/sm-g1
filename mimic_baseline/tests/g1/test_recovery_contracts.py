@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 import torch
+from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
 import pytest
 from mimic_baseline.tasks.supermimic.core.recovery import sample_tracking_terminations, soft_tracking_hazard, remaining_protection
 from mimic_baseline.tasks.supermimic.runtime.configuration import build_g1_models, restore_run_config
@@ -13,7 +14,7 @@ def test_recovery_networks_and_replay_preserve_g1_dimensions():
     assert wm.in_dim == 162 and wm.out_dim == 73
     assert policy.action_dim == 29 and policy.obs_dim == 93 and policy.goal_dim == 730
     assert critic.in_dim == 915
-    replay = ReplayBuffer(8,2,'cpu',action_dim=29,recovery_enabled=True)
+    replay = ReplayBuffer(8,2,'cpu',layout=TaskLayout(29, tuple(range(29)), 14),recovery_enabled=True)
     assert replay.data['a'].shape == (8,2,29)
     assert replay.data['recovery_role'].dtype == torch.bool
 

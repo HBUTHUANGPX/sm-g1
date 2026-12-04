@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import subprocess
 import torch
+from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
 import pytest
 
 from mimic_baseline.tasks.supermimic.cli import evaluate as cli
@@ -12,7 +13,7 @@ def fixture(tmp_path):
     import numpy as np
     from dataclasses import asdict
     from mimic_baseline.tasks.supermimic.learning.config import TrainingConfig
-    from mimic_baseline.tasks.supermimic.learning.models import Policy
+    from mimic_baseline.tasks.supermimic.learning import Policy
 
     data = tmp_path / "data"
     (data / "lafan1_g1").mkdir(parents=True)
@@ -33,7 +34,7 @@ def fixture(tmp_path):
         93,
         73 * cfg.goal_frames,
         hist=cfg.hist,
-        action_dim=29,
+        layout=TaskLayout(29, tuple(range(29)), 14),
         actor_relative_orientation=cfg.actor_relative_orientation,
         hidden=(64, 64),
     )

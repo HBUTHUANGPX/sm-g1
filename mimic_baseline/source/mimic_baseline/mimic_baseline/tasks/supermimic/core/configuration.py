@@ -7,6 +7,7 @@ the ManagerBased configuration.  Robot dimensions and body indices remain in
 
 from __future__ import annotations
 
+from math import isfinite
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -88,6 +89,21 @@ class RewardCfg:
     term_height: float = 0.20
     term_tilt: float = 0.8
 
+    def __post_init__(self):
+        for name in ("body_pos", "body_ori", "body_linvel", "body_angvel", "root_pos", "root_ori"):
+            weight = getattr(self, f"w_{name}")
+            if not isfinite(weight) or weight < 0:
+                raise ValueError(f"w_{name} must be finite and nonnegative")
+            width = getattr(self, f"{name}_std")
+            if not isfinite(width) or width <= 0:
+                raise ValueError(f"{name}_std must be finite and positive")
+        if not isfinite(self.max_tracking_reward) or self.max_tracking_reward <= 0:
+            raise ValueError("Tracking weights must have a finite positive sum")
+        for name in ("w_action_rate", "w_joint_limit"):
+            weight = getattr(self, name)
+            if not isfinite(weight) or weight > 0:
+                raise ValueError(f"{name} must be finite and nonpositive")
+
     @property
     def max_tracking_reward(self) -> float:
         return self.w_body_pos + self.w_body_ori + self.w_body_linvel + self.w_body_angvel + self.w_root_pos + self.w_root_ori
@@ -128,8 +144,8 @@ class MdpCfg:
     recovery: RecoveryCfg = field(default_factory=RecoveryCfg)
 
 
-DEFAULT_TIMING_CFG = TimingCfg()
 DEFAULT_MDP_CFG = MdpCfg()
+DEFAULT_TIMING_CFG = DEFAULT_MDP_CFG.timing
 
 
 __all__ = [

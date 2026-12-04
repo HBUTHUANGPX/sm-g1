@@ -7,7 +7,7 @@ PROTOCOL_VERSION = 2
 
 
 def configure_evaluation(cfg, profile, *, longest_clip_steps):
-    from ..data.motion import CONTROL_DT
+    from ..core.configuration import DEFAULT_MDP_CFG
 
     if profile not in PROFILES or not cfg.eval_mode:
         raise ValueError("An evaluation profile requires eval_mode=True")
@@ -15,7 +15,7 @@ def configure_evaluation(cfg, profile, *, longest_clip_steps):
         raise ValueError("Evaluation requires a nonempty trajectory")
     cfg.reset_noise = False
     # Keep the timeout term enabled in strict mode, beyond every original endpoint.
-    cfg.episode_length_s = (int(longest_clip_steps) + 2) * CONTROL_DT
+    cfg.episode_length_s = (int(longest_clip_steps) + 2) * DEFAULT_MDP_CFG.timing.control_dt
     if profile == "full_clean":
         # Per-reset random actuator lag is also randomization.
         cfg.min_delay = cfg.max_delay = 0
