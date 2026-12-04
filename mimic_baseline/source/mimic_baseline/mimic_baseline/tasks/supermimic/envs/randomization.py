@@ -10,6 +10,7 @@ from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
 from mimic_baseline.tasks.supermimic.core.configuration import DEFAULT_MDP_CFG, DomainRandRangesCfg
 
 
+EVAL_GROUND_FRICTION = 0.3
 EVAL_FRICTION = 1.0
 EVAL_CALIBRATION = 0.0
 EVAL_COM = (0.0, 0.0, 0.0)
@@ -83,7 +84,8 @@ class EpisodeRandomization:
             # MuJoCo combines contact friction using max. Ground must not mask
             # the configured robot friction range.
             shape_body = _to_torch(model.shape_body)
-            _to_torch(model.shape_material_mu)[shape_body < 0] = ranges.friction[0]
+            ground_mu = EVAL_GROUND_FRICTION if self.eval_mode else ranges.friction[0]
+            _to_torch(model.shape_material_mu)[shape_body < 0] = ground_mu
         else:
             self._ov_material_type = None
             if hasattr(robot.root_view, "get_material_properties"):

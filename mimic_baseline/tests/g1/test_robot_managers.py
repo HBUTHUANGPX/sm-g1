@@ -34,7 +34,7 @@ def _make_randomizer(monkeypatch, layout, **kwargs):
     monkeypatch.setattr(randomization, "_to_torch", lambda value: value)
     ground_mu = torch.ones(3)
     model = SimpleNamespace(shape_body=torch.tensor([-1, 0, -1]), shape_material_mu=ground_mu)
-    manager = SimpleNamespace(get_model=lambda: model)
+    manager = SimpleNamespace(get_model=lambda: model, add_model_change=lambda flag: None)
     robot = SimpleNamespace(
         root_view=SimpleNamespace(get_attribute=lambda *args: torch.ones(3, 1, 2)),
         data=SimpleNamespace(body_com_pose_b=SimpleNamespace(torch=torch.zeros(3, 1, 7))),
@@ -43,7 +43,9 @@ def _make_randomizer(monkeypatch, layout, **kwargs):
     obj = randomization.EpisodeRandomization(
         robot, torch.zeros(3, layout.xi_dim), 0, physics_manager=manager, layout=layout, **kwargs
     )
-    monkeypatch.setattr(obj, "_apply_material", lambda ids: None)
+    newton = ModuleType("newton")
+    newton.ModelFlags = SimpleNamespace(SHAPE_PROPERTIES=1)
+    monkeypatch.setitem(sys.modules, "newton", newton)
     return obj, ground_mu
 
 
@@ -94,6 +96,27 @@ def test_custom_randomization_ranges_and_ground_friction(monkeypatch):
     assert torch.equal(obj.xi[ids], torch.cat((friction[:, None], calibration, offsets), dim=1))
     assert torch.equal(ranges.normalize(obj.xi[ids], layout)[:, layout.com], offsets / .05)
     assert obj.xi[1].count_nonzero() == 0
+
+
+def test_evaluation_keeps_legacy_ground_and_fixed_robot_friction(monkeypatch):
+    from mimic_baseline.tasks.supermimic.core.configuration import DomainRandRangesCfg
+
+    layout = TaskLayout(5, tuple(range(5)), 2)
+    ids = torch.tensor([2, 0])
+    rng_state = torch.get_rng_state()
+    obj, ground_mu = _make_randomizer(
+        monkeypatch, layout, eval_mode=True, ranges=DomainRandRangesCfg(friction=(1.4, 2.0))
+    )
+    obj._newton_mu.fill_(.7)
+    obj.xi.fill_(-2.)
+    obj.resample(ids)
+    assert torch.equal(torch.get_rng_state(), rng_state)
+    assert torch.equal(ground_mu, torch.tensor([.3, 1., .3]))
+    assert torch.all(obj._newton_mu[ids] == 1.)
+    assert torch.all(obj._newton_mu[1] == .7)
+    assert torch.all(obj.xi[ids, 0] == 1.)
+    assert torch.all(obj.xi[ids, 1:] == 0.)
+    assert torch.all(obj.xi[1] == -2.)
 
 
 def test_manager_constructs_randomizer_with_mdp_ranges():
