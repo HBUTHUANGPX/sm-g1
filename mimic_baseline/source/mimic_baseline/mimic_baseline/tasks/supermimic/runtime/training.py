@@ -32,7 +32,7 @@ def training_components(env, buffer, mdp, world_model, policy, critic, unflatten
 
         model_type = PerceptionSuperMimicAlgorithm
         options.update(perception=perception, perception_cfg=PerceptionCfg.from_legacy(legacy),
-                       sensor_env=managed, pmg=pmg)
+                       sensor_env=managed, pmg=pmg, planned_reference_env=env if pmg is not None else None)
     algorithm = model_type(
         env, buffer, mdp, world_model, policy, critic, unflatten_state, normalize_xi,
         cfg.algorithm, device=device, logger=training_logger, profiler=profiler, cuda_cache=cache,

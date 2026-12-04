@@ -16,7 +16,7 @@ from ...core.mdp import relative_root_orientation
 from ...core.recovery import remaining_protection
 from ...data.reference import ReferenceBatch
 from ..config import SuperMimicAlgCfg
-from ..config.networks import checkpoint_action_limit
+from ..utils.restore import check_module, check_optimizer, counter
 from ..env.vec_env import ModelBasedVecEnv
 from ..utils.tensor import _as_modules
 
@@ -86,7 +86,7 @@ class SuperMimicAlgorithm:
         self.unflatten = unflatten_state
         self.normalize_xi = normalize_xi
         for name, owner in (("env", env), ("buffer", buffer), ("mdp", mdp)):
-            if bool(getattr(owner, "recovery_enabled", False)) != cfg.recovery_enabled:
+            if bool(owner.recovery_enabled) != cfg.recovery_enabled:
                 raise ValueError(f"{name}.recovery_enabled must match config.recovery_enabled")
         if bool(getattr(policy, "relative_orientation_dim", 0)) != cfg.actor_relative_orientation:
             raise ValueError("policy relative_orientation input must match config.actor_relative_orientation")
@@ -126,11 +126,29 @@ class SuperMimicAlgorithm:
             "optimizer_steps": self.optimizer_steps,
         }
 
+    def _checkpoint_modules(self):
+        return {"policy": self.policy, "wm": self.wm, "critic": self.critic}
+
+    def validate_state_dict(self, snapshot: dict[str, Any], *, weights_only: bool = False) -> None:
+        for name, module in self._checkpoint_modules().items():
+            check_module(module, snapshot[name], name)
+        if weights_only:
+            return
+        for name, optimizer in (("opt_policy", self.opt_policy), ("opt_wm", self.opt_wm),
+                                ("opt_critic", self.opt_critic)):
+            check_optimizer(optimizer, snapshot[name], name)
+        for name in ("sim_steps", "transitions", "windows", "optimizer_steps"):
+            counter(snapshot[name], name)
+        for name in ("global_counts", "local_counts"):
+            if name in snapshot:
+                for key in ("sim_steps", "transitions", "windows"):
+                    counter(snapshot[name][key], f"{name}.{key}")
+
     def load_state_dict(self, snapshot: dict[str, Any], *, weights_only: bool = False) -> None:
-        self.policy.action_limit = checkpoint_action_limit(snapshot)
-        self.policy.load_state_dict(snapshot["policy"])
-        self.wm.load_state_dict(snapshot["wm"])
-        self.critic.load_state_dict(snapshot["critic"])
+        """Restore learned tensors and update state; execution settings remain runtime-owned."""
+        self.validate_state_dict(snapshot, weights_only=weights_only)
+        for name, module in self._checkpoint_modules().items():
+            module.load_state_dict(snapshot[name])
         if weights_only:
             return
         self.opt_policy.load_state_dict(snapshot["opt_policy"])

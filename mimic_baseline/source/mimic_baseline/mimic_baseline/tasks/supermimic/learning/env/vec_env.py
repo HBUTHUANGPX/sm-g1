@@ -6,6 +6,8 @@ from typing import NotRequired, Protocol, TypedDict
 
 from torch import Tensor
 
+from ...data.reference import ReferenceBatch
+
 
 @dataclass(frozen=True)
 class ObservationBatch:
@@ -36,6 +38,9 @@ class TransitionBatch(TypedDict):
 
 
 class ModelBasedVecEnv(Protocol):
+    @property
+    def recovery_enabled(self) -> bool: ...
+
     def observe(self) -> ObservationBatch: ...
 
     def step(self, action: Tensor) -> TransitionBatch: ...
@@ -47,4 +52,8 @@ class ModelBasedVecEnv(Protocol):
     def load_state_dict(self, state: dict[str, Tensor]) -> None: ...
 
 
-__all__ = ["ModelBasedVecEnv", "ObservationBatch", "TransitionBatch"]
+class PlannedReferenceEnv(ModelBasedVecEnv, Protocol):
+    def reference_batch(self, goal_frames: int = 0, bodies: bool = False) -> ReferenceBatch: ...
+
+
+__all__ = ["ModelBasedVecEnv", "ObservationBatch", "TransitionBatch", "PlannedReferenceEnv"]

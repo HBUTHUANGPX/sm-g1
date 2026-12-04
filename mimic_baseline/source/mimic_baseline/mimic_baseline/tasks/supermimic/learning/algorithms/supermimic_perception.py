@@ -12,6 +12,7 @@ from ..modules.perception import (CLEAN_DEPTH_CLIP_M, DEPTH_SHAPE, HEIGHT_SCAN_D
                                   HEIGHT_SCAN_SIZE, HEIGHT_SCAN_RESOLUTION, height_scan_orientation)
 from ..modules.perception.losses import cap_decoder_physics_gradients
 from ..utils.tensor import _valid_depth
+from ..env.vec_env import PlannedReferenceEnv
 from .supermimic import SuperMimicAlgorithm
 
 
@@ -53,11 +54,15 @@ class ImaginedSensors:
 class PerceptionSuperMimicAlgorithm(SuperMimicAlgorithm):
     LATENT_ERROR_FLOOR = 5e-2
 
-    def __init__(self, *args, perception_cfg, perception, sensor_env, pmg=None, **kwargs):
+    def __init__(self, *args, perception_cfg, perception, sensor_env, pmg=None,
+                 planned_reference_env: PlannedReferenceEnv | None = None, **kwargs):
         super().__init__(*args, **kwargs)
         self.sensor_cfg = cfg = perception_cfg
         self.sensor_env = env = sensor_env
         self.pmg = pmg
+        self.planned_reference_env = planned_reference_env
+        if pmg is not None and planned_reference_env is None:
+            raise ValueError("PMG requires a planned-reference environment")
         world_model, policy, critic, buffer = self.wm, self.policy, self.critic, self.buffer
         self.recurrent = cfg.perception and cfg.perception_arch == "recurrent"
         self._perception_loss_metrics = {}
@@ -178,21 +183,23 @@ class PerceptionSuperMimicAlgorithm(SuperMimicAlgorithm):
             result["perception"] = self.perception.state_dict()
         return result
 
-    def load_state_dict(self, snapshot, *, weights_only=False):
-        super().load_state_dict(snapshot, weights_only=weights_only)
+    def _checkpoint_modules(self):
+        models = super()._checkpoint_modules()
         if self.perception is not None:
-            self.perception.load_state_dict(snapshot["perception"])
+            models["perception"] = self.perception
+        return models
 
     @contextmanager
     def _prepare_reference(self, state):
         if self.pmg is None:
             yield None
             return
-        orientation_before_replan = (
-            self._relative_orientation(state, self.env.reference_batch())
-            if self.cfg.actor_relative_orientation
-            else None
-        )
+        orientation_before_replan = None
+        if self.cfg.actor_relative_orientation:
+            assert self.planned_reference_env is not None
+            orientation_before_replan = self._relative_orientation(
+                state, self.planned_reference_env.reference_batch()
+            )
         with self.profiler.record("pmg_prepare_per_control_step"):
             self.pmg.prepare(self._obs_history, state)
         try:

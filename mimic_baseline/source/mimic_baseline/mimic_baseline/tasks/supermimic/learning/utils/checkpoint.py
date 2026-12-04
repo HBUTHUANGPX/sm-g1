@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 
+import math
 import os
 
 
@@ -17,6 +18,7 @@ import torch
 
 from ...core.action_bounds import ACTION_LIMIT
 from ..config.networks import checkpoint_action_limit
+from .restore import check_rng, check_tensor, counter
 from mimic_baseline.tasks.supermimic.learning.modules.perception import (
     HEIGHT_SCAN_RESOLUTION,
     HEIGHT_SCAN_SIZE,
@@ -142,6 +144,11 @@ class Checkpointer:
             iteration, step_accumulator, rank_rng_states=rank_rng_states, sampler_state=sampler_state
         ))
 
+    def _restore_action_limit(self, limit):
+        self.algorithm.policy.action_limit = limit
+        if self.on_policy_restored is not None:
+            self.on_policy_restored(limit)
+
     def load_weights(self, path: str | os.PathLike[str]) -> None:
         """Initialize a fresh run without importing optimizer or old motion-catalog state.
 
@@ -175,12 +182,13 @@ class Checkpointer:
             raise ValueError(
                 "--init_weights height_scan_size differs from the checkpoint"
             )
+        limit = checkpoint_action_limit(checkpoint)
+        iteration = counter(checkpoint["iteration"], "iteration")
         self.algorithm.load_state_dict(checkpoint, weights_only=True)
-        if self.on_policy_restored is not None:
-            self.on_policy_restored(self.algorithm.policy.action_limit)
+        self._restore_action_limit(limit)
         self.provenance["weights_initialization"] = {
             "checkpoint": str(Path(path).resolve()),
-            "source_iteration": checkpoint["iteration"],
+            "source_iteration": iteration,
             "source_newton_velocity_limits": checkpoint["config"].get("newton_velocity_limits", False),
             "target_newton_velocity_limits": self.config['newton_velocity_limits'],
             "normalization": "inherited",
@@ -312,19 +320,34 @@ class Checkpointer:
                 f"checkpoint critic input width {saved_critic_mean.numel()} does not match "
                 f"Critic({self.algorithm.critic.in_dim}); critic_perception={self.config['critic_perception']}"
             )
-        checkpoint_action_limit(checkpoint)
+        limit = checkpoint_action_limit(checkpoint)
+        counter(checkpoint["iteration"], "iteration")
+        remainder = float(checkpoint["step_accumulator"])
+        if not math.isfinite(remainder) or not 0 <= remainder < 1:
+            raise ValueError("Invalid checkpoint fractional collection accumulator")
+        stats = checkpoint.get("environment_stats", {})
+        if not isinstance(stats, dict):
+            raise ValueError("Invalid checkpoint environment_stats")
+        current_stats = self.environment_stats()
+        for name, value in stats.items():
+            if name not in current_stats:
+                raise ValueError(f"Unknown checkpoint environment_stats.{name}")
+            check_tensor(value, current_stats[name], f"environment_stats.{name}")
+        if sampler is not None and sampler_state is not None:
+            sampler.validate_state_dict(sampler_state)
+        if restore_rng:
+            rank = self.distributed.rank if self.distributed is not None else None
+            check_rng(checkpoint, self.device, rank)
+
+        # The algorithm checks all module and optimizer payloads before its first write.
+        self.algorithm.load_state_dict(checkpoint)
         if sampler is not None:
             if sampler_state is not None:
                 sampler.load_state_dict(sampler_state)
             else:
-                print(
-                    "Checkpoint has no mastery sampler state; starting uniform 25-step bins.",
-                    flush=True,
-                )
-        self.algorithm.load_state_dict(checkpoint)
-        if self.on_policy_restored is not None:
-            self.on_policy_restored(self.algorithm.policy.action_limit)
-        self.restore_environment_stats(checkpoint.get("environment_stats", {}))
+                print("Checkpoint has no mastery sampler state; starting uniform 25-step bins.", flush=True)
+        self._restore_action_limit(limit)
+        self.restore_environment_stats(stats)
         if restore_rng:
             if self.distributed is not None:
                 self.distributed.restore_checkpoint_rng(checkpoint)
