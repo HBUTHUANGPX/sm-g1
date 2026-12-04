@@ -1,4 +1,4 @@
-"""Robot-neutral entry point using the ORIGINAL ManagerBased environment and Trainer.
+"""Robot-neutral entry point using the original ManagerBased environment and ModelBasedRunner.
 
 This file only prepares inputs, composes existing components and invokes them.
 It contains no substitute simulator loop or learning algorithm.
