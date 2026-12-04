@@ -257,3 +257,5 @@ mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/co
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/config/legacy.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/config/networks.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/config/runner.py
+.github/check_index_checkout.py
+docs/superpowers/plans/2026-12-04-learning-rework.md

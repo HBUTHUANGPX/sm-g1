@@ -3,7 +3,7 @@ import importlib
 from types import SimpleNamespace
 import pytest
 import torch
-from test_learning_contracts import baseline_module, assert_nested_equal
+from test_learning_contracts import baseline_module, assert_nested_equal, frozen_imports
 from mimic_baseline.tasks.supermimic.learning.storage import ReplayBuffer
 from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
 
@@ -43,7 +43,9 @@ def populated(cls, recurrent=False, mixed=False):
 @pytest.mark.parametrize("recurrent,mixed",[(False,False),(True,False),(False,True),(True,True)])
 def test_replay_wrap_reset_terminal_rng_and_cache_parity(hist,recurrent,mixed):
     old=baseline_module("learning/replay.py").ReplayBuffer
-    a,oa=populated(old,recurrent,mixed);b,ob=populated(ReplayBuffer,recurrent,mixed)
+    with frozen_imports():
+        a,oa=populated(old,recurrent,mixed)
+    b,ob=populated(ReplayBuffer,recurrent,mixed)
     motion=SimpleNamespace(frame_bin=torch.arange(20)//5,num_bins=4,clip_id=torch.arange(20)//10,clip_end=torch.tensor([9,19]))
     probability=torch.tensor([.1,.2,.3,.4])
     for weights in (None,probability,probability):
@@ -51,7 +53,8 @@ def test_replay_wrap_reset_terminal_rng_and_cache_parity(hist,recurrent,mixed):
             kw=dict(bin_probabilities=weights)
             if method=="sample_windows":kw["motion"]=motion
             ga=torch.Generator().manual_seed(97);gb=torch.Generator().manual_seed(97)
-            torch.manual_seed(12);x=getattr(a,method)(*args,generator=ga,**kw);ra=torch.get_rng_state()
+            with frozen_imports():
+                torch.manual_seed(12);x=getattr(a,method)(*args,generator=ga,**kw);ra=torch.get_rng_state()
             torch.manual_seed(12);y=getattr(b,method)(*args,generator=gb,**kw)
             assert_nested_equal(x,y)
             assert torch.equal(ga.get_state(),gb.get_state()) and torch.equal(ra,torch.get_rng_state())
@@ -64,7 +67,9 @@ def test_replay_wrap_reset_terminal_rng_and_cache_parity(hist,recurrent,mixed):
                 assert_nested_equal(a._sampling_cache[key][3],b._sampling_cache[key][3])
     if mixed:
         ga=torch.Generator().manual_seed(51);gb=torch.Generator().manual_seed(51)
-        assert_nested_equal(a.sample_starts(8,hist,1,motion,ga,decision_only=True),b.sample_starts(8,hist,1,motion,gb,decision_only=True))
+        with frozen_imports():
+            expected = a.sample_starts(8,hist,1,motion,ga,decision_only=True)
+        assert_nested_equal(expected,b.sample_starts(8,hist,1,motion,gb,decision_only=True))
     pointers={k:v.data_ptr() for k,v in b.data.items()}
     a.clear();b.clear();assert not b._sampling_cache and b.size==0
     assert pointers=={k:v.data_ptr() for k,v in b.data.items()}

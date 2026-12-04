@@ -5,6 +5,9 @@ allowed_roots = {'IsaacLab', '.github', 'docs'}
 reviewed_mimic_files = set(Path('.github/mimic-publication-files.txt').read_text().splitlines())
 allowed_files = {'.gitignore', '.gitattributes', '.gitmodules', 'AGENTS.md', 'README.md', 'IsaacLab.upstream.md'}
 paths = subprocess.check_output(['git', 'ls-files', '-z']).decode().split(chr(0))
+missing = reviewed_mimic_files.difference(paths)
+if missing:
+    raise SystemExit("Publication manifest paths missing from Git index: " + ", ".join(sorted(missing)))
 for name in filter(None, paths):
     path = Path(name)
     if path.parts[0] == "supermimic_g1":

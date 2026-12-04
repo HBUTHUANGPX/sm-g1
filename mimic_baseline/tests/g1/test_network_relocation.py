@@ -3,7 +3,7 @@ import importlib
 import importlib.util
 import pytest
 import torch
-from test_learning_contracts import baseline_module, assert_nested_equal
+from test_learning_contracts import baseline_module, assert_nested_equal, frozen_imports
 from mimic_baseline.tasks.supermimic.contracts.layouts import TaskLayout
 from mimic_baseline.tasks.supermimic.learning import models
 
@@ -23,7 +23,8 @@ def test_network_relocation_preserves_initialization_parameter_order_forward_bac
         ("Critic",dict(in_dim=layout.critic_dim)),
     ]
     for name,kw in constructors:
-        torch.manual_seed(713);a=getattr(old,name)(**kw);rng=torch.get_rng_state()
+        with frozen_imports():
+            torch.manual_seed(713);a=getattr(old,name)(**kw);rng=torch.get_rng_state()
         torch.manual_seed(713);b=getattr(models,name)(**kw)
         assert torch.equal(rng,torch.get_rng_state())
         assert list(dict(a.named_parameters()))==list(dict(b.named_parameters()))
@@ -39,7 +40,8 @@ def test_network_relocation_preserves_initialization_parameter_order_forward_bac
             S=(p,R,p,p,q,q)
             action=torch.randn(2,2);xi=torch.randn(2,layout.xi_dim)
             f=lambda m:torch.cat([v.flatten(1) for v in m.step(S,action,action,xi)],-1)
-        torch.manual_seed(914);oa=f(a);oa.square().sum().backward();rng=torch.get_rng_state()
+        with frozen_imports():
+            torch.manual_seed(914);oa=f(a);oa.square().sum().backward();rng=torch.get_rng_state()
         torch.manual_seed(914);ob=f(b);ob.square().sum().backward()
         assert torch.equal(oa,ob) and torch.equal(rng,torch.get_rng_state())
         for pa,pb in zip(a.parameters(),b.parameters()):
@@ -53,7 +55,8 @@ def test_network_relocation_preserves_initialization_parameter_order_forward_bac
 ])
 def test_retained_derived_models_and_old_state_dict_load_strictly(name,kwargs):
     old=baseline_module("learning/models.py")
-    torch.manual_seed(1);a=getattr(old,name)(**kwargs);rng=torch.get_rng_state()
+    with frozen_imports():
+        torch.manual_seed(1);a=getattr(old,name)(**kwargs);rng=torch.get_rng_state()
     torch.manual_seed(1);b=getattr(models,name)(**kwargs)
     assert torch.equal(rng,torch.get_rng_state())
     assert_nested_equal(a.state_dict(),b.state_dict())
@@ -64,6 +67,8 @@ def test_retained_derived_models_and_old_state_dict_load_strictly(name,kwargs):
         x=torch.randn(2,b.in_dim);assert torch.equal(a(x),b(x))
     elif name=="DepthPolicy":
         x=torch.randn(2,2,64);g=torch.randn(2,73);latent=torch.randn(2,b.perception_dim)
-        assert torch.equal(old.Policy.forward(a,x,g,latent),models.Policy.forward(b,x,g,latent))
+        with frozen_imports():
+            expected = old.Policy.forward(a,x,g,latent)
+        assert torch.equal(expected,models.Policy.forward(b,x,g,latent))
     else:
         x=torch.randn(2,b.in_dim);assert torch.equal(a.net(x),b.net(x))
