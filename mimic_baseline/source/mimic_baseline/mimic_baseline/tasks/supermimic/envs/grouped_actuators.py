@@ -48,6 +48,8 @@ def group_delayed_pd_actuators(cfg, *, group_name="delayed_pd_grouped"):
     if cfg.actuator_type != "delayed_pd":
         raise ValueError("Grouped execution requires delayed_pd actuators")
     old = cfg.scene.robot.actuators
+    if len(old) == 1 and next(iter(old.values())).class_type is GroupedDelayedPD:
+        return
     if not old or any(
         a.class_type is not G1DelayedPDActuator or a.joint_names_expr != [name]
         for name, a in old.items()
@@ -89,11 +91,3 @@ def group_delayed_pd_actuators(cfg, *, group_name="delayed_pd_grouped"):
         else:
             raise ValueError(f"Unsupported grouped parameter: {field}")
     cfg.scene.robot.actuators = {group_name: grouped}
-
-
-GroupedG1DelayedPD = GroupedDelayedPD
-
-
-def group_g1_actuators(cfg, *, group_name="g1_grouped"):
-    """Historical entry point retaining its group key."""
-    return group_delayed_pd_actuators(cfg, group_name=group_name)

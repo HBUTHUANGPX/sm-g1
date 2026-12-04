@@ -223,3 +223,18 @@ operations while retaining update and RNG ownership. The versioned MDP settings
 restore through the same runtime configuration for training and evaluation.
 See [learning ownership and compatibility](learning-architecture.md) and the
 [Final Polish acceptance record](results/2026-12-04-final-polish.md).
+
+### Actuator execution
+
+ManagerBased initialization batches compatible single-joint delayed-PD asset
+descriptions before creating the native scene. Training, checking and evaluation
+share this path; no production reference actuator execution branch remains.
+Asset factories may still describe each joint independently. Implicit control
+continues to use the native backend executor.
+
+The grouped delay tensor retains one lag per environment and joint. Reset draws
+in asset insertion order preserve the historical RNG sequence; simulation steps
+compute PD and all delay channels in batches. Zero-time reset writes do not tick
+history. Reference/lean/bounded FK and activation recomputation remain separate
+choices. Old checkpoints restore with the same control parameters; explicit
+reference actuator execution options must be removed from old launch commands.

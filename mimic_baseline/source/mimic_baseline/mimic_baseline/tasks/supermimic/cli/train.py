@@ -19,13 +19,13 @@ def parse_arguments(argv=None):
     p.add_argument("--config", type=Path)
     p.add_argument("--goal-mode", choices=("reference", "state_relative"), default=None)
     p.add_argument("--kinematics-execution", choices=("reference", "batched", "bounded", "lean"), default="reference")
-    p.add_argument("--training-execution", choices=("reference", "grouped"), default="reference")
+    p.add_argument("--training-execution", choices=("grouped",), default="grouped")
     p.add_argument("--fk-chunk-size", type=int, default=4096)
     p.add_argument(
         "--evaluation-profile", choices=["strict", "full_clean"], default="strict"
     )
     p.add_argument(
-        "--evaluation-execution", choices=["reference", "grouped"], default="reference"
+        "--evaluation-execution", choices=["grouped"], default="grouped"
     )
     p.add_argument("--data-root", type=Path)
     p.add_argument("--robot", default="g1")
@@ -87,8 +87,8 @@ def parse_arguments(argv=None):
         p.error("--evaluation-profile is only valid in evaluate mode")
     if args.kinematics_execution in ("bounded", "lean") and args.mode not in ("train", "check"):
         p.error("bounded/lean kinematics is only valid for training/check mode")
-    if args.training_execution != "reference" and args.mode not in ("train", "check"):
-        p.error("--training-execution is only valid for training/check mode")
+    if args.training_execution != "grouped" or args.evaluation_execution != "grouped":
+        p.error("Actuator execution supports only grouped")
     if args.fk_chunk_size <= 0:
         p.error("--fk-chunk-size must be positive")
     return args
@@ -186,9 +186,6 @@ def main(argv=None):
     if execution.mode == "check" and not alg.recovery_enabled:
         env_cfg.episode_length_s = 0.04
         env_cfg.reset_noise = False
-    if execution.mode in ("train", "check") and execution.training_execution == "grouped":
-        from mimic_baseline.tasks.supermimic.envs.grouped_actuators import group_g1_actuators
-        group_g1_actuators(env_cfg)
     with launch_simulation(env_cfg.sim, {"viz": "none", "device": runner.device}):
         from mimic_baseline.tasks.supermimic.envs.evaluation import TrackingEvaluationEnv
         env_type = TrackingEvaluationEnv if execution.mode == "evaluate" else SuperMimicRLEnv

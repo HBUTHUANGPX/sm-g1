@@ -9,8 +9,7 @@ def validate(urdf, device="cuda:0", *, training=False):
     import torch
     from isaaclab.utils.types import ArticulationActions
     from ..robots.g1.asset import make_g1_robot_cfg
-    from ..envs.evaluation_actuators import group_evaluation_actuators
-    from ..envs.grouped_actuators import group_g1_actuators
+    from ..envs.grouped_actuators import group_delayed_pd_actuators
 
     comparisons = 0
     for max_delay in (0, 4):
@@ -25,10 +24,7 @@ def validate(urdf, device="cuda:0", *, training=False):
             actuator_type="delayed_pd",
             scene=SimpleNamespace(robot=robot),
         )
-        if training:
-            group_g1_actuators(cfg)
-        else:
-            group_evaluation_actuators(cfg)
+        group_delayed_pd_actuators(cfg)
         c = next(iter(robot.actuators.values()))
         n, j = 40, len(order)
         old = {

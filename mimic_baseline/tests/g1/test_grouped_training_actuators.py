@@ -52,9 +52,9 @@ def test_training_grouping_preserves_named_parameters_without_mutating_source(gr
     module, native = grouped_module
     cfg = make_config(native)
     old = cfg.scene.robot.actuators
-    module.group_g1_actuators(cfg)
-    grouped = cfg.scene.robot.actuators['g1_grouped']
-    assert grouped.class_type is module.GroupedG1DelayedPD
+    module.group_delayed_pd_actuators(cfg)
+    grouped = cfg.scene.robot.actuators['delayed_pd_grouped']
+    assert grouped.class_type is module.GroupedDelayedPD
     assert grouped.joint_names_expr == list(old)
     for field in ('stiffness', 'damping', 'effort_limit', 'velocity_limit', 'armature'):
         assert getattr(grouped, field) == {name: getattr(value, field) for name, value in old.items()}
@@ -68,23 +68,38 @@ def test_grouping_rejects_mixed_delays_atomically(grouped_module):
     old = cfg.scene.robot.actuators
     old['ankle'].max_delay = 3
     with pytest.raises(ValueError, match='delay bounds'):
-        module.group_g1_actuators(cfg)
+        module.group_delayed_pd_actuators(cfg)
     assert cfg.scene.robot.actuators is old
 
 
-def test_evaluation_entrypoint_retains_guard_alias_and_group_key(grouped_module):
+def test_grouping_is_idempotent(grouped_module):
     module, native = grouped_module
-    path = Path(module.__file__).with_name('evaluation_actuators.py')
-    spec = importlib.util.spec_from_file_location('_grouped_contract.envs.evaluation_actuators', path)
-    compat = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(compat)
-    assert compat.GroupedEvaluationPD is module.GroupedG1DelayedPD
     cfg = make_config(native)
-    with pytest.raises(ValueError, match='evaluation-only'):
-        compat.group_evaluation_actuators(cfg)
-    cfg.eval_mode = True
-    compat.group_evaluation_actuators(cfg)
-    assert list(cfg.scene.robot.actuators) == ['g1_evaluation']
-    cfg = make_config(native)
-    compat.group_evaluation_actuators(cfg, allow_training=True)
-    assert list(cfg.scene.robot.actuators) == ['g1_evaluation']
+    module.group_delayed_pd_actuators(cfg)
+    grouped = cfg.scene.robot.actuators
+    module.group_delayed_pd_actuators(cfg)
+    assert cfg.scene.robot.actuators is grouped
+
+
+def test_shared_manager_batches_actuators_before_native_scene_construction():
+    # The supported direct ManagerBased entry must not rely on CLI opt-in.
+    import ast
+    source = Path(__file__).parents[2] / "source/mimic_baseline/mimic_baseline/tasks/supermimic/envs/manager_based.py"
+    tree = ast.parse(source.read_text())
+    cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "SuperMimicRLEnv")
+    init = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == "__init__")
+    calls = [n for n in ast.walk(init) if isinstance(n, ast.Call)]
+    grouped = next(n for n in calls if isinstance(n.func, ast.Name) and n.func.id == "group_delayed_pd_actuators")
+    native = next(n for n in calls if isinstance(n.func, ast.Attribute) and n.func.attr == "__init__")
+    assert grouped.lineno < native.lineno
+
+
+def test_actuator_execution_is_grouped_only(tmp_path):
+    from mimic_baseline.tasks.supermimic.cli.train import parse_arguments
+    common = ["--data-root", str(tmp_path), "--log-dir", str(tmp_path / "run")]
+    for mode in ("prepare", "check", "train", "evaluate"):
+        args = parse_arguments(common + ["--mode", mode])
+        assert args.training_execution == args.evaluation_execution == "grouped"
+    for flag in ("--training-execution", "--evaluation-execution"):
+        with pytest.raises(SystemExit):
+            parse_arguments(common + [flag, "reference"])

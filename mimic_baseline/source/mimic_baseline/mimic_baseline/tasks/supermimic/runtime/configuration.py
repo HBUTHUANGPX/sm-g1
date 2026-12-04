@@ -225,11 +225,15 @@ class ExecutionCfg:
     backend: str
     small_model: bool
     mode: str = "check"
-    training_execution: str = "reference"
+    training_execution: str = "grouped"
     kinematics_execution: str = "reference"
     fk_chunk_size: int = 4096
-    evaluation_execution: str = "reference"
+    evaluation_execution: str = "grouped"
     evaluation_profile: str = "strict"
+
+    def __post_init__(self):
+        if self.training_execution != "grouped" or self.evaluation_execution != "grouped":
+            raise ValueError("Actuator execution supports only grouped")
 
 
 @dataclass

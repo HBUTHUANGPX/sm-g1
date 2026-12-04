@@ -67,7 +67,7 @@ Create a private `evaluation.local.json`, substituting absolute paths
 ```
 
 ```bash
-python scripts/supermimic.py evaluation-job --config "$WORKSPACE/evaluation.local.json" --execution reference --scheduling sequential
+python scripts/supermimic.py evaluation-job --config "$WORKSPACE/evaluation.local.json" --execution grouped --scheduling sequential
 ```
 
 This dispatches the existing evaluation job and rollout, including checkpoint
@@ -185,8 +185,7 @@ python -m pytest -q mimic_baseline/tests/native_robot_gpu
 
 The opt-in native suite actually invokes the original ManagerBased environment and learning entry point.
 It checks two goal modes, preparation, native/analytic observations, action
-scatter and servo, bounded train/resume, both evaluation profiles and reference/
-grouped recovery. G1-specific delay, collisions and state-relative checks remain
+scatter and servo, bounded train/resume, both evaluation profiles and grouped recovery. G1-specific delay, collisions and state-relative checks remain
 in `mimic_baseline/tests/g1_gpu`; generic validation does not remove them.
 See the [support matrix](supported-scope.md) and
 [actual results and limits](results/2026-12-02-engineering.md).

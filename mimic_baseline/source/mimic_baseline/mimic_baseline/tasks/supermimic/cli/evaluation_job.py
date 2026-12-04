@@ -199,7 +199,7 @@ def main():
         "--profile", choices=("both", "strict", "full_clean"), default="both"
     )
     parser.add_argument(
-        "--execution", choices=("grouped", "reference"), default="grouped"
+        "--execution", choices=("grouped",), default="grouped"
     )
     parser.add_argument(
         "--scheduling", choices=("sequential", "parallel"), default="parallel"

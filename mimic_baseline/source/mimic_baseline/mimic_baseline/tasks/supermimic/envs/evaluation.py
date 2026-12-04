@@ -13,7 +13,7 @@ from .manager_based import SuperMimicRLEnv
 class TrackingEvaluationEnvCfg(TrackingEnvCfg):
     evaluation_profile: str = "strict"
     evaluation_clip_steps: int = 1
-    evaluation_execution: str = "reference"
+    evaluation_execution: str = "grouped"
 
 
 class TrackingEvaluationEnv(SuperMimicRLEnv):
@@ -21,12 +21,8 @@ class TrackingEvaluationEnv(SuperMimicRLEnv):
         configure_evaluation(
             cfg, cfg.evaluation_profile, longest_clip_steps=cfg.evaluation_clip_steps
         )
-        if cfg.evaluation_execution == "grouped":
-            from .evaluation_actuators import group_evaluation_actuators
-
-            group_evaluation_actuators(cfg)
-        elif cfg.evaluation_execution != "reference":
-            raise ValueError("Unknown evaluation execution mode")
+        if cfg.evaluation_execution != "grouped":
+            raise ValueError("Actuator execution supports only grouped")
         super().__init__(cfg, **kwargs)
 
     def state(self):

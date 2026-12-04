@@ -45,12 +45,12 @@ If validation or pushing fails, report it and retain local work. Verify local an
 
 ## Fixed evaluation workflow
 - Use `scripts/run_g1_evaluation.py --config <local-config>` for the supported G1 delayed-PD recovery checkpoints; `--checkpoint` selects a specific saved model, otherwise the configured root supplies the latest numeric checkpoint.
-- Default: grouped execution, both strict and full_clean, all 40 clips at original lengths. `--execution reference` retains the original per-joint evaluation implementation for comparison. Training execution is selected separately; evaluation defaults are unchanged by the training-performance work.
+- Actuators use grouped execution in training and evaluation; the reference actuator execution path is removed. Both strict and full_clean retain all 40 clips at original lengths. Per-joint delay, reset and RNG semantics remain unchanged; reference FK remains available independently.
 - Reuse the deployed, verified entry point and existing private local configuration. Do not invent per-request rollout/PowerShell/report scripts or manually assemble result tables when the fixed entry point suffices.
 - Require job `status.json` complete and validated `summary.json` / `report.md`; display those results. Full-clean coverage is not tracking success. Log failure artifacts honestly.
 - Machine paths, connections, data, checkpoints and full logs stay outside publication. Local `*.local.json` configuration must never be committed.
 
 ## Training performance workflow
-- Original training configuration and Trainer remain authoritative. Execution-only switches are `--training-execution grouped` with `--kinematics-execution lean`; use `bounded --fk-chunk-size 16384` when trading recomputation for lower FK memory. Explicit `reference` switches remain available; CLI defaults remain reference pending stable end-to-end acceptance.
+- Original training configuration and Trainer remain authoritative. Execution-only switches are `--training-execution grouped` with `--kinematics-execution lean`; use `bounded --fk-chunk-size 16384` when trading recomputation for lower FK memory. Actuator execution is always grouped; legacy grouped switches are accepted and explicit reference actuator switches are rejected. FK/recompute execution modes and defaults are unchanged. Independent-joint actuator comparisons belong only in validation, not production execution.
 - Use `scripts/profile_g1_runtime.py` for bounded comparisons with the same checkpoint and original shapes. Use 10 iterations, 5 warmup iterations and `--no-cprofile` for throughput comparisons; this window includes final normal logging/checkpoint I/O.
 - Do not promote isolated FK speedups or one short training trial into a stable whole-training improvement. Record allocator settings, allocated versus reserved memory, runtime versions and numerical checks. See `docs/results/2026-11-09-g1-training-runtime.md`.

@@ -50,7 +50,7 @@ def test_native_synthetic_prepare_train_resume_and_full_evaluation(tmp_path,goal
         robot_usd=str(data/"synthetic/usd/synthetic_five/synthetic_five.usda"),
         checkpoint_root=str(tmp_path/"resume"),output_root=str(tmp_path/"evaluation"))
     path=tmp_path/"job.local.json";path.write_text(json.dumps(config))
-    run(tmp_path/"evaluation.log","evaluation-job","--config",path,"--execution","reference","--scheduling","sequential")
+    run(tmp_path/"evaluation.log","evaluation-job","--config",path,"--execution","grouped","--scheduling","sequential")
     outputs=list((tmp_path/"evaluation").iterdir());assert len(outputs)==1
     assert json.loads((outputs[0]/"status.json").read_text())["status"]=="complete"
     result=json.loads((outputs[0]/"summary.json").read_text())
@@ -62,10 +62,9 @@ def test_native_synthetic_prepare_train_resume_and_full_evaluation(tmp_path,goal
     assert "/40" not in (outputs[0]/"report.md").read_text()
 
 
-@pytest.mark.parametrize("execution",["reference","grouped"])
-def test_native_synthetic_recovery(tmp_path,execution):
+def test_native_synthetic_recovery(tmp_path):
     run(tmp_path/"recovery.log","--robot","synthetic","--mode","check","--backend","newton",
-        "--recovery","--num-envs","64","--training-execution",execution,
+        "--recovery","--num-envs","64","--training-execution","grouped",
         "--data-root",Path(DATA),"--log-dir",tmp_path/"check")
     result=json.loads((tmp_path/"check/environment.json").read_text())
     assert result["finite_rollout_steps"]==205
