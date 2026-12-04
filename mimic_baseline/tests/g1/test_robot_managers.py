@@ -28,25 +28,85 @@ def test_nonprefix_action_partial_reset_and_simulator_binding(monkeypatch):
     torch.testing.assert_close(term._targets[0],torch.tensor([.1,1,2,3.1,4.]))
 
 
-def test_randomization_uses_layout_and_preserves_draw_order():
-    from mimic_baseline.tasks.supermimic.envs.randomization import EpisodeRandomization
-    for n in (5,29):
-        obj=EpisodeRandomization.__new__(EpisodeRandomization)
-        obj.layout=TaskLayout(n,tuple(range(n)),2);obj.xi=torch.zeros(3,n+4)
-        obj.device='cpu';obj.eval_mode=False
-        obj._apply_material=lambda ids:None;obj._apply_torso_com=lambda ids:None
-        torch.manual_seed(123);obj.resample(torch.tensor([0,2]));after=torch.get_rng_state()
+def _make_randomizer(monkeypatch, layout, **kwargs):
+    from mimic_baseline.tasks.supermimic.envs import randomization
+
+    monkeypatch.setattr(randomization, "_to_torch", lambda value: value)
+    ground_mu = torch.ones(3)
+    model = SimpleNamespace(shape_body=torch.tensor([-1, 0, -1]), shape_material_mu=ground_mu)
+    manager = SimpleNamespace(get_model=lambda: model)
+    robot = SimpleNamespace(
+        root_view=SimpleNamespace(get_attribute=lambda *args: torch.ones(3, 1, 2)),
+        data=SimpleNamespace(body_com_pose_b=SimpleNamespace(torch=torch.zeros(3, 1, 7))),
+        set_coms_index=lambda **kwargs: None,
+    )
+    obj = randomization.EpisodeRandomization(
+        robot, torch.zeros(3, layout.xi_dim), 0, physics_manager=manager, layout=layout, **kwargs
+    )
+    monkeypatch.setattr(obj, "_apply_material", lambda ids: None)
+    return obj, ground_mu
+
+
+def test_randomization_uses_layout_and_preserves_draw_order(monkeypatch):
+    for n in (5, 29):
+        layout = TaskLayout(n, tuple(range(n)), 2)
+        obj, _ = _make_randomizer(monkeypatch, layout)
+        ids = torch.tensor([0, 2])
         torch.manual_seed(123)
-        expected=torch.zeros(2,n+4)
-        expected[:,0]=torch.empty(2).uniform_(.3,1.2)
-        expected[:,1:1+n]=torch.empty(2,n).uniform_(-.01,.01)
-        offsets=torch.empty(2,3).uniform_()
-        offsets[:,0].mul_(.05).add_(-.025)
-        offsets[:,1:].mul_(.1).add_(-.05)
-        expected[:,1+n:]=offsets
-        assert torch.equal(obj.xi[[0,2]],expected)
-        assert torch.equal(after,torch.get_rng_state())
-        assert obj.xi[1].count_nonzero()==0
+        obj.resample(ids)
+        next_draw = torch.rand(1)
+        torch.manual_seed(123)
+        expected = torch.zeros(2, n + 4)
+        expected[:, 0] = torch.empty(2).uniform_(.3, 1.2)
+        expected[:, 1:1+n] = torch.empty(2, n).uniform_(-.01, .01)
+        offsets = torch.empty(2, 3).uniform_()
+        offsets[:, 0].mul_(.05).add_(-.025)
+        offsets[:, 1:].mul_(.1).add_(-.05)
+        expected[:, 1+n:] = offsets
+        assert torch.equal(next_draw, torch.rand(1))
+        assert torch.equal(obj.xi[ids], expected)
+        assert obj.xi[1].count_nonzero() == 0
+        expected[:, 0] = (expected[:, 0] - .75) / .45
+        expected[:, 1:1+n] /= .01
+        expected[:, 1+n:] /= .05
+        assert torch.equal(obj.ranges.normalize(obj.xi[ids], layout), expected)
+
+
+def test_custom_randomization_ranges_and_ground_friction(monkeypatch):
+    from mimic_baseline.tasks.supermimic.core.configuration import DomainRandRangesCfg
+
+    layout = TaskLayout(5, tuple(range(5)), 2)
+    ranges = DomainRandRangesCfg(
+        friction=(1.4, 2.0), calibration_scale=.3,
+        com_ranges=((.1, .2), (-.4, -.3), (.6, .9)),
+    )
+    obj, ground_mu = _make_randomizer(monkeypatch, layout, ranges=ranges)
+    assert torch.equal(ground_mu, torch.tensor([1.4, 1., 1.4]))
+    ids = torch.tensor([2, 0])
+    torch.manual_seed(47)
+    obj.resample(ids)
+    torch.manual_seed(47)
+    friction = torch.empty(2).uniform_(1.4, 2.)
+    calibration = torch.empty(2, 5).uniform_(-.3, .3)
+    offsets = torch.rand(2, 3)
+    for axis, (lo, hi) in enumerate(ranges.com_ranges):
+        offsets[:, axis].mul_(hi - lo).add_(lo)
+    assert torch.equal(obj.xi[ids], torch.cat((friction[:, None], calibration, offsets), dim=1))
+    assert torch.equal(ranges.normalize(obj.xi[ids], layout)[:, layout.com], offsets / .05)
+    assert obj.xi[1].count_nonzero() == 0
+
+
+def test_manager_constructs_randomizer_with_mdp_ranges():
+    import ast
+    from mimic_baseline.tasks.supermimic.envs import randomization
+
+    path = Path(randomization.__file__).with_name("manager_based.py")
+    tree = ast.parse(path.read_text())
+    manager = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "SuperMimicRLEnv")
+    loader = next(n for n in manager.body if isinstance(n, ast.FunctionDef) and n.name == "load_managers")
+    call, = (n for n in ast.walk(loader) if isinstance(n, ast.Call) and ast.unparse(n.func) == "EpisodeRandomization")
+    ranges, = (kw.value for kw in call.keywords if kw.arg == "ranges")
+    assert ast.unparse(ranges) == "self.mdp.domain_rand_cfg"
 
 
 def test_registry_is_explicit_and_robot_specs_are_separate():

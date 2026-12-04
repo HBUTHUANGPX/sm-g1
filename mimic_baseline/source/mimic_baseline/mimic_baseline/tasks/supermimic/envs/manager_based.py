@@ -168,6 +168,7 @@ class SuperMimicRLEnv(ManagerBasedRLEnv):
             torso_id,
             eval_mode=self.cfg.eval_mode,
             layout=self.mdp.layout,
+            ranges=self.mdp.domain_rand_cfg,
             physics_manager=self.sim.physics_manager
             if getattr(self.cfg, "backend", None) == "newton"
             else None,

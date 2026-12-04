@@ -232,6 +232,7 @@ mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/co
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/config/runner.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/config/serialization.py
 .github/check_index_checkout.py
+docs/superpowers/plans/2026-12-04-final-polish.md
 docs/superpowers/plans/2026-12-04-learning-rework.md
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/algorithms/supermimic_perception.py
 mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/runtime/training.py
