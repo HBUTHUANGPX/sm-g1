@@ -1,8 +1,8 @@
 # Project working agreement
 
 ## Scope
-- Active migration: adapt multiple robot presets through explicit ordered contracts in the ORIGINAL `mimic_baseline/tasks/supermimic/envs/manager_based.py` (legacy `env_managed.py` import remains supported) ManagerBased path, reusing its managers and Trainer. Preserve G1 numerical behavior and default LAFAN1 workflow; additional robots use descriptions, asset factories and task presets.
-- `supermimic_g1/` was the previous standalone implementation, removed from the active tree and retained in Git history at `4727620`. Reusable asset tools live in `tools/assets/`. Do not substitute it for the original ManagerBased path. Multi-backend work is deferred.
+- Active migration: adapt multiple robot presets through explicit ordered contracts in the ORIGINAL `src/supermimic/envs/manager_based.py` (the obsolete `env_managed.py` import is retired) ManagerBased path, reusing its managers and Trainer. Preserve G1 numerical behavior and default LAFAN1 workflow; additional robots use descriptions, asset factories and task presets.
+- `supermimic_g1/` was the previous standalone implementation, removed from the active tree and retained in Git history at `4727620`. Reusable asset tools live in `src/supermimic/assets/`. Do not substitute it for the original ManagerBased path. Multi-backend work is deferred.
 - PUBLIC repository: https://github.com/HBUTHUANGPX/sm-g1.
 - Isaac Lab is pinned to v3.0.0 as a submodule. Keep project adaptations outside it.
 - Historical RX-P2 code and company documents in this workspace are outside the publication allowlist.
@@ -44,7 +44,7 @@ If validation or pushing fails, report it and retain local work. Verify local an
 - Never publish passwords, tokens, private keys, machine-specific connection details or company infrastructure.
 
 ## Fixed evaluation workflow
-- Use `scripts/run_g1_evaluation.py --config <local-config>` for the supported G1 delayed-PD recovery checkpoints; `--checkpoint` selects a specific saved model, otherwise the configured root supplies the latest numeric checkpoint.
+- Use `supermimic eval-job --robot g1 --config <local-config>` for the supported G1 delayed-PD recovery checkpoints; `--checkpoint` selects a specific saved model, otherwise the configured root supplies the latest numeric checkpoint.
 - Actuators use grouped execution in training and evaluation; the reference actuator execution path is removed. Both strict and full_clean retain all 40 clips at original lengths. Per-joint delay, reset and RNG semantics remain unchanged; reference FK remains available independently.
 - Reuse the deployed, verified entry point and existing private local configuration. Do not invent per-request rollout/PowerShell/report scripts or manually assemble result tables when the fixed entry point suffices.
 - Require job `status.json` complete and validated `summary.json` / `report.md`; display those results. Full-clean coverage is not tracking success. Log failure artifacts honestly.
@@ -52,5 +52,5 @@ If validation or pushing fails, report it and retain local work. Verify local an
 
 ## Training performance workflow
 - Original training configuration and Trainer remain authoritative. Execution-only switches are `--training-execution grouped` with `--kinematics-execution lean`; use `bounded --fk-chunk-size 16384` when trading recomputation for lower FK memory. Actuator execution is always grouped; legacy grouped switches are accepted and explicit reference actuator switches are rejected. FK/recompute execution modes and defaults are unchanged. Independent-joint actuator comparisons belong only in validation, not production execution.
-- Use `scripts/profile_g1_runtime.py` for bounded comparisons with the same checkpoint and original shapes. Use 10 iterations, 5 warmup iterations and `--no-cprofile` for throughput comparisons; this window includes final normal logging/checkpoint I/O.
+- Use `supermimic profile --robot g1` for bounded comparisons with the same checkpoint and original shapes. Use 10 iterations, 5 warmup iterations and `--no-cprofile` for throughput comparisons; this window includes final normal logging/checkpoint I/O.
 - Do not promote isolated FK speedups or one short training trial into a stable whole-training improvement. Record allocator settings, allocated versus reserved memory, runtime versions and numerical checks. See `docs/results/2026-11-09-g1-training-runtime.md`.
