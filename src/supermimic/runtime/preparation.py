@@ -6,7 +6,7 @@ from xml.etree.ElementTree import ParseError
 
 def resolve_inputs(args):
 
-    from supermimic.robots.registry import _resolve, get_robot
+    from supermimic.robots.registry import get_robot
 
     if args.motion_file:
         if not args.robot_urdf or not args.robot_usd:
@@ -22,7 +22,7 @@ def resolve_inputs(args):
             raise ValueError("Prepared normalized motion missing; run train --mode prepare first")
         urdf, usd = locations["urdf"], locations["usd"]
     else:
-        paths, urdf, usd = _resolve(preset.data_factory)(args)
+        paths, urdf, usd = preset.prepare_data(args)
     return paths, Path(args.robot_urdf or urdf), Path(args.robot_usd or usd)
 
 

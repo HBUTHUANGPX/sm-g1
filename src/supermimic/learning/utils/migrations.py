@@ -11,7 +11,13 @@ from dataclasses import asdict, dataclass, fields, replace
 from types import SimpleNamespace
 from typing import Any
 
-from supermimic.learning.config.runner import RunnerCfg, _owner, _replace_group, update_learning, validate_learning
+from supermimic.learning.config.runner import (
+    RunnerCfg,
+    config_group,
+    replace_config_group,
+    update_learning,
+    validate_learning,
+)
 from supermimic.learning.modules.perception import (
     HEIGHT_SCAN_RESOLUTION,
     HEIGHT_SCAN_SIZE,
@@ -250,7 +256,7 @@ def _decode_record(cfg, *, small_model=False):
     result = RunnerCfg()
     for group, bindings in config_bindings(result):
         changes = {name: effective[key] for name, key in bindings.items() if key in effective}
-        _replace_group(result, group, changes)
+        replace_config_group(result, group, changes)
     if small_model:
         result.actor = replace(result.actor, hidden_dims=(64, 64))
         result.world_model = replace(result.world_model, hidden_dims=(64, 64))
@@ -263,7 +269,7 @@ def checkpoint_record(runner):
     result = deepcopy(runner._original) if runner._original is not None else _HistoricalSettings().as_dict()
     defaults = RunnerCfg()
     for group, bindings in config_bindings(runner):
-        owner = _owner(runner, group)
+        owner = config_group(runner, group)
         for name, key in bindings.items():
             value = getattr(owner, name)
             # Explicit runner schedule/location changes must survive even a sparse record.
@@ -284,7 +290,7 @@ def config_bindings(runner):
         "use_relative_orientation": "actor_relative_orientation",
     }
     for group in ("", "algorithm", "replay", "optim", "actor", "world_model"):
-        names = (item.name for item in fields(_owner(runner, group)))
+        names = (item.name for item in fields(config_group(runner, group)))
         yield (
             group,
             {name: aliases.get(name, name) for name in names if aliases.get(name, name) in flat},
@@ -296,8 +302,8 @@ def learning_extension(cfg, record, small_model):
     baseline = _decode_record(record, small_model=small_model)
     result = {}
     for group in ("actor", "critic", "world_model", "optim", "replay", "algorithm"):
-        owner = _owner(cfg, group)
-        defaults = _owner(baseline, group)
+        owner = config_group(cfg, group)
+        defaults = config_group(baseline, group)
         changed = {
             f.name: getattr(owner, f.name)
             for f in fields(owner)

@@ -30,6 +30,16 @@ class RobotPreset:
             raise ValueError("This robot requires explicit normalized NPZ/YAML motion, URDF and USD paths")
         return _resolve(self.resources_factory)(data_root)
 
+    def catalog(self, data_root, spec):
+        if self.catalog_factory is None:
+            raise ValueError("Evaluation requires explicit normalized motion")
+        return _resolve(self.catalog_factory)(data_root, spec)
+
+    def prepare_data(self, args):
+        if self.data_factory is None:
+            raise ValueError("This robot requires explicit normalized NPZ/YAML motions and asset paths")
+        return _resolve(self.data_factory)(args)
+
 
     def specification(self, cfg=None):
         return _resolve(self.spec_factory)(cfg)

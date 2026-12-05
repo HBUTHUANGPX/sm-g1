@@ -24,14 +24,14 @@ from supermimic.envs.actuators.delayed_pd import (
     SuperMimicDelayedPDActuator,
 )
 from supermimic.envs.adapter import SuperMimicTrainingEnv as SuperMimicTrainingEnv
-from supermimic.envs.configs.base import (
-    _MDP,
-    SuperMimicEnvCfg,
-    SuperMimicObservationsCfg,
-)
 from supermimic.envs.configs.base import DECIMATION as DECIMATION
 from supermimic.envs.configs.base import ENV_SPACING as ENV_SPACING
 from supermimic.envs.configs.base import MAX_EPISODE_LENGTH_S as MAX_EPISODE_LENGTH_S
+from supermimic.envs.configs.base import (
+    MDP_MODULE,
+    SuperMimicEnvCfg,
+    SuperMimicObservationsCfg,
+)
 from supermimic.envs.configs.base import PHYSICS_DT as PHYSICS_DT
 from supermimic.envs.configs.base import SuperMimicActionCfg as SuperMimicActionCfg
 from supermimic.envs.configs.base import SuperMimicCommandCfg as SuperMimicCommandCfg
@@ -60,8 +60,8 @@ class SuperMimicRLEnv(ManagerBasedRLEnv):
         command.eval_mode = cfg.eval_mode
         command.recovery_enabled = cfg.recovery_enabled
         if cfg.recovery_enabled:
-            cfg.terminations.ankle = TerminationTermCfg(func=f"{_MDP}.terminations:ankle_termination")
-            cfg.terminations.wrist = TerminationTermCfg(func=f"{_MDP}.terminations:wrist_termination")
+            cfg.terminations.ankle = TerminationTermCfg(func=f"{MDP_MODULE}.terminations:ankle_termination")
+            cfg.terminations.wrist = TerminationTermCfg(func=f"{MDP_MODULE}.terminations:wrist_termination")
         if motion is None and mdp is not None:
             motion = mdp.motion
         if motion is None and reference is not None:

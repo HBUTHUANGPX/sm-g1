@@ -28,17 +28,17 @@ class RunnerCfg:
     _original: dict | None = field(default=None, init=False, repr=False, compare=False)
 
 
-def _owner(runner, group):
+def config_group(runner, group):
     if group == "optim":
         return runner.algorithm.optim
     return getattr(runner, group) if group else runner
 
 
-def _replace_group(runner, group, changes):
+def replace_config_group(runner, group, changes):
     if group == "optim":
         runner.algorithm = replace(runner.algorithm, optim=replace(runner.algorithm.optim, **changes))
     elif group:
-        setattr(runner, group, replace(_owner(runner, group), **changes))
+        setattr(runner, group, replace(config_group(runner, group), **changes))
     else:
         for name, value in changes.items():
             setattr(runner, name, value)
@@ -96,7 +96,7 @@ def update_learning(cfg, groups):
             "replay",
         ):
             raise ValueError(f"Unknown learning group {group}")
-        owner = _owner(cfg, group)
+        owner = config_group(cfg, group)
         if not isinstance(values, Mapping):
             raise ValueError(f"Expected fields in {group}")
         allowed = {item.name for item in fields(owner)} - {"optim"}
@@ -109,7 +109,7 @@ def update_learning(cfg, groups):
                 value = tuple(value)
             _validate_field(key, value, default, group)
             changes[key] = value
-        _replace_group(cfg, group, changes)
+        replace_config_group(cfg, group, changes)
 
 
 def validate_learning(cfg):

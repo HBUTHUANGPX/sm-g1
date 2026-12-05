@@ -70,10 +70,10 @@ def run_experiment(data_root, run_dir, num_envs, iterations, source_revision, re
     import torch
 
     data_root, run_dir = Path(data_root).resolve(), Path(run_dir).resolve()
-    from supermimic.robots.registry import _resolve, get_robot
+    from supermimic.robots.registry import get_robot
     preset = get_robot(robot)
     if motion_file is None and preset.catalog_factory:
-        names = set(_resolve(preset.catalog_factory)(data_root, preset.specification()))
+        names = set(preset.catalog(data_root, preset.specification()))
     elif motion_file is not None:
         from types import SimpleNamespace
 

@@ -26,7 +26,7 @@ def preflight_inputs(saved, data_root, *, robot="g1", motion_file=None, robot_ur
     from supermimic.contracts.layouts import TrackingTaskSpec
     from supermimic.data.motion import MotionLib
     from supermimic.learning.networks.factory import build_policy
-    from supermimic.robots.registry import _resolve, get_robot
+    from supermimic.robots.registry import get_robot
     from supermimic.runtime.configuration import checkpoint_runtime
     from supermimic.runtime.preparation import validate_prepared_inputs
 
@@ -54,7 +54,7 @@ def preflight_inputs(saved, data_root, *, robot="g1", motion_file=None, robot_ur
         spec, layout = kin.spec, motion.layout
         steps = dict(zip(motion.names, (motion.original_clip_len - 1).tolist()))
     elif preset.catalog_factory is not None:
-        steps = _resolve(preset.catalog_factory)(data_root, spec)
+        steps = preset.catalog(data_root, spec)
     else:
         raise ValueError("Evaluation requires explicit normalized motion")
     validate_robot_contract(saved, spec, layout, config=cfg, allow_unbound_control=True)

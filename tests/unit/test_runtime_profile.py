@@ -192,3 +192,53 @@ def test_training_health_observer_rejects_invalid_values(bad):
         else:
             observer("gradient",None,stage="actor update",norm=torch.tensor(float("nan")))
     assert not result["passed"]
+
+
+def test_bounded_evaluation_publishes_partial_counts_on_failure(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    import torch
+
+    import supermimic.evaluation as evaluation_pkg
+    from supermimic.cli import train as train_cli
+    from supermimic.cli.profile import EvaluationWindow
+    from supermimic.contracts import execution as execution_contracts
+    from supermimic.core.configuration import DEFAULT_MDP_CFG
+    from supermimic.envs import control_contract
+    from supermimic.evaluation import profiles as eval_profiles
+
+    env = SimpleNamespace(ep_step=torch.tensor([0, 0]))
+    managed = SimpleNamespace(verified_state_reads=0)
+    policy = SimpleNamespace(action_limit=1.0, load_state_dict=lambda *a, **kw: None, eval=lambda: None)
+    run = SimpleNamespace(
+        contract_settings=lambda: SimpleNamespace(goal_frames=1, goal_mode="reference", hist=1),
+        execution=SimpleNamespace(evaluation_profile="strict"),
+    )
+    args = SimpleNamespace(log_dir=tmp_path, resume=tmp_path / "ckpt.pt")
+
+    def failing_rollout(*a, **kw):
+        env.ep_step = torch.tensor([5, 7])
+        managed.verified_state_reads = 12
+        raise RuntimeError("boom after partial rollout")
+
+    monkeypatch.setattr(execution_contracts, "validate_robot_contract", lambda *a, **kw: None)
+    monkeypatch.setattr(control_contract, "control_signature", lambda *a, **kw: {})
+    monkeypatch.setattr(eval_profiles, "runtime_profile", lambda *a, **kw: {})
+    monkeypatch.setattr(evaluation_pkg, "evaluate_tracking", failing_rollout)
+
+    window = EvaluationWindow(16, lambda: None, lambda: None, {})
+    with pytest.raises(RuntimeError, match="boom after partial rollout"):
+        train_cli.run_evaluate(
+            args,
+            run,
+            managed,
+            env,
+            None,
+            SimpleNamespace(layout=None, mdp_cfg=DEFAULT_MDP_CFG),
+            policy,
+            SimpleNamespace(spec=None),
+            {"policy": {}, "config": {}},
+            window=window,
+        )
+    assert window.measured_steps == 7
+    assert window.checked_reads == 12

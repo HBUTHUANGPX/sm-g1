@@ -1,4 +1,4 @@
-"""Evaluation-only specialization of the original ManagerBased G1 environment."""
+"""Evaluation-only specialization of the ManagerBased tracking environment."""
 
 from isaaclab.managers import TerminationManager
 from isaaclab.utils.configclass import configclass

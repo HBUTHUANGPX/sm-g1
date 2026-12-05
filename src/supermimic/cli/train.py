@@ -287,23 +287,27 @@ def run_evaluate(args, run, managed, env, motion, mdp, policy, kin, ck, *, windo
         RolloutProgress,
     )
 
-    with window if window is not None else nullcontext():
-        records = evaluate_tracking(
-            env,
-            motion,
-            mdp,
-            policy,
-            goal_frames=cfg.goal_frames,
-            goal_mode=cfg.goal_mode,
-            hist=cfg.hist,
-            use_original_lengths=True,
-            no_termination=run.execution.evaluation_profile == "full_clean",
-            progress_callback=RolloutProgress(args.log_dir),
-            **({"max_steps": window.steps} if window is not None else {}),
-        )
+    try:
+        with window if window is not None else nullcontext():
+            records = evaluate_tracking(
+                env,
+                motion,
+                mdp,
+                policy,
+                goal_frames=cfg.goal_frames,
+                goal_mode=cfg.goal_mode,
+                hist=cfg.hist,
+                use_original_lengths=True,
+                no_termination=run.execution.evaluation_profile == "full_clean",
+                progress_callback=RolloutProgress(args.log_dir),
+                **({"max_steps": window.steps} if window is not None else {}),
+            )
+    finally:
+        if window is not None:
+            ep_step = getattr(env, "ep_step", None)
+            window.measured_steps = int(ep_step.max().item()) if ep_step is not None and ep_step.numel() else 0
+            window.checked_reads = getattr(managed, "verified_state_reads", 0)
     if window is not None:
-        window.measured_steps = int(env.ep_step.max().item())
-        window.checked_reads = getattr(managed, "verified_state_reads", 0)
         return
     audit["after_rollout"] = runtime_profile(managed, run.execution.evaluation_profile)
     (args.log_dir / "runtime_profile.json").write_text(json.dumps(audit, indent=2), encoding="utf-8")
