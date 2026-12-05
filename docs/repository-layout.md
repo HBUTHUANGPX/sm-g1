@@ -1,22 +1,25 @@
 # Repository layout
 
-The original ManagerBased SuperMimic implementation is the sole active training path.
+The original ManagerBased path is the sole active training implementation.
 
-- `mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/`: environment, managers and Trainer, including G1 adaptations.
-- `mimic_baseline/source/`: shared source dependencies reviewed for publication.
-- `scripts/`: public training, evaluation and experiment entry points.
-- `mimic_baseline/scripts/`: compatibility entry-point wrappers; implementations are in the source package `cli/`.
-- `mimic_baseline/tests/g1/`: source validation of robot contracts, learning parity and preparation tools (CUDA parity is opt-in).
-- `tools/assets/`: pinned LAFAN1 download, URDF-to-MJCF and MJCF-to-USD preparation tools.
-- `data/g1/`: default local preparation output; ignored by Git.
-- `IsaacLab/`: pinned v3.0.0 upstream submodule; adaptations remain outside it.
-- `licenses/`: retained upstream attribution.
-- `docs/`: architecture, operating guides and compact experimental evidence.
+| Directory/file | Responsibility |
+|---|---|
+| pyproject.toml | Package discovery, dependencies, console entry, Ruff and pytest settings |
+| src/supermimic/ | Installable multi-robot implementation; see architecture ownership |
+| tests/unit/ | Simulator-free algorithms, contracts, config, data, CLI and numerical regressions |
+| tests/robots/g1/, rxp2/, synthetic/ | Preset-specific shape/order/control-contract checks |
+| tests/gpu/ | CUDA/Isaac Lab/Newton integration, marked gpu at collection |
+| tests/helpers/ | Shared test fixtures and independent benchmark/reference checks |
+| IsaacLab/ | Pinned v3.0.0 upstream submodule; project adaptations stay outside it |
+| .github/ | Source CI, tracked-publication hygiene and isolated staged-wheel gate |
+| licenses/ | Retained upstream attribution |
+| docs/ | Current architecture, operation, configuration, support and acceptance |
+| docs/archive/results/, archive/superpowers/ | Historical evidence and implementation plans |
 
-The standalone implementation is available at [historical commit 4727620](https://github.com/HBUTHUANGPX/sm-g1/tree/4727620b31bf3af0bf43adcda1c27e2c815740e1/supermimic_g1). Its tracked source has been removed from the active tree. Existing ignored datasets, logs and checkpoints in older checkouts remain local and are not deleted by this cleanup. A historical result does not validate the active ManagerBased policy.
+Data, environments, caches, logs, checkpoints, local JSON and private assets live in an authorized private persistent workspace outside the tracked tree. Existing ignored material is preserved.
 
-Run preparation commands from the repository root as shown in the [README](../README.md). Each preparation script accepts `--data-root PATH`; the same root must be supplied to all three scripts. Converter dependencies are loaded only when conversion runs. Download preparation fetches exactly 40 G1 LAFAN1 CSV clips at the pinned dataset revision, plus G1 robot and ground assets.
+Publication is derived from the package discovery/resource declarations in `pyproject.toml` and tracked Git objects. `supermimic release` exports committed installable sources/resources plus SHA256 manifest, independent of uncommitted files. `.github/check_repository.py` permits reviewed repository roles (package, Python tests, docs/licenses/CI) while rejecting generated, sensitive, nonregular or oversized artifacts. The redundant manually enumerated publication list is removed.
 
-Publication uses `.github/mimic-publication-files.txt` for explicit source and tool approval, with `.github/check_repository.py` rejecting the removed standalone root and generated or sensitive artifacts. Private historical workspace material is outside this publication scope.
+The index gate installs exactly staged package files into an isolated environment and runs hygiene, lint and CPU tests using approved dependencies. It rejects source/tests absent from the index. Native and real-checkpoint acceptance run separately on the four-4090 server.
 
-Within supermimic, learning/networks owns pure operators, learning/modules owns the active models, learning/modules/perception isolates optional branches, learning/storage owns the single replay buffer plus pure helpers, and learning/utils owns logging, checkpoint and runtime helpers. The historical learning/replay and top-level utility paths are thin compatibility facades. Pure execution identities live in contracts/execution; native snapshots in envs/control_contract; input preparation/provenance in runtime. See [the ownership table](learning-architecture.md).
+See [architecture](architecture.md), [learning owners](learning-architecture.md) and [robot onboarding](robot-onboarding.md). Historical standalone `supermimic_g1`, `mimic_baseline` import paths and root scripts are retired; use installed `supermimic` commands.

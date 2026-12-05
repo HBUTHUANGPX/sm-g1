@@ -30,7 +30,7 @@ their required inputs were unavailable. No formal training was resumed.
 
 The public fixture has five state joints, four non-prefix actions, a fixed
 mast servo, and distinct source/URDF/simulator orders. See the executable
-[onboarding guide](../robot-onboarding.md) and [task preset](../examples/synthetic-task.json).
+[onboarding guide](../../robot-onboarding.md) and [task preset](../../examples/synthetic-task.json).
 It uses real Newton simulation and the original Trainer, not a mocked environment.
 
 Four native tests cover both reference/state_relative goals through prepare,
@@ -117,7 +117,7 @@ not an independently demonstrated cold-network download. An exact snapshot
 initially reproduced six dependency declaration conflicts. Five explicit
 version corrections resolve them: NumPy 2.3.5, packaging 23.2, pytest 8.4.2,
 usd-exchange 2.3.0 and usd-optimize 1.1.0. The original G1 comparison runtime was
-left unchanged. The final [fixed package list](../runtime-cu128.txt) records
+left unchanged. The final [fixed package list](../../runtime-cu128.txt) records
 the corrected environment, including retained optional packages.
 
 From a fresh checkout, using an already installed uv 0.13.12:
@@ -158,7 +158,7 @@ A verified offline wheelhouse can replace the index options with
 `--no-index --find-links "$WORKSPACE/wheelhouse"`. Keep caches, wheelhouse,
 environment, logs and checkpoints outside Git. This recipe retains the cu128
 override; a subsequent upstream `uv sync` can restore cu130, as explained in
-[Linux deployment](../linux-cuda128.md). It does not alter the driver or authorize
+[Linux deployment](../../linux-cuda128.md). It does not alter the driver or authorize
 formal training. Use the native checks before any new bounded run.
 
 ## Final checks and delivery boundary
@@ -183,7 +183,7 @@ No shared mount, host driver, other user's directory or private key was changed.
 
 See [machine-readable results](2026-12-02-engineering.json), the
 [implementation ledger](../superpowers/plans/2026-12-02-engineering-closure.md),
-and [support matrix](../supported-scope.md).
+and [support matrix](../../supported-scope.md).
 Full logs and checkpoints remain private. Source checks and publication hygiene
 are the PR integration gates; the PR/merge identity is recorded by Git history.
 No physical hardware validation, convergence, stable speedup, heterogeneous batch

@@ -27,8 +27,7 @@ original ManagerBased lifecycle.
   descriptions supply their own ordered contracts.
 - Perception configuration fields and shared model/trainer helpers remain to
   preserve serialization and imports. G1 entry points enforce proprioception.
-- Reference, grouped, lean and bounded implementations remain regression and
-  execution choices, with the existing conservative defaults.
+- Grouped actuators are the only production actuator execution. Reference/lean/bounded FK and recomputation retain existing defaults; batched FK is supported for evaluation/explicit profiling, not standard training.
 
 ## Unsupported optional branches
 
@@ -82,7 +81,7 @@ Not implemented or not established: heterogeneous robots in one batch, a shared
 cross-robot policy, passive-joint control, TN, new simulator backends, perception,
 DDP, formal convergence, or stable performance gains. More-than-29-joint and
 continuous/fixed-joint coverage is contract/FK testing, not an additional native
-robot acceptance. See [phase-two evidence](results/2026-12-02-engineering.md).
+robot acceptance. See [phase-two evidence](archive/results/2026-12-02-engineering.md).
 
 ### Resource status clarification (2026-12-03)
 
@@ -91,10 +90,9 @@ configuration snapshot and 28 meshes. The no-head geometry payload is restored
 in an independent copy; original USD/URDF inertia differs. The versioned shared Newton limiter has
 bounded native evidence without changing those original inputs. Controlled Newton/PhysX diagnostics
 passed bounded checks; matching real motion data is still unavailable. See the
-[current asset/control/physics evidence](results/2026-12-03-rxp2-physics.md). The mature G1 checkpoint has a known historical
-Windows origin but no currently accessible file/path. This is a receipt and
+[current asset/control/physics evidence](archive/results/2026-12-03-rxp2-physics.md). The older home-machine G1 checkpoint has a known historical Windows origin but no currently accessible file/path. The separate completed new server6600 checkpoint is available and used by the current engineering compatibility gate. This is a receipt and
 verification gap, not a claim that the original files do not exist. See the
-[exact input and acceptance requirements](results/2026-12-03-acceptance-followup.md).
+[exact input and acceptance requirements](archive/results/2026-12-03-acceptance-followup.md).
 
 ## Shared Newton velocity limits
 
@@ -102,4 +100,6 @@ Fresh G1, synthetic and private RobotSpec-based Newton tasks use the versioned p
 
 ## Final engineering acceptance
 
-The final closure is infrastructure and contract acceptance, not policy-quality or cross-backend equivalence acceptance. The completed new G1 experiment is documented in [6600 results](results/2026-12-03-g1-6600-final.md); it is not the historical Windows checkpoint comparison. RX-P2's missing matching real motions do not block this infrastructure delivery. The [final checklist](results/2026-12-03-final-acceptance.md) distinguishes checks rerun on the deliverable from earlier experiment evidence.
+The final closure is infrastructure and contract acceptance, not policy-quality or cross-backend equivalence acceptance. The completed new G1 experiment is documented in [6600 results](archive/results/2026-12-03-g1-6600-final.md); it is not the historical Windows checkpoint comparison. RX-P2's missing matching real motions do not block this infrastructure delivery. The [final checklist](archive/results/2026-12-03-final-acceptance.md) distinguishes checks rerun on the deliverable from earlier experiment evidence.
+
+The four-PR packaging/ownership finalization is tracked by [current engineering acceptance](engineering-acceptance.md). Historical evidence is archived and does not substitute for final-tree tests.

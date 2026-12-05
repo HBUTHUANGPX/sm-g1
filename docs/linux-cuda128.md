@@ -15,6 +15,7 @@ uv sync --project IsaacLab --locked --extra importers --extra ovphysx
 uv pip install --python "$UV_PROJECT_ENVIRONMENT/bin/python" \
   --index https://download.pytorch.org/whl/cu128 \
   'torch==2.11.0+cu128' 'torchvision==0.26.0+cu128' pytest pyyaml
+"$UV_PROJECT_ENVIRONMENT/bin/python" -m pip install --no-build-isolation --no-deps -e .
 "$UV_PROJECT_ENVIRONMENT/bin/python" -c \
   'import torch; print(torch.__version__, torch.version.cuda); print(torch.ones(1, device="cuda"))'
 ```
@@ -30,7 +31,7 @@ build. Device discovery alone is insufficient: run the existing G1 environment
 check before starting a training experiment.
 
 ```bash
-"$UV_PROJECT_ENVIRONMENT/bin/python" scripts/train_g1.py \
+"$UV_PROJECT_ENVIRONMENT/bin/python" -m supermimic train --robot g1 \
   --backend newton --mode check --recovery --num-envs 64 --clip-limit 1 \
   --data-root /absolute/path/to/data --log-dir /absolute/path/to/new-check-output
 ```
@@ -43,4 +44,4 @@ compatibility must still be verified. See the
 
 ## Fresh installation and fixed dependency snapshot
 
-The [engineering acceptance record](results/2026-12-02-engineering.md#fresh-directory-environment-recipe) provides an empty-venv recipe, the final fixed package list, dependency corrections and actual native test results. It distinguishes verified download-cache installation from a cold-network download. Keep all environment/cache paths in your authorized persistent private workspace.
+The [engineering acceptance record](archive/results/2026-12-02-engineering.md#fresh-directory-environment-recipe) provides an empty-venv recipe, the final fixed package list, dependency corrections and actual native test results. It distinguishes verified download-cache installation from a cold-network download. Keep all environment/cache paths in your authorized persistent private workspace.
