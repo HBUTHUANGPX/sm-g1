@@ -19,7 +19,7 @@ from supermimic.core.mdp import (
 from supermimic.data.motion import MotionLib
 from supermimic.data.reference import StaticReference
 from supermimic.envs.actuators.delayed_pd import (
-    G1DelayedPDActuator,
+    DelayedPDActuator,
     SuperMimicDelayedPDActuator,
 )
 from supermimic.envs.adapter import SuperMimicTrainingEnv as SuperMimicTrainingEnv
@@ -263,7 +263,7 @@ class SuperMimicRLEnv(ManagerBasedRLEnv):
         actuators = [
             actuator
             for actuator in self.scene["robot"].actuators.values()
-            if isinstance(actuator, (SuperMimicDelayedPDActuator, G1DelayedPDActuator))
+            if isinstance(actuator, (SuperMimicDelayedPDActuator, DelayedPDActuator))
         ]
         for actuator in actuators:
             actuator.reset_sync_only = True

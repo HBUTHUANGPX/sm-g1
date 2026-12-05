@@ -34,7 +34,7 @@ def source_identity(root):
             if not path.is_relative_to(root.resolve()) or sha256(path) != digest:
                 raise ValueError(f"Release file mismatch: {name}")
         # Every executed project Python file must belong to the verified release.
-        for directory in (root / "scripts", root / "mimic_baseline"):
+        for directory in (root / "src", root / "scripts", root / "mimic_baseline"):
             for path in directory.rglob("*.py"):
                 if path.relative_to(root).as_posix() not in files:
                     raise ValueError("Unmanifested Python source in release")
@@ -80,6 +80,7 @@ def run_job(
     config,
     *,
     checkpoint=None,
+    robot=None,
     profile="both",
     execution="grouped",
     scheduling="parallel",
@@ -113,13 +114,17 @@ def run_job(
             if name in settings:
                 inputs[name] = str(resolve(settings[name]))
 
+    if robot is not None:
+        if inputs.get("robot", robot) != robot:
+            raise ValueError("--robot differs from job configuration")
+        inputs["robot"] = robot
     selected = select_checkpoint(
         checkpoint,
         resolve(settings["checkpoint_root"]) if settings.get("checkpoint_root") else None,
     )
     source = source_identity(project_root())
     identity = {
-        "robot": inputs.get("robot", "G1"),
+        "robot": inputs.get("robot", "g1"),
         "checkpoint": selected.name,
         "checkpoint_sha256": sha256(selected),
         "source": source,
@@ -175,15 +180,16 @@ def run_job(
     return output
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--kinematics-execution", choices=("reference", "batched"), default="batched")
+    parser.add_argument("--robot")
     parser.add_argument("--config", required=True, type=Path)
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--profile", choices=("both", "strict", "full_clean"), default="both")
     parser.add_argument("--execution", choices=("grouped",), default="grouped")
     parser.add_argument("--scheduling", choices=("sequential", "parallel"), default="parallel")
-    run_job(**vars(parser.parse_args()))
+    run_job(**vars(parser.parse_args(argv)))
 
 
 if __name__ == "__main__":

@@ -17,7 +17,7 @@ pytestmark = pytest.mark.skipif(not DATA, reason="Set SUPERMIMIC_NATIVE_DATA_ROO
 def run(log, *args):
     with log.open("w") as stream:
         result = subprocess.run(
-            [sys.executable, str(ROOT / "scripts/supermimic.py"), *map(str, args)],
+            [sys.executable, "-m", "supermimic", "eval-job" if args[0] == "evaluation-job" else "train", *map(str, args[1:] if args[0] == "evaluation-job" else args)],
             cwd=ROOT,
             stdout=stream,
             stderr=subprocess.STDOUT,

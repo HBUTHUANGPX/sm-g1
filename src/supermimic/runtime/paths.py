@@ -1,14 +1,14 @@
-"""Resolve source checkout or exported release without machine-specific paths."""
-
+"""Locate a source/release identity; launch the installed module."""
+import sys
 from pathlib import Path
 
 
 def project_root():
     for parent in (*Path(__file__).resolve().parents, Path.cwd(), *Path.cwd().parents):
-        if (parent / "scripts/train_g1.py").is_file() and (parent / "src/supermimic/cli/train.py").is_file():
+        if (parent / "pyproject.toml").is_file() and (parent / "src/supermimic/cli/train.py").is_file():
             return parent
-    raise RuntimeError("Expected a source checkout or exported G1 release")
+    raise RuntimeError("Expected a source checkout or exported supermimic release")
 
 
-def training_entry():
-    return project_root() / "scripts/train_g1.py"
+def training_command():
+    return [sys.executable, "-m", "supermimic", "train"]

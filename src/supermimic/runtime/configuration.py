@@ -18,7 +18,6 @@ from supermimic.envs.control_contract import control_signature as control_signat
 from supermimic.learning.config import RunnerCfg
 from supermimic.learning.config.runner import update_learning, validate_learning
 from supermimic.learning.config.serialization import legacy_bindings, saved_learning
-from supermimic.learning.networks.factory import build_g1_models as build_g1_models
 from supermimic.learning.networks.factory import build_models as build_models
 from supermimic.runtime.preparation import resolve_inputs as resolve_inputs
 from supermimic.runtime.preparation import validate_mdp_contract as validate_mdp_contract

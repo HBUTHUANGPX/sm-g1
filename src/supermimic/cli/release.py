@@ -41,11 +41,11 @@ def export_release(repo, output, revision="HEAD"):
     return manifest
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--revision", default="HEAD")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     result = export_release(project_root(), args.output, args.revision)
     print(
         json.dumps(

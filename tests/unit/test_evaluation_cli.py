@@ -104,3 +104,28 @@ def test_preflight_rejects_unusable_inputs(tmp_path, fault):
     with pytest.raises((ValueError, RuntimeError)):
         cli.evaluate(ck, data, out, dry_run=True)
     assert not out.exists()
+
+
+def test_preset_evaluation_uses_same_explicit_assets_in_manifest_and_child(tmp_path, monkeypatch):
+    ck, data, output = fixture(tmp_path)
+    assets = tmp_path / "custom"
+    assets.mkdir()
+    urdf, usd = assets / "robot.urdf", assets / "robot.usda"
+    urdf.write_text('<robot name="fixture"/>')
+    usd.write_text("#usda 1.0\n")
+    result = cli.evaluate(ck, data, output, dry_run=True, robot_urdf=urdf, robot_usd=usd)
+    command = result["command"]
+    assert command[command.index("--robot-urdf") + 1] == str(urdf)
+    assert command[command.index("--robot-usd") + 1] == str(usd)
+    manifest = result["input_manifest"]["files"]
+    assert str(urdf) in manifest and str(usd) in manifest
+    assert str(data / "g1_description/g1_29dof_rev_1_0.urdf") not in manifest
+    from types import SimpleNamespace
+
+    from supermimic.runtime.preparation import resolve_inputs
+    args = SimpleNamespace(robot="g1", data_root=data, mode="check", dry_run=True,
+                           motion_file=None, robot_urdf=urdf, robot_usd=usd)
+    normalized = data / "lafan1_manager_npz"
+    normalized.mkdir()
+    (normalized / "clip.npz").touch()
+    assert resolve_inputs(args)[1:] == (urdf, usd)

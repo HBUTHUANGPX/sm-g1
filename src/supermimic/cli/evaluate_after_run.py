@@ -25,6 +25,10 @@ def run_queue(
     data_root,
     output,
     *,
+    robot="g1",
+    motion_file=None,
+    robot_urdf=None,
+    robot_usd=None,
     timeout=48 * 3600,
     poll=60,
     sleep=time.sleep,
@@ -85,7 +89,7 @@ def run_queue(
         if digest != status.get("checkpoint_sha256"):
             raise ValueError("Completed checkpoint digest mismatch")
         saved = load_checkpoint(checkpoint)
-        if saved.get("iteration") != target_iteration or saved.get("format") != "supermimic-g1-v1":
+        if saved.get("iteration") != target_iteration or saved.get("format") != "supermimic-" + robot.replace("_", "-") + "-v1":
             raise ValueError("Checkpoint payload iteration/format mismatch")
         del saved
         verify_source(source_revision)
@@ -96,7 +100,10 @@ def run_queue(
         )
         if evaluate is None:
             from supermimic.cli.evaluate import evaluate
-        result = evaluate(checkpoint, data_root, output / "evaluation", profile="both")
+        inputs = {name: value for name, value in dict(motion_file=motion_file, robot_urdf=robot_urdf, robot_usd=robot_usd).items() if value is not None}
+        if robot != "g1" or inputs:
+            inputs["robot"] = robot
+        result = evaluate(checkpoint, data_root, output / "evaluation", profile="both", **inputs)
         write_json(output / "result.json", result)
         record("complete")
         return state
@@ -105,8 +112,11 @@ def run_queue(
         raise
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--robot", default="g1")
+    for name in ("motion-file", "robot-urdf", "robot-usd"):
+        parser.add_argument("--" + name, type=Path)
     parser.add_argument("--wait-run", type=Path, required=True)
     parser.add_argument("--expected-training-revision", required=True)
     parser.add_argument("--source-revision", required=True)
@@ -120,4 +130,4 @@ def main():
         help="Maximum waiting time in seconds",
     )
     parser.add_argument("--poll", type=float, default=60, help="Polling interval in seconds")
-    print(json.dumps(run_queue(**vars(parser.parse_args())), indent=2))
+    print(json.dumps(run_queue(**vars(parser.parse_args(argv))), indent=2))

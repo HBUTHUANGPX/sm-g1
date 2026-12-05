@@ -6,13 +6,12 @@ import hashlib
 import json
 import os
 import pstats
-import runpy
 import sys
 import time
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
-from supermimic.runtime.paths import training_entry
+from supermimic.cli import train as training_cli
 
 
 class BenchmarkComplete(Exception):
@@ -209,6 +208,10 @@ def audit(
     data_root,
     output,
     *,
+    robot=None,
+    motion_file=None,
+    robot_urdf=None,
+    robot_usd=None,
     target="training",
     iterations=5,
     steps=256,
@@ -245,20 +248,21 @@ def audit(
     output = Path(output).resolve()
     output.mkdir(parents=True, exist_ok=False)
     saved = torch.load(checkpoint, map_location="cpu", weights_only=False)
-    if saved.get("format") != "supermimic-g1-v1":
-        raise ValueError("Expected ManagerBased G1 checkpoint")
+    robot = robot or saved["config"]["robot_name"]
+    if saved.get("format") != "supermimic-" + robot.replace("_", "-") + "-v1":
+        raise ValueError("Expected ManagerBased checkpoint")
     start_iteration = saved["iteration"]
     config = saved["config"]
     del saved
-    from supermimic.robots.g1.kinematics import G1Kinematics
+    from supermimic.core.kinematics_execution import RobotKinematics
 
-    original_fk = G1Kinematics.forward
+    original_fk = RobotKinematics.forward
     from supermimic.envs.manager_based import SuperMimicRLEnv
 
     state_checks = 0
-    from supermimic.envs.evaluation import G1EvaluationEnv
+    from supermimic.envs.evaluation import TrackingEvaluationEnv
 
-    original_state = G1EvaluationEnv.state
+    original_state = TrackingEvaluationEnv.state
     if verify_state_cache:
 
         def checked_state(env):
@@ -300,7 +304,9 @@ def audit(
             )
 
     command = [
-        str(training_entry()),
+        "supermimic train",
+        "--robot",
+        robot,
         "--mode",
         "train" if target == "training" else "evaluate",
         "--resume",
@@ -310,6 +316,9 @@ def audit(
         "--log-dir",
         str(output / "run"),
     ]
+    for name, value in (("motion-file", motion_file), ("robot-urdf", robot_urdf), ("robot-usd", robot_usd)):
+        if value is not None:
+            command += ["--" + name, str(value)]
     if target == "training":
         from supermimic.learning.runners.model_based_runner import ModelBasedRunner
 
@@ -380,15 +389,15 @@ def audit(
         # restoration scope. Import failures must not leak patches to callers.
         sys.argv = command
         if target == "training" and kinematics == "batched":
-            G1Kinematics.forward = G1Kinematics.forward_fast
+            RobotKinematics.forward = RobotKinematics.forward_fast
         if target == "training":
             ModelBasedRunner.train = train
         else:
             evaluation.evaluate_tracking = evaluate
         if verify_state_cache:
-            G1EvaluationEnv.state = checked_state
+            TrackingEvaluationEnv.state = checked_state
         try:
-            runpy.run_path(command[0], run_name="__main__")
+            training_cli.main(command[1:])
         except BenchmarkComplete:
             pass
     except BaseException as exc:
@@ -396,8 +405,8 @@ def audit(
         raise
     finally:
         sys.argv = old_argv
-        G1EvaluationEnv.state = original_state
-        G1Kinematics.forward = original_fk
+        TrackingEvaluationEnv.state = original_state
+        RobotKinematics.forward = original_fk
         if target == "training":
             ModelBasedRunner.train = original_train
         else:
@@ -458,10 +467,13 @@ def audit(
     return result
 
 
-def main():
+def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     for name in ("checkpoint", "data-root", "output"):
         p.add_argument("--" + name, type=Path, required=True)
+    p.add_argument("--robot")
+    for name in ("motion-file", "robot-urdf", "robot-usd"):
+        p.add_argument("--" + name, type=Path)
     p.add_argument("--target", choices=["training", "evaluation"], default="training")
     p.add_argument("--iterations", type=int, default=5)
     p.add_argument("--steps", type=int, default=256)
@@ -473,4 +485,4 @@ def main():
     p.add_argument("--verify-state-cache", action="store_true")
     p.add_argument("--verify-training-health", action="store_true")
     p.add_argument("--profile", choices=["strict", "full_clean"], default="full_clean")
-    audit(**vars(p.parse_args()))
+    audit(**vars(p.parse_args(argv)))

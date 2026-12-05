@@ -1,6 +1,8 @@
 """SuperMimic actuator handling for zero-time Manager reset writes."""
 
-from isaaclab.actuators import DelayedPDActuator, DelayedPDActuatorCfg, IdealPDActuator
+from isaaclab.actuators import DelayedPDActuator as IsaacDelayedPDActuator
+from isaaclab.actuators import DelayedPDActuatorCfg as IsaacDelayedPDActuatorCfg
+from isaaclab.actuators import IdealPDActuator
 from isaaclab.utils.configclass import configclass
 
 from supermimic.envs.actuators.actuator_delay_buffer import ActuatorDelayBuffer
@@ -25,7 +27,7 @@ class SuperMimicDelayedPDActuator(DelayedTorqueSpeedPDActuator):
         return super().compute(control_action, joint_pos, joint_vel)
 
 
-class ResetSafeDelayedPDActuator(DelayedPDActuator):
+class DelayedPDActuator(IsaacDelayedPDActuator):
     """Original delay/reset contract with static effort limits, without a TN curve."""
 
     reset_sync_only = False
@@ -45,11 +47,7 @@ class ResetSafeDelayedPDActuator(DelayedPDActuator):
 
 
 @configclass
-class ResetSafeDelayedPDActuatorCfg(DelayedPDActuatorCfg):
-    class_type: type = ResetSafeDelayedPDActuator
+class DelayedPDActuatorCfg(IsaacDelayedPDActuatorCfg):
+    class_type: type = DelayedPDActuator
     min_delay: int = 0
     max_delay: int = 4
-
-
-G1DelayedPDActuator = ResetSafeDelayedPDActuator
-G1DelayedPDActuatorCfg = ResetSafeDelayedPDActuatorCfg

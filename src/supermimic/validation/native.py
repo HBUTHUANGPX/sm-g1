@@ -165,7 +165,7 @@ def check_environment(env):
 def check_recovery_environment(env, *, require_self_contacts=False, expected_armature=None):
     """Exercise real reset geometry, delayed physics and the original hazard manager."""
     from supermimic.core.recovery import PROTECTION_STEPS
-    from supermimic.envs.actuators.delayed_pd import G1DelayedPDActuator
+    from supermimic.envs.actuators.delayed_pd import DelayedPDActuator
     from supermimic.envs.manager_based import SuperMimicTerminationManager
 
     assert env.N >= 32, "Recovery check needs at least 32 environments"
@@ -173,7 +173,7 @@ def check_recovery_environment(env, *, require_self_contacts=False, expected_arm
     assert isinstance(managed.termination_manager, SuperMimicTerminationManager)
     command = managed.command_manager.get_term("motion")
     actuators = list(managed.scene["robot"].actuators.values())
-    delayed = all(isinstance(a, G1DelayedPDActuator) for a in actuators)
+    delayed = all(isinstance(a, DelayedPDActuator) for a in actuators)
     actuator = actuators[0]
     count = 0
     clearance_error = 0.0

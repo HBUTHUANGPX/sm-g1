@@ -4,22 +4,37 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import numpy as np
 import pytest
 import torch
 
 from supermimic.cli import experiment as runner
 
 
+@pytest.mark.parametrize("robot", ["g1", "synthetic"])
 @pytest.mark.parametrize("resume", [False, True])
 @pytest.mark.parametrize(
     "failure",
     [None, "training", "checkpoint", "evaluating", "clip_set", "source_drift"],
 )
-def test_experiment_gate_and_complete_clip_set(tmp_path, monkeypatch, failure, resume):
+def test_experiment_gate_and_complete_clip_set(tmp_path, monkeypatch, failure, resume, robot):
     data = tmp_path / "data/lafan1_g1"
     data.mkdir(parents=True)
-    for i in range(40):
-        (data / f"clip{i}.csv").touch()
+    inputs = {"robot": robot}
+    if robot == "g1":
+        raw = np.zeros((2, 36))
+        raw[:, 6] = 1
+        for i in range(40):
+            np.savetxt(data / f"clip{i}.csv", raw, delimiter=",")
+        names = [f"clip{i}" for i in range(40)]
+    else:
+        from supermimic.robots.synthetic import write_inputs
+
+        paths, urdf, _ = write_inputs(data.parent / "synthetic")
+        usd = data.parent / "synthetic.usda"
+        usd.write_text("#usda 1.0\n")
+        inputs.update(motion_file=urdf.parent / "motions.yaml", robot_urdf=urdf, robot_usd=usd)
+        names = [path.stem for path in paths]
     source = tmp_path / "source"
     source.mkdir()
     tracked = source / "train.py"
@@ -34,10 +49,10 @@ def test_experiment_gate_and_complete_clip_set(tmp_path, monkeypatch, failure, r
     if resume:
         checkpoint = tmp_path / "model_1.pt"
         saved = dict(
-            format="supermimic-g1-v1",
+            format="supermimic-" + robot + "-v1",
             iteration=1,
             config=dict(
-                robot_name="g1",
+                robot_name=robot,
                 recovery_enabled=True,
                 self_collisions=True,
                 actuator_type="delayed_pd",
@@ -70,6 +85,7 @@ def test_experiment_gate_and_complete_clip_set(tmp_path, monkeypatch, failure, r
             else:
                 assert "--resume" not in command
             cfg = dict(
+                robot_name=robot,
                 recovery_enabled=True,
                 self_collisions=True,
                 actuator_type="delayed_pd",
@@ -78,7 +94,7 @@ def test_experiment_gate_and_complete_clip_set(tmp_path, monkeypatch, failure, r
             )
             ck = dict(
                 iteration=2 if failure == "checkpoint" else 3,
-                format="supermimic-g1-v1",
+                format="supermimic-" + robot + "-v1",
                 config=cfg,
                 provenance={"backend": "newton"},
             )
@@ -87,16 +103,16 @@ def test_experiment_gate_and_complete_clip_set(tmp_path, monkeypatch, failure, r
             if failure == "source_drift":
                 tracked.write_text("modified")
         else:
-            rows = [dict(name=f"clip{i}", completed=False) for i in range(39 if failure == "clip_set" else 40)]
+            rows = [dict(name=name, completed=False) for name in (names[:-1] if failure == "clip_set" else names)]
             (out / "perclip.json").write_text(json.dumps({"clips": rows}))
 
     monkeypatch.setattr(runner.subprocess, "run", child)
     if failure:
         with pytest.raises((ValueError, subprocess.CalledProcessError)):
-            runner.run_experiment(data.parent, tmp_path / "run", 64, 3, "0" * 40, **resume_args)
+            runner.run_experiment(data.parent, tmp_path / "run", 64, 3, "0" * 40, **inputs, **resume_args)
     else:
-        result = runner.run_experiment(data.parent, tmp_path / "run", 64, 3, "0" * 40, **resume_args)
-        assert result["phase"] == "complete" and result["evaluated_clips"] == 40 and result["completed_clips"] == 0
+        result = runner.run_experiment(data.parent, tmp_path / "run", 64, 3, "0" * 40, **inputs, **resume_args)
+        assert result["phase"] == "complete" and result["evaluated_clips"] == len(names) and result["completed_clips"] == 0
     if resume:
         lineage = json.loads((tmp_path / "run/experiment.json").read_text())["resume"]
         assert lineage["iteration"] == 1 and lineage["sha256"] == hashlib.sha256(checkpoint.read_bytes()).hexdigest()
@@ -107,7 +123,7 @@ def test_experiment_gate_and_complete_clip_set(tmp_path, monkeypatch, failure, r
         assert status["phase"] == "evaluating_failed"
     tracked.write_text("original")
     with pytest.raises(FileExistsError):
-        runner.run_experiment(data.parent, tmp_path / "run", 64, 3, "0" * 40, **resume_args)
+        runner.run_experiment(data.parent, tmp_path / "run", 64, 3, "0" * 40, **inputs, **resume_args)
 
 
 def test_source_revision_mismatch_is_rejected(tmp_path, monkeypatch):

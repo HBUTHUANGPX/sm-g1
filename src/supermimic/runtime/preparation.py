@@ -15,7 +15,15 @@ def resolve_inputs(args):
     preset = get_robot(args.robot)
     if preset.data_factory is None:
         raise ValueError("This robot requires explicit normalized NPZ/YAML motions and asset paths")
-    return _resolve(preset.data_factory)(args)
+    if getattr(args, "dry_run", False):
+        locations = preset.resources(args.data_root)
+        paths = sorted(locations["normalized_directory"].glob("*.npz"))
+        if not paths:
+            raise ValueError("Prepared normalized motion missing; run train --mode prepare first")
+        urdf, usd = locations["urdf"], locations["usd"]
+    else:
+        paths, urdf, usd = _resolve(preset.data_factory)(args)
+    return paths, Path(args.robot_urdf or urdf), Path(args.robot_usd or usd)
 
 
 def validate_mdp_contract(mdp, motion):

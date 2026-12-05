@@ -2,11 +2,11 @@
 
 from isaaclab.actuators import IdealPDActuator
 
-from supermimic.envs.actuators.delayed_pd import G1DelayedPDActuator
+from supermimic.envs.actuators.delayed_pd import DelayedPDActuator
 from supermimic.envs.joint_delay import JointDelayBuffer, sample_joint_delays
 
 
-class GroupedDelayedPD(G1DelayedPDActuator):
+class GroupedDelayedPD(DelayedPDActuator):
     def __init__(self, cfg, *args, **kwargs):
         super().__init__(cfg, *args, **kwargs)
         for name in ("positions", "velocities", "efforts"):
@@ -50,7 +50,7 @@ def group_delayed_pd_actuators(cfg, *, group_name="delayed_pd_grouped"):
     if len(old) == 1 and next(iter(old.values())).class_type is GroupedDelayedPD:
         return
     if not old or any(
-        a.class_type is not G1DelayedPDActuator or a.joint_names_expr != [name] for name, a in old.items()
+        a.class_type is not DelayedPDActuator or a.joint_names_expr != [name] for name, a in old.items()
     ):
         raise ValueError("Expected one compatible delayed PD actuator per named joint")
     first = next(iter(old.values()))

@@ -20,6 +20,7 @@ def parse_arguments(argv=None):
     selected, _ = bootstrap.parse_known_args(argv)
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--config", type=Path)
+    p.add_argument("--dry-run", action="store_true", help="Validate prepared data and resolved configuration without simulation")
     p.add_argument("--goal-mode", choices=("reference", "state_relative"), default=None)
     p.add_argument("--kinematics-execution", choices=("reference", "batched", "bounded", "lean"), default="reference")
     p.add_argument("--training-execution", choices=("grouped",), default="grouped")
@@ -113,7 +114,8 @@ def main(argv=None):
     from supermimic.robots.registry import get_robot
     from supermimic.runtime.preparation import resolve_inputs
 
-    args.log_dir.mkdir(parents=True, exist_ok=True)
+    if not args.dry_run:
+        args.log_dir.mkdir(parents=True, exist_ok=True)
     paths, urdf, usd = resolve_inputs(args)
     output = paths[0] if args.motion_file else paths[0].parent
     if args.mode == "prepare":
@@ -136,6 +138,11 @@ def main(argv=None):
     execution = run.execution
     if execution.mode == "train" and not args.resume and (args.log_dir / "last.pt").exists():
         raise ValueError("Output already contains a checkpoint; use --resume or a new log directory")
+    if args.dry_run:
+        from supermimic.runtime.preparation import validate_prepared_inputs
+        result = validate_prepared_inputs(args, paths, urdf, usd)
+        print(json.dumps(dict(preflight_passed=True, robot=cfg.robot_name, **result)))
+        return
     from isaaclab.app import launch_simulation
 
     from supermimic.data.motion import MotionLib

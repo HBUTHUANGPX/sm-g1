@@ -116,7 +116,7 @@ import sys
 from supermimic.learning import RunningNorm, WorldModel, RecurrentWorldModel, Policy, DepthPolicy, Critic, HeightCritic
 from supermimic.learning.storage import ReplayBuffer
 from supermimic.learning.trainer import Trainer
-from supermimic.runtime.configuration import build_models, build_g1_models
+from supermimic.runtime.configuration import build_models
 assert not any(k.startswith(("isaaclab", "omni.", "newton")) for k in sys.modules)
 """
     env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))

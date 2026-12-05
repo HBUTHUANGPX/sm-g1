@@ -1,7 +1,7 @@
-"""Convert G1 LAFAN1 retarget CSVs to the original MotionLib NPZ schema.
+"""Convert declared-robot LAFAN1 retarget CSVs to the original MotionLib NPZ schema.
 
 Source: lvhaidong/LAFAN1_Retargeting_Dataset, pinned by the repository downloader.
-CSV: root xyz metres, quaternion xyzw, 29 joint positions radians, at 30 Hz.
+CSV: root xyz metres, quaternion xyzw, ordered state joint positions radians, at 30 Hz.
 NPZ: 50 Hz, quaternion wxyz, world root velocities. Only the root body is stored:
 the original MotionLib recomputes tracked-body quantities through its URDF FK.
 """
@@ -17,15 +17,14 @@ import numpy as np
 import torch
 
 from supermimic.core.rotations import quat_slerp, quat_to_mat, so3_log
-from supermimic.robots.g1.kinematics import G1_JOINT_NAMES
 
 
-def _cache_contract():
+def _cache_contract(spec):
     return json.dumps(
         dict(
-            robot="unitree_g1",
-            joints=G1_JOINT_NAMES,
-            root="pelvis",
+            robot=spec.robot_id,
+            joints=spec.joint_names,
+            root=spec.root_body_name,
             source_fps=30,
             target_fps=50,
             source_quaternion="xyzw",
@@ -36,12 +35,12 @@ def _cache_contract():
     )
 
 
-def convert_clip(source, destination):
+def convert_clip(source, destination, *, spec):
     source, destination = Path(source), Path(destination)
     source_bytes = source.read_bytes()
     raw = np.loadtxt(io.BytesIO(source_bytes), delimiter=",", dtype=np.float64)
-    if raw.ndim != 2 or raw.shape[1] != 36 or raw.shape[0] < 2 or not np.isfinite(raw).all():
-        raise ValueError("Expected finite [T>=2,36] G1 LAFAN1 CSV")
+    if raw.ndim != 2 or raw.shape[1] != 7 + len(spec.joint_names) or raw.shape[0] < 2 or not np.isfinite(raw).all():
+        raise ValueError("Expected finite [T>=2,7+state_joints] retarget CSV")
     data = torch.from_numpy(raw)
     quat = data[:, [6, 3, 4, 5]]
     norm = torch.linalg.vector_norm(quat, dim=-1, keepdim=True)
@@ -69,10 +68,10 @@ def convert_clip(source, destination):
 
     payload = dict(
         fps=np.float32(50),
-        robot_name="unitree_g1",
+        robot_name=spec.robot_id,
         quaternion_order="wxyz",
-        joint_names=np.asarray(G1_JOINT_NAMES),
-        body_names=np.asarray(["pelvis"]),
+        joint_names=np.asarray(spec.joint_names),
+        body_names=np.asarray([spec.root_body_name]),
         joint_pos=array(joints),
         joint_vel=array(joint_velocity),
         body_pos_w=array(pos[:, None]),
@@ -81,7 +80,7 @@ def convert_clip(source, destination):
         body_ang_vel_w=array(omega[:, None]),
         source_sha256=hashlib.sha256(source_bytes).hexdigest(),
         schema_version=np.int32(1),
-        conversion_contract=_cache_contract(),
+        conversion_contract=_cache_contract(spec),
     )
     with tempfile.NamedTemporaryFile(dir=destination.parent, suffix=".npz", delete=False) as stream:
         temporary = Path(stream.name)
@@ -93,7 +92,7 @@ def convert_clip(source, destination):
     return count
 
 
-def ensure_clip(source, destination):
+def ensure_clip(source, destination, *, spec):
     """Return the consumed source digest, refreshing stale or corrupt cache files."""
     source, destination = Path(source), Path(destination)
     digest = hashlib.sha256(source.read_bytes()).hexdigest()
@@ -102,37 +101,35 @@ def ensure_clip(source, destination):
             if (
                 str(cache["source_sha256"]) == digest
                 and int(cache["schema_version"]) == 1
-                and str(cache["robot_name"]) == "unitree_g1"
-                and str(cache["conversion_contract"]) == _cache_contract()
-                and tuple(cache["joint_names"]) == G1_JOINT_NAMES
+                and str(cache["robot_name"]) == spec.robot_id
+                and str(cache["conversion_contract"]) == _cache_contract(spec)
+                and tuple(cache["joint_names"]) == spec.joint_names
                 and str(cache["quaternion_order"]) == "wxyz"
-                and tuple(cache["body_names"]) == ("pelvis",)
+                and tuple(cache["body_names"]) == (spec.root_body_name,)
                 and cache["joint_pos"].ndim == 2
                 and cache["joint_pos"].shape[0] >= 2
             ):
                 from supermimic.data.motion import MotionLib
 
-                MotionLib._validate_fields(cache, str(destination), robot_name="unitree_g1")
+                MotionLib._validate_fields(cache, str(destination), robot_name=spec.robot_id)
                 return digest
     except (OSError, ValueError, KeyError, EOFError, BadZipFile):
         pass
-    convert_clip(source, destination)
+    convert_clip(source, destination, spec=spec)
     with np.load(destination, allow_pickle=False) as cache:
         return str(cache["source_sha256"])
 
 
-def prepare_inputs(args):
-    """Pinned G1 source adapter used by the generic training composition root."""
-    data = args.data_root.resolve()
-    sources = sorted((data / "lafan1_g1").glob("*.csv"))
-    if args.clip_limit:
-        sources = sources[: args.clip_limit]
-    if not sources:
-        raise ValueError("No LAFAN1 G1 CSV files")
-    output = data / "lafan1_manager_npz"
-    paths = []
+def catalog_steps(directory, spec, *, expected_count=None):
+    sources = sorted(Path(directory).glob("*.csv"))
+    if not sources or (expected_count is not None and len(sources) != expected_count):
+        raise ValueError(f"Expected {expected_count or 'nonempty'} retarget CSV clips, found {len(sources)}")
+    lengths = {}
     for source in sources:
-        target = output / (source.stem + ".npz")
-        (convert_clip if args.mode == "prepare" else ensure_clip)(source, target)
-        paths.append(target)
-    return paths, data / "g1_description/g1_29dof_rev_1_0.urdf", data / "g1_usd/g1_29dof/g1_29dof.usda"
+        raw = np.loadtxt(source, delimiter=",", dtype=np.float64)
+        if raw.ndim != 2 or raw.shape[1] != 7 + len(spec.joint_names) or len(raw) < 2 or not np.isfinite(raw).all():
+            raise ValueError(f"Expected finite [T>=2,7+state_joints] retarget CSV: {source.name}")
+        if (np.linalg.norm(raw[:, 3:7], axis=1) < 1e-8).any():
+            raise ValueError(f"Zero root quaternion: {source.name}")
+        lengths[source.stem] = int(np.floor((len(raw) - 1) / 30 / 0.02 + 1e-9))
+    return lengths

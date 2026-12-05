@@ -30,10 +30,10 @@ def runtime_profile(env, profile):
     import torch
 
     from supermimic.core.kinematics import URDFKinematics
-    from supermimic.core.kinematics_execution import FastKinematics
+    from supermimic.core.kinematics_execution import RobotKinematics
 
     method = getattr(env.mdp.kin.forward, "__func__", None)
-    if method is FastKinematics.forward_fast:
+    if method is RobotKinematics.forward_fast:
         kinematics_execution = "batched"
     elif method is URDFKinematics.forward:
         kinematics_execution = "reference"

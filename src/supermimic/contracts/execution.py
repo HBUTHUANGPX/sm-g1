@@ -18,6 +18,8 @@ def _controller_identity(name):
     old = "mimic_baseline.tasks.supermimic.envs."
     pd = old + "actuators.ResetSafeDelayedPDActuator"
     aliases = {
+        "supermimic.envs.actuators.delayed_pd.DelayedPDActuator": pd,
+        "supermimic.envs.actuators.DelayedPDActuator": pd,
         old + "actuators.G1DelayedPDActuator": pd,
         old + "grouped_actuators.GroupedDelayedPD": pd,
         "supermimic.envs.grouped_actuators.GroupedDelayedPD": pd,

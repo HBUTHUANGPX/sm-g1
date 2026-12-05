@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-s = importlib.util.spec_from_file_location("asset_converter", ROOT / "tools/assets/urdf_to_usd.py")
+s = importlib.util.spec_from_file_location("asset_converter", ROOT / "src/supermimic/assets/urdf_to_usd.py")
 module = importlib.util.module_from_spec(s)
 s.loader.exec_module(module)
 

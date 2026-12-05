@@ -3,15 +3,15 @@
 from supermimic.core.kinematics_execution import (
     BatchedKinematics,
     BoundedKinematics,
-    FastKinematics,
     LeanKinematics,
+    RobotKinematics,
 )
 from supermimic.robots.g1.specification import G1_JOINT_NAMES as G1_JOINT_NAMES
 from supermimic.robots.g1.specification import G1_TRACKED_BODY_NAMES as G1_TRACKED_BODY_NAMES
 from supermimic.robots.g1.specification import robot_spec
 
 
-class G1Kinematics(FastKinematics):
+class G1Kinematics(RobotKinematics):
     def __init__(self, urdf_path, device):
         super().__init__(urdf_path, device, spec=robot_spec())
 

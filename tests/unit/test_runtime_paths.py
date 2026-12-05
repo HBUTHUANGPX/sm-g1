@@ -1,49 +1,31 @@
-"""Root discovery must work in releases without historical command wrappers."""
-
-from pathlib import Path
+"""Source/release identity uses package metadata, never robot scripts."""
+import sys
 
 import pytest
 
 from supermimic.runtime import paths
 
-PACKAGE = Path("src/supermimic")
-
 
 def layout(root):
-    module = root / PACKAGE / "runtime/paths.py"
+    module = root / "src/supermimic/runtime/paths.py"
     module.parent.mkdir(parents=True)
     module.touch()
-    entry = root / "scripts/train_g1.py"
-    entry.parent.mkdir()
-    entry.touch()
-    cli = root / PACKAGE / "cli/train.py"
+    (root / "pyproject.toml").touch()
+    cli = root / "src/supermimic/cli/train.py"
     cli.parent.mkdir()
     cli.touch()
     return module
 
 
-def test_release_without_old_cli_resolves_root_and_training_entry(tmp_path, monkeypatch):
+def test_source_root_and_module_command(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "__file__", str(layout(tmp_path)))
     assert paths.project_root() == tmp_path
-    assert paths.training_entry() == tmp_path / "scripts/train_g1.py"
+    assert paths.training_command() == [sys.executable, "-m", "supermimic", "train"]
 
 
-def test_unrelated_nested_scripts_do_not_shadow_release_root(tmp_path, monkeypatch):
-    module = layout(tmp_path)
-    unrelated = module.parent / "scripts/train_g1.py"
-    unrelated.parent.mkdir()
-    unrelated.touch()
-    monkeypatch.setattr(paths, "__file__", str(module))
-    assert paths.project_root() == tmp_path
-
-
-def test_old_wrapper_alone_is_not_a_supported_release(tmp_path, monkeypatch):
+def test_metadata_is_required_for_identity(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    module = layout(tmp_path)
-    (tmp_path / "scripts/train_g1.py").unlink()
-    old = tmp_path / "mimic_baseline/scripts/supermimic/train_g1.py"
-    old.parent.mkdir(parents=True)
-    old.touch()
-    monkeypatch.setattr(paths, "__file__", str(module))
-    with pytest.raises(RuntimeError, match="source checkout or exported G1 release"):
+    monkeypatch.setattr(paths, "__file__", str(layout(tmp_path)))
+    (tmp_path / "pyproject.toml").unlink()
+    with pytest.raises(RuntimeError, match="supermimic release"):
         paths.project_root()

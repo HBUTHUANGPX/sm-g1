@@ -92,7 +92,8 @@ def training_components(
     provenance = provenance or {
         "paper": "SuperMimic, arXiv:2610.28480",
         "reference_commit": "27126bddd74381d164118ef83ee78edb58484a6b",
-        "implementation": "independent RX-P2 package",
+        "implementation": "supermimic",
+        "robot": mdp.kin.spec.robot_id,
     }
     provenance["recovery"] = recovery_provenance(
         mdp.recovery_enabled,

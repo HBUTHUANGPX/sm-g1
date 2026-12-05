@@ -51,5 +51,5 @@ def input_provenance(motion, urdf, usd):
         "motions": motions,
         "assets_sha256": assets,
         "execution_code_sha256": hashlib.sha256(json.dumps(code, sort_keys=True).encode()).hexdigest(),
-        "converter_sha256": code.get("data/lafan1.py"),
+        "converter_sha256": code.get("data/retarget/lafan1.py"),
     }

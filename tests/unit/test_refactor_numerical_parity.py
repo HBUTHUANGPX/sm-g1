@@ -66,13 +66,17 @@ def test_legacy_flat_config_is_a_round_trip_contract():
 
 
 def test_full_size_g1_factory_default_initialization():
-    def snapshot():
+    def snapshot(historical=False):
         cfg = import_module(PREFIX + "learning.config").TrainingConfig(robot_name="g1", device="cpu")
         assert cfg.hist == 10 and cfg.actor_relative_orientation
         torch.manual_seed(37)
-        networks = import_module(PREFIX + "runtime.configuration").build_g1_models(cfg)
+        if historical:
+            networks = import_module(PREFIX + "runtime.configuration").build_g1_models(cfg)
+        else:
+            layout = import_module(PREFIX + "contracts.layouts").TaskLayout(29, tuple(range(29)), 14)
+            networks = import_module(PREFIX + "runtime.configuration").build_models(cfg, layout=layout)
         return ([model.state_dict() for model in networks], torch.get_rng_state())
 
     with frozen_imports():
-        expected = snapshot()
+        expected = snapshot(historical=True)
     assert_nested_equal(expected, snapshot())

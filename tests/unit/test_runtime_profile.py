@@ -1,10 +1,9 @@
 import subprocess
 import sys
-from pathlib import Path
 
 import pytest
 
-from supermimic.cli.profile_runtime import audit, portable_function
+from supermimic.cli.profile import audit, portable_function
 
 
 def test_profile_rejects_unbounded_training_before_creating_outputs(tmp_path):
@@ -25,9 +24,8 @@ def test_profile_function_paths_do_not_publish_machine_locations():
 
 
 def test_profile_cli_help_without_simulator():
-    root = Path(__file__).resolve().parents[2]
     assert "Bounded" in subprocess.check_output(
-        [sys.executable, str(root / "scripts/profile_g1_runtime.py"), "--help"],
+        [sys.executable, "-m", "supermimic", "profile", "--help"],
         text=True,
     )
 
@@ -35,7 +33,7 @@ def test_profile_cli_help_without_simulator():
 def test_state_cache_validation_is_evaluation_only(tmp_path):
     import pytest
 
-    from supermimic.cli.profile_runtime import audit
+    from supermimic.cli.profile import audit
 
     with pytest.raises(ValueError, match="requires evaluation"):
         audit(tmp_path / "missing.pt", tmp_path, tmp_path / "out", target="training", verify_state_cache=True)
@@ -50,7 +48,7 @@ def test_profile_rejects_invalid_measurement_window(tmp_path, warmup):
 
 
 def test_training_window_keeps_original_calls_and_measures_final_save():
-    from supermimic.cli import profile_runtime as module
+    from supermimic.cli import profile as module
 
     assert hasattr(module, "run_training_window"), "Training window hook is missing"
     events = []
@@ -102,7 +100,7 @@ def test_training_window_keeps_original_calls_and_measures_final_save():
 def test_training_window_restores_instance_overrides_after_failure():
     from types import SimpleNamespace
 
-    from supermimic.cli.profile_runtime import run_training_window
+    from supermimic.cli.profile import run_training_window
 
     def collect(count):
         return None
@@ -155,7 +153,7 @@ def test_profile_rejects_invalid_execution_before_creating_outputs(tmp_path, kwa
 def test_allocator_snapshot_records_backend_without_inferring_fragmentation(monkeypatch):
     from types import SimpleNamespace
 
-    from supermimic.cli.profile_runtime import allocator_snapshot
+    from supermimic.cli.profile import allocator_snapshot
 
     monkeypatch.setenv("PYTORCH_ALLOC_CONF", "backend:cudaMallocAsync")
     monkeypatch.setenv("PYTORCH_CUDA_ALLOC_CONF", "unreviewed:value")
@@ -179,7 +177,7 @@ def test_training_health_checks_observe_and_restore():
 
     import torch
 
-    from supermimic.cli.profile_runtime import training_health_checks
+    from supermimic.cli.profile import training_health_checks
 
     class Algorithm:
         _obs_history = None
@@ -222,7 +220,7 @@ def test_training_health_checks_reject_invalid_values_and_restore(bad):
 
     import torch
 
-    from supermimic.cli.profile_runtime import training_health_checks
+    from supermimic.cli.profile import training_health_checks
 
     algorithm = SimpleNamespace(
         _initial_observation_history=lambda h: h["observations"],

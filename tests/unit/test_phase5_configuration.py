@@ -208,7 +208,7 @@ def test_fixed_preflight_restores_saved_policy_and_rejects_unknown_version(tmp_p
 def test_normalized_preflight_uses_saved_actor(tmp_path):
     from test_training_cycle_parity import make_trainer
 
-    from supermimic.cli.evaluate import preflight_normalized
+    from supermimic.cli.evaluate import preflight_inputs
     from supermimic.learning.config.serialization import (
         saved_learning,
     )
@@ -227,7 +227,7 @@ def test_normalized_preflight_uses_saved_actor(tmp_path):
     }
     saved["policy"] = build_policy(saved_learning(saved), layout=fixture.algorithm.mdp.layout).state_dict()
     saved["mdp"] = {"version": 1, "reward": {"w_root_pos": 0}}
-    assert preflight_normalized(
+    assert preflight_inputs(
         saved,
         tmp_path,
         robot="synthetic",
