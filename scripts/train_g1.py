@@ -6,4 +6,7 @@ import os
 import sys
 
 if __name__ == "__main__":
-    os.execv(sys.executable, [sys.executable, "-P", "-c", 'from supermimic.cli.train import main; main()', *sys.argv[1:]])
+    if not sys.flags.safe_path:
+        os.execv(sys.executable, [sys.executable, "-P", "-c", 'from supermimic.cli.train import main; main()', *sys.argv[1:]])
+    from supermimic.cli.train import main
+    main()
