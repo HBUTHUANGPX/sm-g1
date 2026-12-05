@@ -6,13 +6,12 @@ import hashlib
 import json
 import os
 import pstats
-import runpy
 import sys
 import time
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
-from supermimic.runtime.paths import training_entry
+from supermimic.cli import train as training_cli
 
 
 class BenchmarkComplete(Exception):
@@ -300,7 +299,7 @@ def audit(
             )
 
     command = [
-        str(training_entry()),
+        "supermimic train",
         "--mode",
         "train" if target == "training" else "evaluate",
         "--resume",
@@ -388,7 +387,7 @@ def audit(
         if verify_state_cache:
             G1EvaluationEnv.state = checked_state
         try:
-            runpy.run_path(command[0], run_name="__main__")
+            training_cli.main(command[1:])
         except BenchmarkComplete:
             pass
     except BaseException as exc:
@@ -458,7 +457,7 @@ def audit(
     return result
 
 
-def main():
+def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     for name in ("checkpoint", "data-root", "output"):
         p.add_argument("--" + name, type=Path, required=True)
@@ -473,4 +472,4 @@ def main():
     p.add_argument("--verify-state-cache", action="store_true")
     p.add_argument("--verify-training-health", action="store_true")
     p.add_argument("--profile", choices=["strict", "full_clean"], default="full_clean")
-    audit(**vars(p.parse_args()))
+    audit(**vars(p.parse_args(argv)))

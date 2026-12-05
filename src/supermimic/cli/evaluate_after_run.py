@@ -105,7 +105,7 @@ def run_queue(
         raise
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--wait-run", type=Path, required=True)
     parser.add_argument("--expected-training-revision", required=True)
@@ -120,4 +120,4 @@ def main():
         help="Maximum waiting time in seconds",
     )
     parser.add_argument("--poll", type=float, default=60, help="Polling interval in seconds")
-    print(json.dumps(run_queue(**vars(parser.parse_args())), indent=2))
+    print(json.dumps(run_queue(**vars(parser.parse_args(argv))), indent=2))

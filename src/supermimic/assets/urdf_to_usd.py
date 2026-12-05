@@ -9,8 +9,8 @@ import hashlib
 import importlib.metadata
 import json
 import os
-from pathlib import Path
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 
 def _hash(path):
@@ -49,8 +49,8 @@ def prepare_conversion(urdf, output_dir, *, self_collisions=False):
 
 def convert(urdf, output_dir, *, self_collisions=False):
     settings, inputs = prepare_conversion(urdf, output_dir, self_collisions=self_collisions)
-    from pxr import Plug, UsdUtils
     import isaacsim.asset.importer.utils.impl as utils
+    from pxr import Plug, UsdUtils
     Plug.Registry().RegisterPlugins(os.path.join(os.path.dirname(utils.__file__), "schemas"))
     from isaacsim.asset.importer.urdf import URDFImporter, URDFImporterConfig
 
@@ -85,12 +85,12 @@ def convert(urdf, output_dir, *, self_collisions=False):
     return result
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--urdf", required=True, type=Path)
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument("--self-collisions", action="store_true")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     result = convert(args.urdf, args.output_dir, self_collisions=args.self_collisions)
     print(json.dumps({"root_usd": result["root_usd"], "physical_equivalence_validated": False}))
 

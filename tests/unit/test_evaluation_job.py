@@ -123,7 +123,7 @@ def test_job_status_and_unique_outputs(tmp_path, monkeypatch):
 
 def test_help_without_simulator():
     result = subprocess.run(
-        [sys.executable, str(ROOT / "scripts/run_g1_evaluation.py"), "--help"],
+        [sys.executable, "-m", "supermimic", "eval-job", "--help"],
         capture_output=True,
         text=True,
         check=False,

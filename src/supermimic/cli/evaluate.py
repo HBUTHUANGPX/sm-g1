@@ -4,7 +4,6 @@ import argparse
 import hashlib
 import json
 import subprocess
-import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -13,7 +12,7 @@ from types import SimpleNamespace
 
 from supermimic.evaluation.metrics import validate_results as validate_results
 from supermimic.evaluation.profiles import PROFILES, PROTOCOL_VERSION
-from supermimic.runtime.paths import training_entry
+from supermimic.runtime.paths import training_command
 
 _PREFLIGHT_LOCK = threading.Lock()
 
@@ -271,9 +270,7 @@ def evaluate(
     }
     del saved
     command = [
-        sys.executable,
-        "-u",
-        str(training_entry()),
+        *training_command(),
         "--mode",
         "evaluate",
         "--resume",
@@ -350,7 +347,7 @@ def evaluate(
         raise
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--kinematics-execution", choices=("reference", "batched"), default="reference")
     parser.add_argument("--execution", choices=["grouped"], default="grouped")
@@ -369,4 +366,4 @@ def main():
         action="store_true",
         help="Validate checkpoint and data without launching the simulator",
     )
-    print(json.dumps(evaluate(**vars(parser.parse_args())), indent=2))
+    print(json.dumps(evaluate(**vars(parser.parse_args(argv))), indent=2))

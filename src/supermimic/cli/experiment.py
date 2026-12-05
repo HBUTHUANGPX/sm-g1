@@ -4,11 +4,10 @@ import argparse
 import hashlib
 import json
 import subprocess
-import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from supermimic.runtime.paths import project_root, training_entry
+from supermimic.runtime.paths import project_root, training_command
 
 PROJECT_ROOT = None
 
@@ -80,9 +79,8 @@ def run_experiment(data_root, run_dir, num_envs, iterations, source_revision, re
     resume = Path(resume).resolve() if resume is not None else None
     lineage = resume_metadata(resume, num_envs, iterations) if resume else None
     run_dir.mkdir(parents=True, exist_ok=False)
-    entry = training_entry()
     checkpoint = run_dir / "train" / f"model_{iterations}.pt"
-    common = [sys.executable, "-u", str(entry), "--data-root", str(data_root)]
+    common = [*training_command(), "--data-root", str(data_root)]
     train = common + [
         "--mode",
         "train",
@@ -187,7 +185,7 @@ def run_experiment(data_root, run_dir, num_envs, iterations, source_revision, re
         raise
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-root", type=Path, required=True)
     parser.add_argument("--run-dir", type=Path, required=True)
@@ -199,5 +197,5 @@ def main():
         type=Path,
         help="Continue a saved recovery checkpoint to the absolute iteration target",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     print(json.dumps(run_experiment(**vars(args))))

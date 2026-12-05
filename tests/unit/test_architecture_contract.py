@@ -29,13 +29,10 @@ def test_real_package_import_does_not_load_simulator():
     subprocess.run([sys.executable, "-c", code], env=env, check=True)
 
 
-def test_public_and_legacy_cli_help_do_not_launch_simulator():
-    for base in (ROOT / "scripts", ROOT / "mimic_baseline/scripts/supermimic"):
-        for script in ("train_g1", "evaluate_g1", "run_g1_experiment", "export_g1_release"):
-            result = subprocess.run(
-                [sys.executable, str(base / (script + ".py")), "--help"], capture_output=True, text=True, check=True
-            )
-            assert "usage:" in result.stdout
+def test_installed_cli_help_without_simulator():
+    for command in ("train", "evaluate", "experiment", "release"):
+        result = subprocess.run([sys.executable, "-m", "supermimic", command, "--help"], capture_output=True, text=True, check=True)
+        assert "usage:" in result.stdout
 
 
 def test_registered_g1_tasks_use_canonical_manager_environment():

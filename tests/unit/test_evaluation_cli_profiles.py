@@ -159,11 +159,10 @@ def test_batched_kinematics_rejected_for_training_before_simulator(tmp_path):
     import subprocess
     import sys
 
-    root = Path(__file__).resolve().parents[2]
     result = subprocess.run(
         [
             sys.executable,
-            str(root / "scripts/train_g1.py"),
+            "-m", "supermimic", "train",
             "--mode",
             "train",
             "--data-root",
@@ -185,10 +184,9 @@ def test_batched_kinematics_rejected_for_training_before_simulator(tmp_path):
 def test_training_execution_flags_are_mode_checked():
     import subprocess
     import sys
-    from pathlib import Path
 
-    entry = Path(__file__).resolve().parents[2] / "scripts/train_g1.py"
-    common = [sys.executable, str(entry), "--data-root", "missing", "--log-dir", "unused"]
+    entry = ["-m", "supermimic", "train"]
+    common = [sys.executable, *entry, "--data-root", "missing", "--log-dir", "unused"]
     for extra, message in [
         (["--mode", "prepare", "--training-execution", "reference"], "training-execution"),
         (["--mode", "evaluate", "--kinematics-execution", "bounded"], "bounded"),
@@ -202,10 +200,9 @@ def test_training_execution_flags_are_mode_checked():
 def test_bounded_training_flags_are_documented():
     import subprocess
     import sys
-    from pathlib import Path
 
-    entry = Path(__file__).resolve().parents[2] / "scripts/train_g1.py"
-    help_text = subprocess.check_output([sys.executable, str(entry), "--help"], text=True)
+    entry = ["-m", "supermimic", "train"]
+    help_text = subprocess.check_output([sys.executable, *entry, "--help"], text=True)
     assert "--training-execution" in help_text
     assert "--fk-chunk-size" in help_text
     assert "bounded" in help_text

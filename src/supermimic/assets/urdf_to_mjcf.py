@@ -1,17 +1,17 @@
 """Compile the G1 URDF to an MJCF with a free-floating pelvis (same kinematics and inertias)."""
 
 import argparse
-from pathlib import Path
 import os
 import re
 import sys
+from pathlib import Path
 
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-root", type=Path,
-                        default=Path(__file__).resolve().parents[2] / "data" / "g1",
-                        help="Asset directory (default: repository data/g1)")
+                        required=True,
+                        help="Explicit private asset directory")
     return parser.parse_args(argv)
 
 

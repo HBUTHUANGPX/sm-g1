@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
-TOOLS = REPO / "tools" / "assets"
+TOOLS = REPO / "src/supermimic/assets"
 NAMES = ["download_lafan1", "urdf_to_mjcf", "mjcf_to_usd"]
 
 
@@ -28,7 +28,8 @@ def test_data_root_parsing_without_simulator_imports(name, tmp_path):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    assert module.parse_args([]).data_root == REPO / "data" / "g1"
+    with pytest.raises(SystemExit):
+        module.parse_args([])
     assert module.parse_args(["--data-root", str(tmp_path)]).data_root == tmp_path
     assert "supermimic_g1" not in path.read_text()
 

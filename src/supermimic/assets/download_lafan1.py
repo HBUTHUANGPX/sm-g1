@@ -1,9 +1,9 @@
 """Fetch only the G1 LAFAN1 clips, robot description and training ground."""
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 import json
-from pathlib import Path, PurePosixPath
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path, PurePosixPath
 from urllib.request import urlopen
 
 DATASET = "lvhaidong/LAFAN1_Retargeting_Dataset"
@@ -31,8 +31,8 @@ def download(job):
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-root", type=Path,
-                        default=Path(__file__).resolve().parents[2] / "data" / "g1",
-                        help="Asset directory (default: repository data/g1)")
+                        required=True,
+                        help="Explicit private asset directory")
     parser.add_argument("--verify-only", action="store_true", help="Verify existing CSVs against the pinned remote tree; download nothing")
     return parser.parse_args(argv)
 

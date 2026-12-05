@@ -4,7 +4,6 @@ import json
 import os
 import subprocess
 import sys
-from pathlib import Path
 
 import pytest
 import torch
@@ -43,12 +42,11 @@ def test_generic_cli_evaluates_state_relative_checkpoint(tmp_path):
         ),
         checkpoint,
     )
-    root = Path(__file__).resolve().parents[2]
     output = tmp_path / "evaluation"
     result = subprocess.run(
         [
             sys.executable,
-            str(root / "scripts/train_g1.py"),
+            "-m", "supermimic", "train",
             "--mode",
             "evaluate",
             "--data-root",

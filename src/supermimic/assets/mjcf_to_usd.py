@@ -1,22 +1,21 @@
 """Convert the G1 MJCF to USD with the standalone Isaac Sim MJCF importer (no Kit)."""
 import argparse
-from pathlib import Path
 import os
+from pathlib import Path
 
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-root", type=Path,
-                        default=Path(__file__).resolve().parents[2] / "data" / "g1",
-                        help="Asset directory (default: repository data/g1)")
+                        required=True,
+                        help="Explicit private asset directory")
     return parser.parse_args(argv)
 
 
 def main(argv=None):
     args = parse_args(argv)
-    from pxr import Plug
-
     import isaacsim.asset.importer.utils.impl as _iu
+    from pxr import Plug
 
     Plug.Registry().RegisterPlugins(os.path.join(os.path.dirname(_iu.__file__), "schemas"))
     from isaacsim.asset.importer.mjcf import MJCFImporter, MJCFImporterConfig

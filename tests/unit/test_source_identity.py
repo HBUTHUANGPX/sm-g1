@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location("download_lafan1", ROOT / "tools/assets/download_lafan1.py")
+spec = importlib.util.spec_from_file_location("download_lafan1", ROOT / "src/supermimic/assets/download_lafan1.py")
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 

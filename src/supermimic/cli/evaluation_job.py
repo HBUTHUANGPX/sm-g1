@@ -175,7 +175,7 @@ def run_job(
     return output
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--kinematics-execution", choices=("reference", "batched"), default="batched")
     parser.add_argument("--config", required=True, type=Path)
@@ -183,7 +183,7 @@ def main():
     parser.add_argument("--profile", choices=("both", "strict", "full_clean"), default="both")
     parser.add_argument("--execution", choices=("grouped",), default="grouped")
     parser.add_argument("--scheduling", choices=("sequential", "parallel"), default="parallel")
-    run_job(**vars(parser.parse_args()))
+    run_job(**vars(parser.parse_args(argv)))
 
 
 if __name__ == "__main__":
