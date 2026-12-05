@@ -185,13 +185,14 @@ class Checkpointer:
         if self.on_policy_restored is not None:
             self.on_policy_restored(limit)
 
-    def load_weights(self, path: str | os.PathLike[str]) -> None:
+    def load_weights(self, source, *, source_path=None) -> None:
         """Initialize a fresh run without importing optimizer or old motion-catalog state.
 
         Running normalization belongs to the learned network mapping, so its
         buffers accompany the weights. Replay, RNG, samplers and clocks stay new.
         """
-        checkpoint = self.load(path, map_location=self.device)
+        origin = str(Path(source if source_path is None else source_path).resolve())
+        checkpoint = self.load(source, map_location=self.device)
         if checkpoint_mdp(checkpoint) != self.algorithm.mdp.mdp_cfg:
             raise ValueError("Checkpoint mdp configuration differs")
         self.contract_validator(checkpoint, weights_only=True)
@@ -222,7 +223,7 @@ class Checkpointer:
         self.algorithm.load_state_dict(checkpoint, weights_only=True)
         self._restore_action_limit(limit)
         self.provenance["weights_initialization"] = {
-            "checkpoint": str(Path(path).resolve()),
+            "checkpoint": origin,
             "source_iteration": iteration,
             "source_newton_velocity_limits": checkpoint["config"].get("newton_velocity_limits", False),
             "target_newton_velocity_limits": self.config["newton_velocity_limits"],

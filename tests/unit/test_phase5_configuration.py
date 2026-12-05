@@ -174,9 +174,27 @@ def test_production_custom_run_and_checkpoint_reassembly(tmp_path, monkeypatch):
     )
     resumed = resolve_run(args, locations, snapshot)
     fresh_networks = build_models(resumed.runner, layout=mdp.layout)
-    run_train(args, resumed, env, mdp.motion, mdp, *fresh_networks, path, path)
+    from supermimic.learning.utils.checkpoint import Checkpointer
+
+    loaded = Checkpointer.load(target)
+    # A replaced/removed source must not cause a second archive read.
+    target.unlink()
+    run_train(args, resumed, env, mdp.motion, mdp, *fresh_networks, path, path, checkpoint=loaded)
     assert captured[-1].iteration == 2
     assert captured[-1].algorithm.optimizer_steps > runner.algorithm.optimizer_steps
+    initialized_dir = tmp_path / "initialized"
+    args = parse_arguments([
+        "--config", str(path), "--log-dir", str(initialized_dir), "--num-envs", "2",
+        "--iterations", "1", "--init-weights", str(target),
+    ])
+    initialized = resolve_run(
+        args, dict(locations, log_dir=str(initialized_dir)), weights_checkpoint=loaded
+    )
+    networks = build_models(initialized.runner, layout=mdp.layout)
+    run_train(args, initialized, env, mdp.motion, mdp, *networks, path, path, weights_checkpoint=loaded)
+    assert captured[-1].iteration == 1
+    assert captured[-1].checkpointer.provenance["weights_initialization"]["checkpoint"] == str(target.resolve())
+
 
 
 def test_fixed_preflight_restores_saved_policy_and_rejects_unknown_version(tmp_path):

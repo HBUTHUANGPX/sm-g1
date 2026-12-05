@@ -130,9 +130,6 @@ def main(argv=None):
     saved = Checkpointer.load(args.resume, map_location="cpu") if args.resume else None
     weights = Checkpointer.load(args.init_weights, map_location="cpu") if args.init_weights else None
     run = resolve_run(args, locations, saved, weights_checkpoint=weights)
-    del weights
-    if args.mode != "evaluate":
-        del saved
     cfg = run.task
     runner = run.runner
     alg = runner.algorithm
@@ -222,7 +219,10 @@ def main(argv=None):
             if execution.mode == "evaluate":
                 run_evaluate(args, run, managed, env, motion, mdp, policy, kin, saved)
                 return
-            run_train(args, run, env, motion, mdp, wm, policy, critic, urdf, usd)
+            run_train(
+                args, run, env, motion, mdp, wm, policy, critic, urdf, usd,
+                checkpoint=saved, weights_checkpoint=weights,
+            )
 
 
 def run_prepare(args, paths, urdf, usd):
@@ -322,7 +322,7 @@ def run_evaluate(args, run, managed, env, motion, mdp, policy, kin, ck):
     )
 
 
-def run_train(args, run, env, motion, mdp, wm, policy, critic, urdf, usd):
+def run_train(args, run, env, motion, mdp, wm, policy, critic, urdf, usd, *, checkpoint=None, weights_checkpoint=None):
 
     import torch
 
@@ -368,9 +368,9 @@ def run_train(args, run, env, motion, mdp, wm, policy, critic, urdf, usd):
     )
     trainer = ModelBasedRunner(*components)
     if args.resume:
-        trainer.load_checkpoint(args.resume)
+        trainer.load_checkpoint(checkpoint)
     if args.init_weights:
-        trainer.checkpointer.load_weights(args.init_weights)
+        trainer.checkpointer.load_weights(weights_checkpoint, source_path=args.init_weights)
     trainer.train()
     assert trainer.iteration == cfg.iterations
     for model in (wm, policy, critic):
