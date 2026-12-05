@@ -77,15 +77,26 @@ def __getattr__(name: str):
         "motion_end": (".terminations", "motion_end"),
         "time_out": (".terminations", "time_out"),
     }
-    _events = {
-        "randomize_physics_parameters": (".events", "randomize_physics_parameters"),
-    }
-    _curriculum = {
-        "update_motion_bin_returns": (".curriculum", "update_motion_bin_returns"),
-    }
-    all_lazy = {**_actions, **_observations, **_rewards, **_terminations, **_events, **_curriculum}
+    all_lazy = {**_actions, **_observations, **_rewards, **_terminations}
     if name in all_lazy:
         module_suffix, attr = all_lazy[name]
         module = importlib.import_module(module_suffix, package=__name__)
         return getattr(module, attr)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def randomize_physics_parameters(env, env_ids):
+    env.randomization.resample(env_ids)
+    layout = env.mdp.layout
+    fixed = tuple(i for i in range(layout.num_joints) if i not in layout.action_indices)
+    if not fixed:
+        return
+    calibration = env.xi[env_ids, layout.calibration].clone()
+    calibration[:, fixed] = 0.0
+    env.xi[env_ids, layout.calibration] = calibration
+
+
+def update_motion_bin_returns(env, env_ids, command_name="motion"):
+    # Statistics are updated before reset on every rank, never in this callback.
+    cmd = env.command_manager.get_term(command_name)
+    return {"mean_bin_mastery": cmd.mean_bin_mastery(), "reset_frame_mean": cmd.mean_reset_frame()}

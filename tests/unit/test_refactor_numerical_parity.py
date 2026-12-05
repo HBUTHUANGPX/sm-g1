@@ -55,7 +55,7 @@ def test_fixed_seed_initialization_and_forward_backward_snapshot(joints):
 
 
 def test_legacy_flat_config_is_a_round_trip_contract():
-    from supermimic.learning.config import TrainingConfig
+    from tests.helpers.checkpoint_fixtures import HistoricalConfig as TrainingConfig
 
     cfg = TrainingConfig(robot_name="g1", hist=2, goal_frames=3, recovery_enabled=True)
     payload = cfg.as_dict()
@@ -67,14 +67,15 @@ def test_legacy_flat_config_is_a_round_trip_contract():
 
 def test_full_size_g1_factory_default_initialization():
     def snapshot(historical=False):
-        cfg = import_module(PREFIX + "learning.config").TrainingConfig(robot_name="g1", device="cpu")
+        from tests.helpers.checkpoint_fixtures import HistoricalConfig, runner_from_config
+        cfg = (import_module(PREFIX + "learning.config").TrainingConfig if historical else HistoricalConfig)(robot_name="g1", device="cpu")
         assert cfg.hist == 10 and cfg.actor_relative_orientation
         torch.manual_seed(37)
         if historical:
             networks = import_module(PREFIX + "runtime.configuration").build_g1_models(cfg)
         else:
             layout = import_module(PREFIX + "contracts.layouts").TaskLayout(29, tuple(range(29)), 14)
-            networks = import_module(PREFIX + "runtime.configuration").build_models(cfg, layout=layout)
+            networks = import_module(PREFIX + "learning.networks.factory").build_models(runner_from_config(cfg), layout=layout)
         return ([model.state_dict() for model in networks], torch.get_rng_state())
 
     with frozen_imports():

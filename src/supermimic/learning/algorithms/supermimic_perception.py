@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field
 from typing import Any
 
 import torch
@@ -20,7 +20,18 @@ from supermimic.learning.modules.perception import (
     height_scan_orientation,
 )
 from supermimic.learning.modules.perception.losses import cap_decoder_physics_gradients
-from supermimic.learning.utils.tensor import _valid_depth
+
+
+def _valid_depth(depth: torch.Tensor) -> torch.Tensor:
+    """Recover the stereo validity mask from a stored depth frame.
+
+    Invalid pixels are written as a negative sentinel, so a stored frame is
+    self-describing at any range. A distance threshold would not work: the
+    sensor's ``depth_limit`` is 8 m while the actor observation clips to 2 m, so
+    a real surface at 3 m would be indistinguishable from a miss. Storing the
+    mask separately would double the depth traffic through replay.
+    """
+    return depth >= 0.0
 
 
 @dataclass(frozen=True)
@@ -39,10 +50,6 @@ class PerceptionCfg:
     perception_latent_weight: float
     perception_reconstruction_weight: float
     perception_predicted_scan_weight: float
-
-    @classmethod
-    def from_legacy(cls, cfg):
-        return cls(**{column.name: getattr(cfg, column.name) for column in fields(cls)})
 
 
 @dataclass

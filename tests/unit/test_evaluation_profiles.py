@@ -195,7 +195,7 @@ def test_clean_rollout_detects_runtime_faults(tmp_path, fault):
 def test_clean_reports_do_not_label_coverage_as_tracking_completion(tmp_path):
     import json
 
-    from supermimic.evaluation.clean_reporting import (
+    from supermimic.evaluation.reporting import (
         write_clean_results,
     )
 
@@ -221,7 +221,7 @@ def test_clean_reports_do_not_label_coverage_as_tracking_completion(tmp_path):
 def test_progress_does_not_change_rollout_results(tmp_path):
     import json
 
-    from supermimic.evaluation.progress import RolloutProgress
+    from supermimic.evaluation.rollout import RolloutProgress
 
     motion = make_motion(tmp_path)
 

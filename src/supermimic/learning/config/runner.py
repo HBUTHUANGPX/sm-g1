@@ -27,17 +27,6 @@ class RunnerCfg:
 
     _original: dict | None = field(default=None, init=False, repr=False, compare=False)
 
-    @classmethod
-    def from_legacy_config(cls, cfg, *, small_model=False):
-        from supermimic.learning.config.serialization import decode_legacy
-
-        return decode_legacy(cfg, small_model=small_model)
-
-    def to_legacy_dict(self):
-        from supermimic.learning.config.serialization import encode_legacy
-
-        return encode_legacy(self)
-
 
 def _owner(runner, group):
     if group == "optim":

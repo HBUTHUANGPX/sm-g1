@@ -2,10 +2,11 @@ from dataclasses import replace
 
 import pytest
 
+from supermimic.contracts.execution import robot_contract, validate_robot_contract
 from supermimic.contracts.layouts import TaskLayout
-from supermimic.learning.config import TrainingConfig
 from supermimic.robots.registry import get_robot
-from supermimic.runtime.configuration import restore_run_config, robot_contract, validate_robot_contract
+from supermimic.runtime.configuration import restore_run_config
+from tests.helpers.checkpoint_fixtures import HistoricalConfig as TrainingConfig
 
 
 def fixture():

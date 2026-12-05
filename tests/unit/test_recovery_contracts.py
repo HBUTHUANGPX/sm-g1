@@ -5,7 +5,8 @@ import torch
 
 from supermimic.contracts.layouts import TaskLayout
 from supermimic.core.recovery import remaining_protection, sample_tracking_terminations, soft_tracking_hazard
-from supermimic.runtime.configuration import build_models, restore_run_config
+from supermimic.runtime.configuration import restore_run_config
+from tests.helpers.checkpoint_fixtures import build_fixture_models as build_models
 
 
 def test_recovery_networks_and_replay_preserve_g1_dimensions():

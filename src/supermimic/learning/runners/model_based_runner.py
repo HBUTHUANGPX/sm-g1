@@ -41,9 +41,6 @@ class ModelBasedRunner:
         self.step_accumulator = float(snapshot["step_accumulator"])
         return snapshot
 
-    def learn(self, *, refill_replay=True):
-        self.train(refill_replay=refill_replay)
-
     def train(self, *, refill_replay: bool = True) -> None:
         """Run from the current iteration, refilling replay after a resume."""
         if refill_replay:

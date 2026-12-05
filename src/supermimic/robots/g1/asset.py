@@ -8,6 +8,7 @@ The environment and trainer stay in the original project.
 import xml.etree.ElementTree as ET
 
 from supermimic.robots.g1.kinematics import G1_JOINT_NAMES
+from supermimic.robots.g1.specification import configured_spec
 
 
 def make_g1_robot_cfg(usd_path, urdf_path, *, actuator_type="implicit", min_delay=0, max_delay=0, self_collisions=True):
@@ -94,3 +95,33 @@ def configured_asset(cfg):
         max_delay=cfg.max_delay,
         self_collisions=cfg.self_collisions,
     )
+
+
+def flat_env_cfg(**overrides):
+    from supermimic.envs.configs.tracking import TrackingEnvCfg
+
+    spec = configured_spec(None)
+    return TrackingEnvCfg(**{
+        "robot_name": "g1", "action_dim": len(spec.action_joint_names), "torso_body_name": spec.recovery_anchor,
+        "actuator_type": "implicit", "min_delay": 0, "max_delay": 0, **overrides,
+    })
+
+
+def recovery_env_cfg(**overrides):
+    from supermimic.envs.configs.tracking import TrackingEnvCfg
+
+    spec = configured_spec(None)
+    return TrackingEnvCfg(**{
+        "robot_name": "g1", "action_dim": len(spec.action_joint_names), "torso_body_name": spec.recovery_anchor,
+        "actuator_type": "delayed_pd", "min_delay": 0, "max_delay": 4, "recovery_enabled": True, **overrides,
+    })
+
+
+def evaluation_env_cfg(**overrides):
+    from supermimic.envs.evaluation import TrackingEvaluationEnvCfg
+
+    spec = configured_spec(None)
+    return TrackingEvaluationEnvCfg(**{
+        "robot_name": "g1", "action_dim": len(spec.action_joint_names), "torso_body_name": spec.recovery_anchor,
+        "actuator_type": "implicit", "min_delay": 0, "max_delay": 0, **overrides,
+    })

@@ -3,14 +3,14 @@
 from supermimic.data.reference import (
     FixedReference as FixedTargetMotion,
 )
-from supermimic.evaluation.constants import (
+from supermimic.evaluation.metrics import _max_step_reward, _step_metrics, normalized_clip_return
+from supermimic.evaluation.profiles import (
     METRIC_KEYS,
     PUSH_FINAL_DWELL_STEPS,
     PUSH_ROOT_HEIGHT_TOLERANCE,
     PUSH_UPRIGHT_THRESHOLD,
     SUITES,
 )
-from supermimic.evaluation.metrics import _max_step_reward, _step_metrics, normalized_clip_return
 from supermimic.evaluation.reporting import (
     _write_category_csv,
     _write_per_clip_csv,

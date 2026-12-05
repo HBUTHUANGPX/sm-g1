@@ -34,7 +34,9 @@ def resume_metadata(checkpoint, num_envs, target_iteration, robot="g1"):
     """Validate a recovery continuation and bind its input artifact by digest."""
     import torch
 
-    saved = torch.load(checkpoint, map_location="cpu", weights_only=False)
+    from supermimic.learning.utils.checkpoint import Checkpointer
+
+    saved = Checkpointer.load(checkpoint, map_location="cpu")
     cfg = saved.get("config", {})
     if not (
         saved.get("format") == "supermimic-" + robot.replace("_", "-") + "-v1"
@@ -163,7 +165,9 @@ def run_experiment(data_root, run_dir, num_envs, iterations, source_revision, re
             with (run_dir / f"{phase}.log").open("w", encoding="utf-8") as log:
                 subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=True)
             if phase == "training":
-                saved = torch.load(checkpoint, map_location="cpu", weights_only=False)
+                from supermimic.learning.utils.checkpoint import Checkpointer
+
+                saved = Checkpointer.load(checkpoint, map_location="cpu")
                 if saved["iteration"] != iterations or saved["format"] != "supermimic-" + robot.replace("_", "-") + "-v1":
                     raise ValueError("Final checkpoint iteration/format mismatch")
                 cfg = saved["config"]

@@ -18,9 +18,12 @@ class RobotPreset:
     spec_factory: str
     asset_factory: str
     data_factory: str | None = None
-    validation_profile: str = "generic"
+    validation_factory: str | None = None
     resources_factory: str | None = None
     catalog_factory: str | None = None
+
+    def validation_options(self):
+        return _resolve(self.validation_factory)() if self.validation_factory else {}
 
     def resources(self, data_root):
         if self.resources_factory is None:
@@ -69,7 +72,7 @@ _PRESETS["g1"] = RobotPreset(
     _PRESETS["g1"].spec_factory,
     _PRESETS["g1"].asset_factory,
     "supermimic.robots.g1.data:prepare_inputs",
-    validation_profile="g1",
+    validation_factory="supermimic.robots.g1.specification:validation_options",
     resources_factory="supermimic.robots.g1.data:resources",
     catalog_factory="supermimic.robots.g1.data:source_steps",
 )

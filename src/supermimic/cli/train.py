@@ -9,8 +9,9 @@ import json
 import sys
 from contextlib import contextmanager
 from functools import partial
-from importlib import import_module
 from pathlib import Path
+
+from supermimic.learning.utils.checkpoint import Checkpointer
 
 
 def parse_arguments(argv=None):
@@ -126,12 +127,9 @@ def main(argv=None):
     locations = dict(
         device="cuda:0", log_dir=str(args.log_dir), urdf=str(urdf), robot_usd=str(usd), motion_file=str(output)
     )
-    saved = torch.load(args.resume, map_location="cpu", weights_only=False) if args.resume else None
-    weights = torch.load(args.init_weights, map_location="cpu", weights_only=False) if args.init_weights else None
+    saved = Checkpointer.load(args.resume, map_location="cpu") if args.resume else None
+    weights = Checkpointer.load(args.init_weights, map_location="cpu") if args.init_weights else None
     run = resolve_run(args, locations, saved, weights_checkpoint=weights)
-    del weights
-    if args.mode != "evaluate":
-        del saved
     cfg = run.task
     runner = run.runner
     alg = runner.algorithm
@@ -221,7 +219,10 @@ def main(argv=None):
             if execution.mode == "evaluate":
                 run_evaluate(args, run, managed, env, motion, mdp, policy, kin, saved)
                 return
-            run_train(args, run, env, motion, mdp, wm, policy, critic, urdf, usd)
+            run_train(
+                args, run, env, motion, mdp, wm, policy, critic, urdf, usd,
+                checkpoint=saved, weights_checkpoint=weights,
+            )
 
 
 def run_prepare(args, paths, urdf, usd):
@@ -232,15 +233,13 @@ def run_prepare(args, paths, urdf, usd):
 
 def run_check(args, cfg, env):
 
+    from supermimic.envs.diagnostics import check_environment, check_recovery_environment
     from supermimic.robots.registry import get_robot
 
-    profile = get_robot(cfg.robot_name).validation_profile
-    module = "g1" if profile == "g1" else "native"
-    checks = import_module("supermimic.validation." + module)
-    check_environment = checks.check_environment
-    check_recovery_environment = checks.check_recovery_environment
-
-    result = check_recovery_environment(env) if cfg.recovery_enabled else check_environment(env)
+    result = (
+        check_recovery_environment(env, **get_robot(cfg.robot_name).validation_options())
+        if cfg.recovery_enabled else check_environment(env)
+    )
     (args.log_dir / "environment.json").write_text(json.dumps(result, indent=2))
     print(json.dumps(result))
 
@@ -276,7 +275,7 @@ def run_evaluate(args, run, managed, env, motion, mdp, policy, kin, ck):
     )
 
     audit = runtime_profile(managed, run.execution.evaluation_profile)
-    from supermimic.evaluation.progress import (
+    from supermimic.evaluation.rollout import (
         RolloutProgress,
     )
 
@@ -295,7 +294,7 @@ def run_evaluate(args, run, managed, env, motion, mdp, policy, kin, ck):
     audit["after_rollout"] = runtime_profile(managed, run.execution.evaluation_profile)
     (args.log_dir / "runtime_profile.json").write_text(json.dumps(audit, indent=2), encoding="utf-8")
     if run.execution.evaluation_profile == "full_clean":
-        from supermimic.evaluation.clean_reporting import (
+        from supermimic.evaluation.reporting import (
             write_clean_results,
         )
 
@@ -323,7 +322,7 @@ def run_evaluate(args, run, managed, env, motion, mdp, policy, kin, ck):
     )
 
 
-def run_train(args, run, env, motion, mdp, wm, policy, critic, urdf, usd):
+def run_train(args, run, env, motion, mdp, wm, policy, critic, urdf, usd, *, checkpoint=None, weights_checkpoint=None):
 
     import torch
 
@@ -369,9 +368,9 @@ def run_train(args, run, env, motion, mdp, wm, policy, critic, urdf, usd):
     )
     trainer = ModelBasedRunner(*components)
     if args.resume:
-        trainer.load_checkpoint(args.resume)
+        trainer.load_checkpoint(checkpoint)
     if args.init_weights:
-        trainer.checkpointer.load_weights(args.init_weights)
+        trainer.checkpointer.load_weights(weights_checkpoint, source_path=args.init_weights)
     trainer.train()
     assert trainer.iteration == cfg.iterations
     for model in (wm, policy, critic):

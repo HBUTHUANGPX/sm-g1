@@ -2,8 +2,8 @@
 
 The supported real-robot morphology is G1 through the original ManagerBased
 environment and Trainer, with proprioception and all 40 LAFAN1 clips. Existing
-G1 commands, learning algorithm, recovery settings and execution defaults remain
-unchanged. Checkpoints retain their format and add ordered execution/control
+G1 learning algorithm, recovery settings and execution defaults remain unchanged.
+Commands use the installed `supermimic` CLI. Checkpoints retain their format and add ordered execution/control
 metadata; see [robot onboarding](robot-onboarding.md).
 
 ## Retired incomplete environment
@@ -18,12 +18,13 @@ original ManagerBased lifecycle.
 
 ## Retained interfaces
 
-- `env_managed` and the four old CLI paths remain compatible. Other root module
-  aliases are retired after migrating CPU/GPU tests to canonical imports.
-- RX-P2 flat ManagerBased configuration remains a compatibility surface. Its
-  presence does not claim a runnable public RX-P2 asset bundle.
-- `G1Kinematics` reuses the original URDF kinematics implementation. Its RX-P2
-  class name is not grounds for deletion.
+- Historical script wrappers and the `env_managed` import are retired. Use
+  `supermimic train/evaluate/eval-job/experiment/profile/release/assets` and canonical
+  imports under `supermimic`.
+- RX-P2 uses the registered preset plus shared tracking configuration; its presence
+  does not claim a runnable public RX-P2 asset bundle.
+- `RobotKinematics` preserves the original URDF kinematics mathematics; G1/RX-P2
+  descriptions supply their own ordered contracts.
 - Perception configuration fields and shared model/trainer helpers remain to
   preserve serialization and imports. G1 entry points enforce proprioception.
 - Reference, grouped, lean and bounded implementations remain regression and
@@ -41,8 +42,7 @@ No missing private implementation is imported into the public repository.
 ## Module ownership
 
 Independent joint delay primitives live in `envs/joint_delay.py`, shared by
-training and evaluation. The previous `evaluation.joint_delay` location only
-reexports the same objects. Native actuator batching remains in
+training and evaluation. The previous `evaluation.joint_delay` forwarding location is retired. Native actuator batching remains in
 `envs/grouped_actuators.py`; the evaluation wrapper retains its evaluation guard.
 
 ## TrackingSim retirement
@@ -53,28 +53,17 @@ training/evaluation paths. This deliberately removes those two historical import
 paths; it does not replace them with a misleading alias to a different API.
 Source and fingerprints are retained at `4db3dfc5be379c256def9e3098fd11a6305e6797`
 and in the historical manifest's retired-contract section. Historical experiments can use
-that revision. `env_managed.py` continues to resolve to the original ManagerBased
-environment. The four old CLI wrappers remain; other root aliases are retired as described below.
-
-Root discovery now uses the canonical `scripts/train_g1.py` plus source CLI,
-not the compatibility wrapper. Current operating examples use `scripts/`.
-This removes a hidden dependency without breaking external users of old scripts.
+that revision. `env_managed.py`, obsolete G1 config/trainer forwarding modules,
+the old module map and script wrappers are retired.
 
 ## Canonical Python imports
 
-The package root now contains only `__init__.py` and the required
-`env_managed.py` alias. The 32 other forwarding modules (including eight files
-under the old root `mdp/`) are removed. Existing code using these imports must
-switch to canonical modules; the historical map in `.github/g1-module-map.json`
-provides the replacements. The map also supports canonical import checks. The retired paths have no dynamic import shim.
-
-Examples: `training` → `learning.trainer`, `buffer` → `learning.storage`,
-`g1` → `robots.g1.kinematics`, `g1_env` → `envs.configs.g1`, and
-`mdp.actions` → `envs.mdp.actions`. Production code already uses canonical
-imports; remaining CPU/GPU test imports and the action test's file loader have
-been migrated. Supported checkpoints store tensor state dictionaries and plain
-configuration, not pickled environment/Trainer instances. Arbitrary external
-pickles of retired module objects are not promised compatible.
+Use `supermimic.envs.manager_based`, `supermimic.envs.configs.tracking`,
+`supermimic.learning.runners`, `supermimic.robots` and the other owning packages.
+Checkpoint loading uses `Checkpointer.load`; historical plain-data formats and
+controller identities are migrated once in `learning/utils/migrations.py`.
+Supported checkpoints store tensor state dictionaries and plain configuration.
+Arbitrary external pickles of retired module objects are not promised compatible.
 
 ## Native integration support (updated 2026-12-03)
 

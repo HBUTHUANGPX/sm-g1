@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from supermimic.cli import evaluation_job as job
-from supermimic.evaluation.report import build_report
+from supermimic.evaluation.reporting import build_report
 
 ROOT = Path(__file__).resolve().parents[2]
 

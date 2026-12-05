@@ -2,9 +2,10 @@ from types import SimpleNamespace
 
 import pytest
 
+from supermimic.contracts.execution import robot_contract, validate_robot_contract
 from supermimic.contracts.layouts import TaskLayout
 from supermimic.robots.registry import get_robot
-from supermimic.runtime.configuration import build_models, robot_contract, validate_robot_contract
+from tests.helpers.checkpoint_fixtures import build_fixture_models as build_models
 
 
 def test_checkpoint_rejects_same_width_different_order():
@@ -24,7 +25,9 @@ def test_checkpoint_rejects_same_width_different_order():
 def test_legacy_g1_checkpoint_has_explicit_schema_boundary():
     spec = get_robot("g1").specification()
     layout = TaskLayout(29, tuple(range(29)), 14)
-    ck = {"format": "supermimic-g1-v1", "config": {"robot_name": "g1"}}
+    from supermimic.learning.utils.checkpoint import Checkpointer
+
+    ck = Checkpointer.load({"format": "supermimic-g1-v1", "config": {"robot_name": "g1"}})
     validate_robot_contract(ck, spec, layout)
     with pytest.raises(ValueError):
         validate_robot_contract(ck, spec, TaskLayout(29, tuple(reversed(range(29))), 14))

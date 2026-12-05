@@ -5,7 +5,7 @@ from test_kinematics import make_urdf
 
 
 def test_benchmark_runs_real_backward_and_reports_every_tensor(tmp_path):
-    from supermimic.validation import training_kinematics
+    from tests.helpers import training_kinematics
 
     report = training_kinematics.benchmark(
         make_urdf(tmp_path),
@@ -49,7 +49,7 @@ def test_benchmark_runs_real_backward_and_reports_every_tensor(tmp_path):
     ],
 )
 def test_benchmark_rejects_unbounded_or_unsupported_arguments(tmp_path, kwargs):
-    from supermimic.validation import training_kinematics
+    from tests.helpers import training_kinematics
 
     with pytest.raises(ValueError):
         training_kinematics.benchmark(make_urdf(tmp_path), **kwargs)

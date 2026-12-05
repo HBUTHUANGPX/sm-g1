@@ -67,3 +67,8 @@ def robot_spec():
 
 def configured_spec(cfg=None):
     return robot_spec()
+
+
+def validation_options():
+    """G1 native recovery acceptance, independent of other robot presets."""
+    return {"require_self_contacts": True, "expected_armature": 0.03}

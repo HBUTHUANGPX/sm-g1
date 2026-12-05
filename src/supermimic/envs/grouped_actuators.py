@@ -7,6 +7,8 @@ from supermimic.envs.joint_delay import JointDelayBuffer, sample_joint_delays
 
 
 class GroupedDelayedPD(DelayedPDActuator):
+    checkpoint_identity = DelayedPDActuator.checkpoint_identity
+
     def __init__(self, cfg, *args, **kwargs):
         super().__init__(cfg, *args, **kwargs)
         for name in ("positions", "velocities", "efforts"):

@@ -25,7 +25,7 @@ def test_canonical_cpu_modules_import_without_simulator():
 def test_real_package_import_does_not_load_simulator():
     env = dict(os.environ)
     env.pop("PYTHONPATH", None)
-    code = 'import sys; from supermimic.learning.trainer import Trainer; assert not any(k.startswith(("isaaclab", "omni.")) for k in sys.modules)'
+    code = 'import sys; from supermimic.learning.runners.model_based_runner import ModelBasedRunner as Trainer; assert not any(k.startswith(("isaaclab", "omni.")) for k in sys.modules)'
     subprocess.run([sys.executable, "-c", code], env=env, check=True)
 
 
@@ -41,7 +41,7 @@ def test_registered_g1_tasks_use_canonical_manager_environment():
     for task in ("SuperMimic-Flat-G1-v0", "SuperMimic-Recovery-G1-v0"):
         spec = gymnasium.spec(task)
         assert spec.entry_point.endswith("envs.manager_based:SuperMimicRLEnv")
-        assert "envs.configs.g1:" in spec.kwargs["env_cfg_entry_point"]
+        assert "robots.g1.asset:" in spec.kwargs["env_cfg_entry_point"]
 
 
 def test_optional_rollout_archive_keeps_original_module_location():
@@ -69,13 +69,13 @@ def test_retired_tracking_sim_is_not_a_public_environment():
 
     assert importlib.util.find_spec(PREFIX + ".env") is None
     assert importlib.util.find_spec(PREFIX + ".envs.legacy") is None
-    assert importlib.util.find_spec(PREFIX + ".env_managed") is not None
+    assert importlib.util.find_spec(PREFIX + ".env_managed") is None
     assert importlib.util.find_spec(PREFIX + ".envs.manager_based") is not None
 
 
 def test_task_root_contains_only_registration_and_required_manager_alias():
     package = ROOT / "src/supermimic"
-    assert {p.name for p in package.glob("*.py")} == {"__init__.py", "__main__.py", "env_managed.py"}
+    assert {p.name for p in package.glob("*.py")} == {"__init__.py", "__main__.py"}
     assert not (package / "mdp").exists()
 
 

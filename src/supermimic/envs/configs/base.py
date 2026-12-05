@@ -167,7 +167,7 @@ class SuperMimicEventCfg:
     # The reset event precedes the command's state write. All pose perturbations
     # belong to that write, so a later write cannot erase an event's noise.
     randomize_physics = EventTermCfg(
-        func=f"{_MDP}.events:randomize_physics_parameters",
+        func=f"{_MDP}:randomize_physics_parameters",
         mode="reset",
     )
 
@@ -176,7 +176,7 @@ class SuperMimicEventCfg:
 class SuperMimicCurriculumCfg:
     # Statistics are updated once per vector step, including ranks with no
     # resets. The reset curriculum reports them; it must not update them again.
-    update_bin_returns = CurriculumTermCfg(func=f"{_MDP}.curriculum:update_motion_bin_returns")
+    update_bin_returns = CurriculumTermCfg(func=f"{_MDP}:update_motion_bin_returns")
 
 
 @configclass

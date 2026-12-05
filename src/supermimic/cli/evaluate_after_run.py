@@ -12,9 +12,9 @@ from supermimic.cli.experiment import write_json
 
 
 def _load_checkpoint(path):
-    import torch
+    from supermimic.learning.utils.checkpoint import Checkpointer
 
-    return torch.load(path, map_location="cpu", weights_only=False)
+    return Checkpointer.load(path, map_location="cpu")
 
 
 def run_queue(

@@ -2,8 +2,6 @@
 
 import re
 
-from supermimic.contracts.execution import _controller_identity
-
 
 def control_signature(env):
     """Nominal controller ABI, resolved by joint name outside every hot path."""
@@ -35,7 +33,7 @@ def control_signature(env):
         values = {}
         cls = getattr(matches[0], "class_type", None)
         kind = f"{cls.__module__}.{cls.__qualname__}" if isinstance(cls, type) else str(cls)
-        values["controller"] = _controller_identity(kind)
+        values["controller"] = cls.__dict__.get("checkpoint_identity", kind) if isinstance(cls, type) else kind
         for key, alternatives in aliases.items():
             value = next(
                 (getattr(matches[0], name) for name in alternatives if getattr(matches[0], name, None) is not None),

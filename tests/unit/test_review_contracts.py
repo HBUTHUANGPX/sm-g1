@@ -4,8 +4,8 @@ from types import SimpleNamespace
 import pytest
 import torch
 
+from supermimic.envs.control_contract import control_signature
 from supermimic.robots.registry import get_robot
-from supermimic.runtime.configuration import control_signature
 
 
 def env_config():
@@ -103,9 +103,9 @@ def test_evaluation_input_identity_tracks_actual_normalized_bytes(tmp_path):
 
 
 def test_full_clean_allows_only_protocol_delay_override():
+    from supermimic.contracts.execution import robot_contract, validate_robot_contract
     from supermimic.contracts.layouts import TaskLayout
-    from supermimic.learning.config import TrainingConfig
-    from supermimic.runtime.configuration import robot_contract, validate_robot_contract
+    from tests.helpers.checkpoint_fixtures import HistoricalConfig as TrainingConfig
 
     env = env_config()
     spec = env.mdp.kin.spec
@@ -149,41 +149,45 @@ def test_evaluation_rejects_same_length_input_change_during_child(tmp_path, monk
     assert not (out / "summary.json").exists()
 
 
-def test_controller_class_aliases_preserve_signature_and_unknown_classes_do_not():
+def test_current_controller_declares_stable_identity_and_unknown_classes_do_not():
     env = env_config()
-    reference = "supermimic.envs.actuators.ResetSafeDelayedPDActuator"
-    grouped = "supermimic.envs.grouped_actuators.GroupedDelayedPD"
+    identity = "mimic_baseline.tasks.supermimic.envs.actuators.ResetSafeDelayedPDActuator"
+    independent = type("Independent", (), {"checkpoint_identity": identity})
+    grouped = type("Grouped", (), {"checkpoint_identity": identity})
     for a in env.cfg.scene.robot.actuators.values():
-        a.class_type = reference
+        a.class_type = independent
     expected = control_signature(env)
     for a in env.cfg.scene.robot.actuators.values():
         a.class_type = grouped
     assert control_signature(env) == expected
     for a in env.cfg.scene.robot.actuators.values():
-        a.class_type = "unrelated.GroupedDelayedPD"
+        a.class_type = type("Unrelated", (grouped,), {})
     assert control_signature(env) != expected
 
 
 def test_historical_grouped_alias_is_compatible_without_weakening_parameters():
+    from supermimic.contracts.execution import robot_contract, validate_robot_contract
     from supermimic.contracts.layouts import TaskLayout
-    from supermimic.learning.config import TrainingConfig
-    from supermimic.runtime.configuration import robot_contract, validate_robot_contract
+    from tests.helpers.checkpoint_fixtures import HistoricalConfig as TrainingConfig
 
     env = env_config()
     spec = env.mdp.kin.spec
     layout = TaskLayout(5, spec.action_indices, 6)
     cfg = TrainingConfig(robot_name="synthetic", newton_velocity_limits=False)
     for a in env.cfg.scene.robot.actuators.values():
-        a.class_type = "supermimic.envs.actuators.ResetSafeDelayedPDActuator"
+        a.class_type = type("Current", (), {"checkpoint_identity": "mimic_baseline.tasks.supermimic.envs.actuators.ResetSafeDelayedPDActuator"})
     actual = control_signature(env)
     saved = copy.deepcopy(actual)
     for row in saved["joint_controller_parameters"]:
         row["controller"] = "supermimic.envs.actuators.DelayedPDActuator"
     ck = {"robot_contract": robot_contract(spec, layout, config=cfg, control=saved)}
     before = copy.deepcopy(ck)
-    validate_robot_contract(ck, spec, layout, config=cfg, control=actual)
+    from supermimic.learning.utils.checkpoint import Checkpointer
+
+    canonical = Checkpointer.load(ck)
+    validate_robot_contract(canonical, spec, layout, config=cfg, control=actual)
     assert ck == before
     changed = copy.deepcopy(actual)
     changed["joint_controller_parameters"][0]["stiffness"] += 1
     with pytest.raises(ValueError, match="Control contract"):
-        validate_robot_contract(ck, spec, layout, config=cfg, control=changed)
+        validate_robot_contract(canonical, spec, layout, config=cfg, control=changed)

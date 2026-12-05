@@ -1,8 +1,7 @@
 # ManagerBased multi-robot source architecture
 
-The active implementation retains the Isaac Lab extension namespace
-`mimic_baseline.tasks.supermimic`. All paths below are relative to
-`mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/`.
+The installed package is `supermimic`; source paths below are relative to
+`src/supermimic/`.
 This reorganization preserves the original ManagerBased lifecycle, learning
 methods, network sizes, checkpoint keys and recovery semantics. It introduces
 no new simulator abstraction or learning backend.
@@ -13,7 +12,7 @@ no new simulator abstraction or learning backend.
 | `core/` | Analytic MDP, rotations, action bounds, recovery math and base kinematics |
 | `data/` | LAFAN1 conversion, motion loading, reference providers and sampling |
 | `robots/g1/`, `robots/rxp2/` | Robot metadata, kinematics and asset configuration |
-| `envs/configs/` | Base and G1 ManagerBased configurations |
+| `envs/configs/` | Shared tracking configurations composed with robot presets |
 | `envs/mdp/` | Native action, command, event, observation, reward and termination terms |
 | `envs/managers.py` | Transition capture and four-group probabilistic termination |
 | `envs/manager_based.py` | Original environment lifecycle and reset behavior |
@@ -24,13 +23,12 @@ no new simulator abstraction or learning backend.
 | `evaluation/` | Rollout execution, tracking metrics and report serialization |
 | `runtime/` | Configuration restoration, runtime checks and release paths |
 | `cli/` | Argument parsing and application composition |
-| `validation/` | Contract-driven native checks plus retained G1-specific assertions |
+| `envs/diagnostics.py` | Installed native checks, parameterized by robot preset |
 
 The model-based runner schedules collection, updates, logging, evaluation and checkpoints.
 Its SuperMimicAlgorithm owns the networks, optimizers, observation history and update counts.
 ReplayBuffer owns the ring and sampling caches. Runtime composition supplies the managed
-environment, ordered robot contract and checkpoint validation callbacks. The original
-Trainer constructor builds these owners for existing callers. The learning API imports on CPU.
+environment, ordered robot contract and checkpoint validation callbacks. Runtime assembles these owners from `RunConfig` and `RunnerCfg`. The learning API imports on CPU.
 
 Dependency direction is CLI → runtime composition → environment/learning/data →
 core math. Simulator APIs belong to robot assets and environment modules. Keep
@@ -44,21 +42,20 @@ at `4727620`. ManagerBased G1 does not delegate its physics loop to either.
 
 ## Commands and compatibility
 
-Use root entry points from the repository or exported release:
+Use installed entry points from the repository or wheel:
 
 ```bash
-python scripts/train_g1.py --help
-python scripts/evaluate_g1.py --help
-python scripts/run_g1_experiment.py --help
-python scripts/export_g1_release.py --help
+supermimic train --help
+supermimic evaluate --help
+supermimic experiment --help
+supermimic release --help
 ```
 
-The previous `mimic_baseline/scripts/supermimic/` command paths remain wrappers.
-Only the explicitly supported `env_managed` import remains as a root alias.
-Other historical leaf imports and the root `mdp/` forwarding directory have
-been retired; import canonical modules under `core`, `data`, `learning`, `robots`,
-`envs`, `runtime` and `validation`. `.github/g1-module-map.json` is a historical
-migration map from previous module paths to canonical import targets. Evaluation remains a package with its established exports.
+Historical script wrappers, `env_managed`, old config/trainer forwarding modules
+and the historical module-map file are retired. Import their canonical owners
+under `supermimic`. Checkpoint migration is isolated in
+`learning/utils/migrations.py` and called by `Checkpointer.load`; execution uses
+structured configuration after that boundary.
 
 Checkpoint format remains `supermimic-g1-v1`. No state-dict key migration is
 required. Configuration restoration still rejects incompatible architecture and
@@ -68,8 +65,8 @@ bitwise continuation of saved simulator state.
 ## All-40 evaluation
 
 ```bash
-python scripts/evaluate_g1.py --checkpoint runs/train/model_3000.pt --data-root data/g1 --output runs/eval-3000 --dry-run
-python scripts/evaluate_g1.py --checkpoint runs/train/model_3000.pt --data-root data/g1 --output runs/eval-3000
+supermimic evaluate --robot g1 --checkpoint runs/train/model_3000.pt --data-root data/g1 --output runs/eval-3000 --dry-run
+supermimic evaluate --robot g1 --checkpoint runs/train/model_3000.pt --data-root data/g1 --output runs/eval-3000
 ```
 
 Use a **new output directory**. Preflight checks all 40 finite 36-column source
@@ -95,7 +92,7 @@ of the command does not imply that the policy completed the motions.
 CPU suite:
 
 ```bash
-uv run --with torch --with pytest --with numpy --with pyyaml --with gymnasium python -m pytest mimic_baseline/tests/g1 -q
+python -m pytest tests/unit tests/robots -q
 python .github/check_repository.py
 ```
 

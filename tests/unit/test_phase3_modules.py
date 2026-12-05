@@ -22,17 +22,15 @@ def test_network_factory_applies_explicit_parameters_to_real_layers():
     from supermimic.learning.config import (
         ActorCfg,
         CriticCfg,
-        TrainingConfig,
+        RunnerCfg,
         WorldModelCfg,
     )
     from supermimic.learning.networks.factory import build_models
     from supermimic.learning.networks.mlp import MLP
 
     layout = TaskLayout(5, (3, 0), 2)
-    world, policy, critic = build_models(
-        TrainingConfig(device="cpu"),
-        layout=layout,
-        small_model=True,
+    cfg = RunnerCfg(
+        device="cpu",
         actor=ActorCfg(
             hidden_dims=(13,),
             z_dim=7,
@@ -46,6 +44,7 @@ def test_network_factory_applies_explicit_parameters_to_real_layers():
             hidden_dims=(9,), activation="elu", layer_norm=False, out_norm_eps=0.05, target_mode="increment"
         ),
     )
+    world, policy, critic = build_models(cfg, layout=layout)
     for net in (policy.encoder, policy.decoder, critic.net, world.net):
         assert isinstance(net, MLP)
     assert policy.encoder[0].out_features == 13 and policy.encoder[-1].out_features == 7

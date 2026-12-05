@@ -3,7 +3,6 @@
 from isaaclab.managers import TerminationManager
 from isaaclab.utils.configclass import configclass
 
-from supermimic.envs.configs.g1 import G1SuperMimicEnvCfg
 from supermimic.envs.configs.tracking import TrackingEnvCfg
 from supermimic.envs.manager_based import SuperMimicRLEnv
 from supermimic.evaluation.profiles import configure_evaluation
@@ -42,15 +41,3 @@ class TrackingEvaluationEnv(SuperMimicRLEnv):
             # Do not just ignore done flags after the simulator has autoreset.
             self.cfg.terminations = {}
             self.termination_manager = TerminationManager({}, self)
-
-
-@configclass
-class G1EvaluationEnvCfg(TrackingEvaluationEnvCfg, G1SuperMimicEnvCfg):
-    robot_name: str = "g1"
-    torso_body_name: str = "torso_link"
-    actuator_type: str = "implicit"
-    max_delay: int = 0
-
-
-# Existing gym registration and public import keep the same implementation.
-G1EvaluationEnv = TrackingEvaluationEnv
