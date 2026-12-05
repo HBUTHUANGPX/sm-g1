@@ -2,26 +2,28 @@
 
 from __future__ import annotations
 
+import json
+import time
 from inspect import getattr_static
+from pathlib import Path
 from typing import Any
 
 import torch
 
-from supermimic.core.action_bounds import ACTION_LIMIT, clip_action
 from supermimic.core.configuration import DEFAULT_MDP_CFG
-from supermimic.core.mdp import flatten_state, unflatten_state
+from supermimic.core.mdp import ACTION_LIMIT, clip_action, flatten_state, unflatten_state
 from supermimic.core.rotations import mat_to_quat
 from supermimic.data.reference import (
     ReferenceBatch,
     ensure_static_reference,
 )
-from supermimic.evaluation.constants import (
+from supermimic.evaluation.metrics import _max_step_reward, _step_metrics, normalized_clip_return
+from supermimic.evaluation.profiles import (
     METRIC_KEYS,
     PUSH_FINAL_DWELL_STEPS,
     PUSH_ROOT_HEIGHT_TOLERANCE,
     PUSH_UPRIGHT_THRESHOLD,
 )
-from supermimic.evaluation.metrics import _max_step_reward, _step_metrics, normalized_clip_return
 from supermimic.evaluation.reporting import motion_category
 
 
@@ -358,3 +360,27 @@ def evaluate_tracking(
     if archive is not None:
         archive_sink.extend(archive.finish([record["steps"] for record in records]))
     return records
+
+
+class RolloutProgress:
+    def __init__(self, output):
+        self.output = Path(output)
+        self.start = time.perf_counter()
+
+    def __call__(self, step, total, active, steps):
+        elapsed = time.perf_counter() - self.start
+        remaining = int(active.sum().item())
+        payload = {
+            "phase": "rollout_complete" if remaining == 0 else "rolling_out",
+            "step": step,
+            "max_steps": total,
+            "active_clips": remaining,
+            "evaluated_transitions": int(steps.sum().item()),
+            "elapsed_seconds": elapsed,
+            "vector_steps_per_second": step / elapsed if elapsed else 0,
+            "eta_upper_seconds": (total - step) * elapsed / step if step else None,
+        }
+        temp = self.output / "progress.tmp"
+        temp.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        temp.replace(self.output / "progress.json")
+        print(json.dumps({"evaluation_progress": payload}), flush=True)

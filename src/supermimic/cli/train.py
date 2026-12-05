@@ -9,7 +9,6 @@ import json
 import sys
 from contextlib import contextmanager
 from functools import partial
-from importlib import import_module
 from pathlib import Path
 
 
@@ -232,15 +231,13 @@ def run_prepare(args, paths, urdf, usd):
 
 def run_check(args, cfg, env):
 
+    from supermimic.envs.diagnostics import check_environment, check_recovery_environment
     from supermimic.robots.registry import get_robot
 
-    profile = get_robot(cfg.robot_name).validation_profile
-    module = "g1" if profile == "g1" else "native"
-    checks = import_module("supermimic.validation." + module)
-    check_environment = checks.check_environment
-    check_recovery_environment = checks.check_recovery_environment
-
-    result = check_recovery_environment(env) if cfg.recovery_enabled else check_environment(env)
+    result = (
+        check_recovery_environment(env, **get_robot(cfg.robot_name).validation_options())
+        if cfg.recovery_enabled else check_environment(env)
+    )
     (args.log_dir / "environment.json").write_text(json.dumps(result, indent=2))
     print(json.dumps(result))
 
@@ -276,7 +273,7 @@ def run_evaluate(args, run, managed, env, motion, mdp, policy, kin, ck):
     )
 
     audit = runtime_profile(managed, run.execution.evaluation_profile)
-    from supermimic.evaluation.progress import (
+    from supermimic.evaluation.rollout import (
         RolloutProgress,
     )
 
@@ -295,7 +292,7 @@ def run_evaluate(args, run, managed, env, motion, mdp, policy, kin, ck):
     audit["after_rollout"] = runtime_profile(managed, run.execution.evaluation_profile)
     (args.log_dir / "runtime_profile.json").write_text(json.dumps(audit, indent=2), encoding="utf-8")
     if run.execution.evaluation_profile == "full_clean":
-        from supermimic.evaluation.clean_reporting import (
+        from supermimic.evaluation.reporting import (
             write_clean_results,
         )
 

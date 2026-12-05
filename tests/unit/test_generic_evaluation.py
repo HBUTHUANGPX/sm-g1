@@ -18,7 +18,7 @@ def test_generic_results_reject_duplicate_names():
 def test_report_denominator_comes_from_catalog():
     from test_evaluation_job import fixtures
 
-    from supermimic.evaluation.report import build_report
+    from supermimic.evaluation.reporting import build_report
 
     results, payloads, identity = fixtures()
     for profile in results:

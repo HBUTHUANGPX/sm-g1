@@ -4,7 +4,7 @@ import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from supermimic.core.action_bounds import ACTION_LIMIT
+from supermimic.core.mdp import ACTION_LIMIT
 
 
 @dataclass(frozen=True)

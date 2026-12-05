@@ -9,11 +9,12 @@ from isaaclab.envs import ManagerBasedRLEnv
 from isaaclab.managers import TerminationTermCfg
 
 from supermimic.assets import ASSET_DIR as ASSET_DIR
-from supermimic.core.action_bounds import ACTION_LIMIT, clip_action
 from supermimic.core.kinematics import RXP2Kinematics as RXP2Kinematics
 from supermimic.core.mdp import (
+    ACTION_LIMIT,
     MDP,
     RewardCfg,
+    clip_action,
     flatten_state,
 )
 from supermimic.data.motion import MotionLib

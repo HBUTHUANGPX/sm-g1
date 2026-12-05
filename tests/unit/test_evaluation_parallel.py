@@ -10,7 +10,7 @@ from test_evaluation_cli_profiles import clean_rows
 from test_evaluation_job import fixtures
 
 from supermimic.cli import evaluate as cli
-from supermimic.evaluation.report import build_report
+from supermimic.evaluation.reporting import build_report
 
 
 @pytest.mark.parametrize("scheduling", ["sequential", "parallel"])

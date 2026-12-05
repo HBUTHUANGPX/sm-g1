@@ -8,8 +8,7 @@ import torch
 from torch import nn
 
 from supermimic.contracts.layouts import TaskLayout
-from supermimic.core.action_bounds import clip_inference_action
-from supermimic.core.mdp import RELATIVE_ORIENTATION_DIM, relative_root_orientation
+from supermimic.core.mdp import RELATIVE_ORIENTATION_DIM, clip_inference_action, relative_root_orientation
 from supermimic.learning.config.networks import ActorCfg
 from supermimic.learning.networks.mlp import MLP, activation_type
 from supermimic.learning.networks.normalization import RunningNorm

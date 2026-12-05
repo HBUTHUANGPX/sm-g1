@@ -8,7 +8,7 @@ from typing import Any
 
 import torch
 
-from supermimic.core.action_bounds import ACTION_LIMIT
+from supermimic.core.mdp import ACTION_LIMIT
 from supermimic.core.mdp_serialization import THRESHOLDS, checkpoint_mdp, mdp_extension
 from supermimic.learning.config.serialization import historical_settings, saved_learning
 from supermimic.learning.modules.perception import (

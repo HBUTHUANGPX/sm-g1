@@ -87,7 +87,7 @@ def run_job(
     kinematics_execution="batched",
 ):
     from supermimic.cli.evaluate import evaluate
-    from supermimic.evaluation.report import write_report
+    from supermimic.evaluation.reporting import write_report
 
     config_path = Path(config).expanduser().resolve()
     settings = json.loads(config_path.read_text())
