@@ -19,7 +19,7 @@ from supermimic.learning.utils.migrations import (
     migrate_checkpoint_payload,
     settings_for_record,
 )
-from supermimic.learning.utils.restore import check_rng, check_tensor, counter
+from supermimic.learning.utils.restore import check_rng, check_tensor, counter, cuda_rng_state
 
 
 def atomic_checkpoint(path: Path, snapshot) -> None:
@@ -41,7 +41,7 @@ class Checkpointer:
         if isinstance(source, CheckpointPayload):
             return source
         payload = source if isinstance(source, Mapping) else torch.load(source, map_location=map_location, weights_only=False)
-        return migrate_checkpoint_payload(payload, device=map_location)
+        return migrate_checkpoint_payload(payload)
 
     def __init__(
         self,
@@ -347,8 +347,8 @@ class Checkpointer:
                 torch.set_rng_state(checkpoint["rng"]["torch"].cpu())
                 if "python" in checkpoint["rng"]:
                     random.setstate(checkpoint["rng"]["python"])
-                if self.device.type == "cuda" and checkpoint["rng"].get("cuda") is not None:
-                    cuda_state = checkpoint["rng"]["cuda"]
+                if self.device.type == "cuda" and ("cuda" in checkpoint["rng"] or "cuda_by_device" in checkpoint["rng"]):
+                    cuda_state = cuda_rng_state(checkpoint["rng"], self.device)
                     torch.cuda.set_rng_state(cuda_state.cpu(), device=self.device)
         # Replay tensors are intentionally not checkpointed; train() refills them.
         return checkpoint

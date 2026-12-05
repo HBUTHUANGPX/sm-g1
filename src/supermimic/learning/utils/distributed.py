@@ -19,6 +19,8 @@ import torch
 import torch.distributed as dist
 import torch.nn as nn
 
+from supermimic.learning.utils.restore import cuda_rng_state
+
 
 def default_lr_scale(world_size: int) -> float:
     """Keep the base learning rate unchanged at every supported rank count."""
@@ -300,8 +302,8 @@ class DistributedContext:
             torch.set_rng_state(cpu_state.cpu())
             if source.get("python") is not None:
                 random.setstate(source["python"])
-            if self.device.type == "cuda" and source.get("cuda") is not None:
-                _restore_cuda_rng(source["cuda"], self.device)
+            if self.device.type == "cuda" and ("cuda" in source or "cuda_by_device" in source):
+                torch.cuda.set_rng_state(cuda_rng_state(source, self.device).cpu(), device=self.device)
             return
 
         seed = _derived_seed(cpu_state, self.rank)
@@ -318,15 +320,6 @@ def _derived_seed(state: torch.Tensor, rank: int) -> int:
     digest.update(state.detach().cpu().numpy().tobytes())
     digest.update(f":ddp-rank:{rank}".encode("ascii"))
     return int.from_bytes(digest.digest()[:8], "little", signed=False)
-
-
-def _restore_cuda_rng(state: Any, device: torch.device) -> None:
-    index = device.index if device.index is not None else torch.cuda.current_device()
-    if isinstance(state, (list, tuple)):
-        if index >= len(state):
-            raise ValueError(f"checkpoint has {len(state)} CUDA RNG states, cannot restore cuda:{index}")
-        state = state[index]
-    torch.cuda.set_rng_state(state.cpu(), device=device)
 
 
 __all__ = [

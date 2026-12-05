@@ -36,3 +36,33 @@ def test_training_assembly_has_no_flat_config_dual_path():
     assert not hasattr(RunnerCfg, "to_legacy_dict")
     assert "legacy" not in inspect.signature(training_components).parameters
     assert "small_model" not in inspect.signature(build_models).parameters
+
+
+def test_cpu_metadata_read_preserves_empty_device_rng():
+    from supermimic.learning.utils.restore import check_rng
+
+    raw = {"config": {}, "rng": {"torch": torch.get_rng_state(), "cuda": []}}
+    loaded = Checkpointer.load(raw)
+    check_rng(loaded, torch.device("cpu"))
+    assert raw["rng"]["cuda"] == []
+
+
+def test_cpu_ingress_defers_device_rng_selection():
+    from supermimic.learning.utils.restore import cuda_rng_state
+
+    states = [torch.tensor([11], dtype=torch.uint8), torch.tensor([22], dtype=torch.uint8)]
+    loaded = Checkpointer.load({"config": {}, "rng": {"cuda": states}})
+    reused = Checkpointer.load(loaded, map_location="cuda:1")
+    assert reused is loaded
+    assert torch.equal(cuda_rng_state(reused["rng"], torch.device("cuda:1")), states[1])
+    assert torch.equal(cuda_rng_state(reused["rng"], torch.device("cuda:0")), states[0])
+
+
+def test_unavailable_device_rng_is_rejected_only_at_restore():
+    import pytest
+
+    from supermimic.learning.utils.restore import cuda_rng_state
+
+    loaded = Checkpointer.load({"config": {}, "rng_by_rank": [{"cuda": []}]})
+    with pytest.raises(ValueError, match="CUDA RNG"):
+        cuda_rng_state(loaded["rng_by_rank"][0], torch.device("cuda:1"))

@@ -11,8 +11,6 @@ from dataclasses import asdict, dataclass, fields, replace
 from types import SimpleNamespace
 from typing import Any
 
-import torch
-
 from supermimic.learning.config.runner import RunnerCfg, _owner, _replace_group, update_learning, validate_learning
 from supermimic.learning.modules.perception import (
     HEIGHT_SCAN_RESOLUTION,
@@ -416,7 +414,7 @@ class CheckpointPayload(dict):
         self.settings = settings
 
 
-def migrate_checkpoint_payload(payload, *, device="cpu"):
+def migrate_checkpoint_payload(payload):
     if not isinstance(payload, Mapping):
         raise ValueError("Expected checkpoint mapping")
     record = payload.get("config", {})
@@ -448,8 +446,6 @@ def migrate_checkpoint_payload(payload, *, device="cpu"):
             execution["control"] = _canonical_control(execution["control"])
         result["robot_contract"] = contract
     # Old single-process writers stored all CUDA generator states as a sequence.
-    target = torch.device(device)
-    index = target.index if target.type == "cuda" and target.index is not None else 0
     for key in ("rng", "rng_by_rank"):
         values = result.get(key)
         if values is None:
@@ -461,9 +457,8 @@ def migrate_checkpoint_payload(payload, *, device="cpu"):
                 state = dict(state)
                 cuda = state.get("cuda")
                 if isinstance(cuda, (list, tuple)):
-                    if index >= len(cuda):
-                        raise ValueError("Checkpoint CUDA RNG device is unavailable")
-                    state["cuda"] = cuda[index]
+                    state["cuda_by_device"] = tuple(cuda)
+                    del state["cuda"]
             normalized.append(state)
         result[key] = normalized if key == "rng_by_rank" and isinstance(values, (list, tuple)) else normalized[0]
     return CheckpointPayload(result, runner, settings)

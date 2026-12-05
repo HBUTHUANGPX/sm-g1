@@ -79,6 +79,17 @@ def check_optimizer(optimizer, snapshot, name):
         raise ValueError(f"Unknown {name} optimizer parameter id")
 
 
+def cuda_rng_state(state, device):
+    """Select canonical per-device state only when the restore device is known."""
+    states = state.get("cuda_by_device")
+    if states is None:
+        return state.get("cuda")
+    index = device.index if device.index is not None else torch.cuda.current_device()
+    if index >= len(states):
+        raise ValueError(f"Checkpoint CUDA RNG device cuda:{index} is unavailable")
+    return states[index]
+
+
 def check_rng(snapshot, device, rank=None):
     """Validate with disposable generators; leave process and device RNG unchanged."""
     states = snapshot.get("rng_by_rank") if rank is not None else None
@@ -97,6 +108,7 @@ def check_rng(snapshot, device, rank=None):
     torch.Generator(device="cpu").set_state(cpu.cpu())
     if "python" in state and (rank is None or state["python"] is not None):
         random.Random(0).setstate(state["python"])
-    cuda = state.get("cuda")
-    if device.type == "cuda" and cuda is not None:
-        torch.Generator(device=device).set_state(cuda.cpu())
+    if device.type == "cuda":
+        cuda = cuda_rng_state(state, device)
+        if cuda is not None:
+            torch.Generator(device=device).set_state(cuda.cpu())
