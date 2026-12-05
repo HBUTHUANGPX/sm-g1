@@ -115,3 +115,17 @@ def test_small_robot_full_evaluation_uses_its_layout(tmp_path, clean):
     assert all(row["joint_rmse"] == 0 for row in rows)
     for row in rows:
         assert row["normalized_return"] == pytest.approx(row["return"] / (0.25 * row["steps"]))
+
+
+def test_parser_catalog_matches_loaded_order_and_provenance(tmp_path):
+    from supermimic.data.motion import MotionParser
+
+    path, kin = fixture(tmp_path)
+    catalog = tmp_path / "motions.yaml"
+    groups = {"motion_group": {"second": [path.name], "first": [path.name]}}
+    selected = MotionParser.select_paths(groups, catalog)
+    assert selected == [str(path), str(path)]
+    catalog.write_text("motion_group:\n  second: [motion.npz]\n  first: [motion.npz]\n")
+    motion = MotionLib.from_yaml(catalog, kin, "cpu")
+    assert list(motion.paths) == selected
+    assert motion.original_clip_len.tolist() == [3, 3]

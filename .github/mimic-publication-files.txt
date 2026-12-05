@@ -179,6 +179,7 @@ tests/unit/test_cli_composition.py
 tests/unit/test_dimensions.py
 tests/unit/test_evaluate_after_run.py
 tests/unit/test_evaluation_actuators.py
+tests/unit/test_evaluation_aggregation.py
 tests/unit/test_evaluation_cli.py
 tests/unit/test_evaluation_cli_profiles.py
 tests/unit/test_evaluation_job.py
@@ -223,6 +224,7 @@ tests/unit/test_shared_joint_delay.py
 tests/unit/test_source_identity.py
 tests/unit/test_synthetic_robot.py
 tests/unit/test_task_configuration.py
+tests/unit/test_torque_speed_curve.py
 tests/unit/test_training_cycle_parity.py
 tests/unit/test_training_kinematics.py
 tests/unit/test_training_kinematics_benchmark.py

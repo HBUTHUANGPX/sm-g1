@@ -29,6 +29,96 @@ class TorqueSpeedCurve:
     torques_nm: tuple[float, ...]
     source_id: str | None = None
 
+    def _validate(self) -> None:
+        if len(self.speeds_rpm) != len(self.torques_nm):
+            raise ValueError("A torque-speed curve must contain the same number of speeds and torques.")
+        if len(self.speeds_rpm) < 2:
+            raise ValueError("A torque-speed curve requires at least two measured points.")
+        samples = (*self.speeds_rpm, *self.torques_nm)
+        if any(not math.isfinite(value) for value in samples):
+            raise ValueError("Torque-speed samples must be finite.")
+        if self.speeds_rpm[0] < 0.0 or any(
+            current >= following for current, following in zip(self.speeds_rpm, self.speeds_rpm[1:])
+        ):
+            raise ValueError("Motor speeds must be non-negative and strictly increasing.")
+        if any(torque < 0.0 for torque in self.torques_nm):
+            raise ValueError("Motor torques must be non-negative.")
+
+    def anchored(self) -> TorqueSpeedCurve:
+        self._validate()
+        if self.speeds_rpm[0] == 0.0:
+            return self
+        return TorqueSpeedCurve(
+            speeds_rpm=(0.0, *self.speeds_rpm),
+            torques_nm=(self.torques_nm[0], *self.torques_nm),
+            source_id=self.source_id,
+        )
+
+    @staticmethod
+    def _pchip_endpoint_slope(
+        adjacent_width: float,
+        next_width: float,
+        adjacent_secant: float,
+        next_secant: float,
+    ) -> float:
+        """Compute a shape-preserving one-sided endpoint derivative."""
+        slope = ((2.0 * adjacent_width + next_width) * adjacent_secant - adjacent_width * next_secant) / (
+            adjacent_width + next_width
+        )
+        if slope * adjacent_secant <= 0.0:
+            return 0.0
+        if adjacent_secant * next_secant < 0.0 and abs(slope) > 3.0 * abs(adjacent_secant):
+            return 3.0 * adjacent_secant
+        return slope
+
+    def _pchip_slopes(self) -> tuple[float, ...]:
+        """Compute Fritsch-Carlson derivatives for piecewise cubic interpolation."""
+        x, y = self.speeds_rpm, self.torques_nm
+        interval_count = len(x) - 1
+        widths = tuple(x[index + 1] - x[index] for index in range(interval_count))
+        secants = tuple((y[index + 1] - y[index]) / widths[index] for index in range(interval_count))
+        if interval_count == 1:
+            return (secants[0], secants[0])
+
+        slopes = [0.0] * len(x)
+        for index in range(1, interval_count):
+            left_secant = secants[index - 1]
+            right_secant = secants[index]
+            if left_secant * right_secant <= 0.0:
+                continue
+            left_width = widths[index - 1]
+            right_width = widths[index]
+            weight_left = 2.0 * right_width + left_width
+            weight_right = right_width + 2.0 * left_width
+            slopes[index] = (weight_left + weight_right) / (weight_left / left_secant + weight_right / right_secant)
+
+        slopes[0] = self._pchip_endpoint_slope(widths[0], widths[1], secants[0], secants[1])
+        slopes[-1] = self._pchip_endpoint_slope(widths[-1], widths[-2], secants[-1], secants[-2])
+        return tuple(slopes)
+
+    def _evaluate_pchip(
+        self,
+        slopes: tuple[float, ...],
+        query: float,
+    ) -> float:
+        x, y = self.speeds_rpm, self.torques_nm
+        interval = min(bisect_right(x, query) - 1, len(x) - 2)
+        width = x[interval + 1] - x[interval]
+        ratio = (query - x[interval]) / width
+        ratio_squared = ratio * ratio
+        ratio_cubed = ratio_squared * ratio
+        return (
+            (2.0 * ratio_cubed - 3.0 * ratio_squared + 1.0) * y[interval]
+            + (ratio_cubed - 2.0 * ratio_squared + ratio) * width * slopes[interval]
+            + (-2.0 * ratio_cubed + 3.0 * ratio_squared) * y[interval + 1]
+            + (ratio_cubed - ratio_squared) * width * slopes[interval + 1]
+        )
+
+    def interpolate(self, speeds_rpm: Sequence[float]) -> tuple[float, ...]:
+        """Sample this anchored curve with the original non-negative PCHIP fit."""
+        slopes = self._pchip_slopes()
+        return tuple(max(0.0, self._evaluate_pchip(slopes, speed)) for speed in speeds_rpm)
+
 
 @dataclass(frozen=True)
 class TorqueSpeedLookup:
@@ -44,93 +134,6 @@ class TorqueSpeedLookup:
     @property
     def zero_speed_torque_nm(self) -> float:
         return self.torque_limits_nm[0]
-
-
-def _validate_curve(curve: TorqueSpeedCurve) -> None:
-    if len(curve.speeds_rpm) != len(curve.torques_nm):
-        raise ValueError("A torque-speed curve must contain the same number of speeds and torques.")
-    if len(curve.speeds_rpm) < 2:
-        raise ValueError("A torque-speed curve requires at least two measured points.")
-    samples = (*curve.speeds_rpm, *curve.torques_nm)
-    if any(not math.isfinite(value) for value in samples):
-        raise ValueError("Torque-speed samples must be finite.")
-    if curve.speeds_rpm[0] < 0.0 or any(
-        current >= following for current, following in zip(curve.speeds_rpm, curve.speeds_rpm[1:])
-    ):
-        raise ValueError("Motor speeds must be non-negative and strictly increasing.")
-    if any(torque < 0.0 for torque in curve.torques_nm):
-        raise ValueError("Motor torques must be non-negative.")
-
-
-def _with_zero_speed_anchor(curve: TorqueSpeedCurve) -> TorqueSpeedCurve:
-    if curve.speeds_rpm[0] == 0.0:
-        return curve
-    return TorqueSpeedCurve(
-        speeds_rpm=(0.0, *curve.speeds_rpm),
-        torques_nm=(curve.torques_nm[0], *curve.torques_nm),
-        source_id=curve.source_id,
-    )
-
-
-def _pchip_endpoint_slope(
-    adjacent_width: float,
-    next_width: float,
-    adjacent_secant: float,
-    next_secant: float,
-) -> float:
-    """Compute a shape-preserving one-sided endpoint derivative."""
-    slope = ((2.0 * adjacent_width + next_width) * adjacent_secant - adjacent_width * next_secant) / (
-        adjacent_width + next_width
-    )
-    if slope * adjacent_secant <= 0.0:
-        return 0.0
-    if adjacent_secant * next_secant < 0.0 and abs(slope) > 3.0 * abs(adjacent_secant):
-        return 3.0 * adjacent_secant
-    return slope
-
-
-def _pchip_slopes(x: tuple[float, ...], y: tuple[float, ...]) -> tuple[float, ...]:
-    """Compute Fritsch-Carlson derivatives for piecewise cubic interpolation."""
-    interval_count = len(x) - 1
-    widths = tuple(x[index + 1] - x[index] for index in range(interval_count))
-    secants = tuple((y[index + 1] - y[index]) / widths[index] for index in range(interval_count))
-    if interval_count == 1:
-        return (secants[0], secants[0])
-
-    slopes = [0.0] * len(x)
-    for index in range(1, interval_count):
-        left_secant = secants[index - 1]
-        right_secant = secants[index]
-        if left_secant * right_secant <= 0.0:
-            continue
-        left_width = widths[index - 1]
-        right_width = widths[index]
-        weight_left = 2.0 * right_width + left_width
-        weight_right = right_width + 2.0 * left_width
-        slopes[index] = (weight_left + weight_right) / (weight_left / left_secant + weight_right / right_secant)
-
-    slopes[0] = _pchip_endpoint_slope(widths[0], widths[1], secants[0], secants[1])
-    slopes[-1] = _pchip_endpoint_slope(widths[-1], widths[-2], secants[-1], secants[-2])
-    return tuple(slopes)
-
-
-def _evaluate_pchip(
-    x: tuple[float, ...],
-    y: tuple[float, ...],
-    slopes: tuple[float, ...],
-    query: float,
-) -> float:
-    interval = min(bisect_right(x, query) - 1, len(x) - 2)
-    width = x[interval + 1] - x[interval]
-    ratio = (query - x[interval]) / width
-    ratio_squared = ratio * ratio
-    ratio_cubed = ratio_squared * ratio
-    return (
-        (2.0 * ratio_cubed - 3.0 * ratio_squared + 1.0) * y[interval]
-        + (ratio_cubed - 2.0 * ratio_squared + ratio) * width * slopes[interval]
-        + (-2.0 * ratio_cubed + 3.0 * ratio_squared) * y[interval + 1]
-        + (ratio_cubed - ratio_squared) * width * slopes[interval + 1]
-    )
 
 
 def build_conservative_torque_speed_lookup(
@@ -151,8 +154,7 @@ def build_conservative_torque_speed_lookup(
 
     anchored_curves = []
     for curve in curves:
-        _validate_curve(curve)
-        anchored_curves.append(_with_zero_speed_anchor(curve))
+        anchored_curves.append(curve.anchored())
 
     common_max_speed = min(curve.speeds_rpm[-1] for curve in anchored_curves)
     step_count = math.floor(common_max_speed / speed_step_rpm + 1.0e-12)
@@ -160,23 +162,7 @@ def build_conservative_torque_speed_lookup(
         raise ValueError("Torque-speed lookup step exceeds the measured speed range.")
     grid = tuple(index * speed_step_rpm for index in range(step_count + 1))
 
-    fitted_curves = []
-    for curve in anchored_curves:
-        slopes = _pchip_slopes(curve.speeds_rpm, curve.torques_nm)
-        fitted_curves.append(
-            tuple(
-                max(
-                    0.0,
-                    _evaluate_pchip(
-                        curve.speeds_rpm,
-                        curve.torques_nm,
-                        slopes,
-                        speed,
-                    ),
-                )
-                for speed in grid
-            )
-        )
+    fitted_curves = [curve.interpolate(grid) for curve in anchored_curves]
 
     conservative_limits = []
     previous_limit = math.inf
