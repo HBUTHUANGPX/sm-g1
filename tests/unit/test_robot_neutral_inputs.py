@@ -36,3 +36,19 @@ def test_synthetic_training_preflight_never_launches_simulator(tmp_path):
     assert checked['preflight_passed'] and checked['robot'] == 'synthetic'
     assert checked['validated_clips'] == len(paths)
     assert not output.exists()
+
+
+def test_synthetic_prepared_defaults_support_read_only_dry_run(tmp_path):
+    from types import SimpleNamespace
+
+    from supermimic.robots.synthetic import write_inputs
+    from supermimic.runtime.preparation import resolve_inputs
+    paths, urdf, _ = write_inputs(tmp_path / "synthetic")
+    usd = urdf.parent / "usd/synthetic_five/synthetic_five.usda"
+    usd.parent.mkdir(parents=True)
+    usd.write_text("#usda 1.0\n")
+    before = {str(p): p.stat().st_mtime_ns for p in tmp_path.rglob("*") if p.is_file()}
+    args = SimpleNamespace(robot="synthetic", data_root=tmp_path, dry_run=True, motion_file=None, robot_urdf=None, robot_usd=None)
+    found, actual_urdf, actual_usd = resolve_inputs(args)
+    assert found == paths and (actual_urdf, actual_usd) == (urdf, usd)
+    assert before == {str(p): p.stat().st_mtime_ns for p in tmp_path.rglob("*") if p.is_file()}

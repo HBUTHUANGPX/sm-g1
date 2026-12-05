@@ -127,6 +127,14 @@ def write_inputs(directory):
     return paths, urdf_path, mjcf_path
 
 
+def resources(data_root):
+    directory = Path(data_root) / "synthetic"
+    return dict(urdf=directory / "synthetic_five.urdf",
+                mjcf=directory / "synthetic_five.xml",
+                usd=directory / "usd/synthetic_five/synthetic_five.usda",
+                normalized_directory=directory)
+
+
 def prepare_inputs(args):
     directory = Path(args.data_root) / "synthetic"
     paths, urdf, mjcf = write_inputs(directory)

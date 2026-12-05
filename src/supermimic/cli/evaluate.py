@@ -90,23 +90,28 @@ def evaluation_input_manifest(data_root, *, robot="g1", motion_file=None, robot_
         if catalog.suffix.lower() != ".npz":
             for path in _select_motion_paths(yaml.safe_load(catalog.read_text()) or {}, catalog):
                 add(path)
-        if not robot_urdf or not robot_usd:
-            raise ValueError("Explicit evaluation data requires URDF and USD")
-        add(robot_urdf)
-        add(robot_usd)
-        # Include referenced USD layers/meshes, not just the tiny root layer.
-        tree(Path(robot_usd).parent)
-        for mesh in __import__("xml.etree.ElementTree", fromlist=["parse"]).parse(robot_urdf).getroot().iter("mesh"):
-            name = mesh.get("filename", "")
-            if name and not name.startswith("package://"):
-                add(Path(robot_urdf).parent / name)
+        locations = {}
     else:
         from supermimic.robots.registry import get_robot
         locations = get_robot(robot).resources(data_root)
-        for path in locations.get("source_directory", Path()).glob("*.csv"):
-            add(path)
-        tree(Path(locations["urdf"]).parent)
-        tree(Path(locations["usd"]).parent)
+        source_directory = locations.get("source_directory")
+        if source_directory is not None:
+            for path in source_directory.glob("*.csv"):
+                add(path)
+    urdf, usd = robot_urdf or locations.get("urdf"), robot_usd or locations.get("usd")
+    if not urdf or not usd:
+        raise ValueError("Evaluation requires URDF and USD asset paths")
+    add(urdf)
+    add(usd)
+    # Include referenced USD layers/meshes, not just the tiny root layer.
+    tree(Path(usd).parent)
+    if motion_file is None and robot_urdf is None:
+        tree(Path(urdf).parent)
+    else:
+        for mesh in __import__("xml.etree.ElementTree", fromlist=["parse"]).parse(urdf).getroot().iter("mesh"):
+            name = mesh.get("filename", "")
+            if name and not name.startswith("package://"):
+                add(Path(urdf).parent / name)
     tree(data_root / "ground")
     hashes = {}
     for path in sorted(files):
@@ -239,22 +244,12 @@ def evaluate(
         execution,
         "--kinematics-execution",
         kinematics_execution,
-        "--evaluation-profile",
-        profile,
     ]
-    if motion_file is not None:
-        command.extend(
-            [
-                "--robot",
-                robot,
-                "--motion-file",
-                str(motion_file),
-                "--robot-urdf",
-                str(robot_urdf),
-                "--robot-usd",
-                str(robot_usd),
-            ]
-        )
+    command += ["--robot", robot]
+    for name, value in (("motion-file", motion_file), ("robot-urdf", robot_urdf), ("robot-usd", robot_usd)):
+        if value is not None:
+            command += ["--" + name, str(value)]
+    command += ["--evaluation-profile", profile]
     if dry_run:
         return {"preflight_passed": True, "command": command, **metadata}
     output.mkdir(parents=True, exist_ok=False)

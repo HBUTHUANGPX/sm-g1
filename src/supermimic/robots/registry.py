@@ -75,7 +75,8 @@ _PRESETS["g1"] = RobotPreset(
 )
 _PRESETS["rx_p2"] = _PRESETS["rxp2"]
 _PRESETS["synthetic"] = RobotPreset(
-    _PREFIX + "synthetic:configured_spec", _PREFIX + "synthetic:configured_asset", _PREFIX + "synthetic:prepare_inputs"
+    _PREFIX + "synthetic:configured_spec", _PREFIX + "synthetic:configured_asset", _PREFIX + "synthetic:prepare_inputs",
+    resources_factory=_PREFIX + "synthetic:resources",
 )
 
 

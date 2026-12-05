@@ -20,8 +20,10 @@ def resolve_inputs(args):
         paths = sorted(locations["normalized_directory"].glob("*.npz"))
         if not paths:
             raise ValueError("Prepared normalized motion missing; run train --mode prepare first")
-        return paths, locations["urdf"], locations["usd"]
-    return _resolve(preset.data_factory)(args)
+        urdf, usd = locations["urdf"], locations["usd"]
+    else:
+        paths, urdf, usd = _resolve(preset.data_factory)(args)
+    return paths, Path(args.robot_urdf or urdf), Path(args.robot_usd or usd)
 
 
 def validate_mdp_contract(mdp, motion):
