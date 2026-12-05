@@ -156,6 +156,7 @@ src/supermimic/runtime/provenance.py
 src/supermimic/runtime/safety.py
 src/supermimic/runtime/training.py
 tests/__init__.py
+tests/conftest.py
 tests/g1_gpu/test_collision_bounds.py
 tests/g1_gpu/test_delay.py
 tests/g1_gpu/test_goal_mode.py
