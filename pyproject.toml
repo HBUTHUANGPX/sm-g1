@@ -34,4 +34,4 @@ ignore = ["E501"]
 ban-relative-imports = "parents"
 
 [tool.setuptools.package-data]
-supermimic = ["LICENSE", "NOTICE"]
+supermimic = ["LICENSE", "NOTICE", "licenses/*.txt"]

@@ -211,3 +211,44 @@ def test_resume_checkpoint_gate(tmp_path, fault):
     torch.save(saved, checkpoint)
     with pytest.raises(ValueError):
         runner.resume_metadata(checkpoint, 2560, 20000)
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="Release creation requires Git")
+def test_release_contains_original_mujoco_warp_license(tmp_path):
+    import tarfile
+
+    from supermimic.cli.release import export_release
+
+    project = Path(__file__).resolve().parents[2]
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    shutil.copy2(project / "pyproject.toml", repo / "pyproject.toml")
+    resource = "src/supermimic/licenses/mujoco-warp-Apache-2.0.txt"
+    # Copy actual package resources/metadata, so a missing packaging declaration
+    # cannot be hidden by a separate test-only release inventory.
+    for name in (
+        "src/supermimic/__init__.py",
+        "src/supermimic/envs/newton_advance.py",
+        "src/supermimic/LICENSE",
+        "src/supermimic/NOTICE",
+        "licenses/mujoco-warp-Apache-2.0.txt",
+        resource,
+    ):
+        source = project / name
+        if source.is_file():
+            destination = repo / name
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, destination)
+    for args in (
+        ["init", "-q"],
+        ["add", "."],
+        ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "fixture"],
+    ):
+        subprocess.run(["git", "-C", str(repo), *args], check=True)
+    output = tmp_path / "release.tar"
+    manifest = export_release(repo, output)
+    expected = "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd"
+    assert resource in manifest["files"]
+    assert manifest["files"][resource] == expected
+    with tarfile.open(output) as archive:
+        assert hashlib.sha256(archive.extractfile(resource).read()).hexdigest() == expected
