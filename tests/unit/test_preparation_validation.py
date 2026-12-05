@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from test_robot_kinematics import fixture
 
-from supermimic.runtime import configuration
+from supermimic.runtime import preparation as configuration
 
 
 def inputs(tmp_path, monkeypatch):

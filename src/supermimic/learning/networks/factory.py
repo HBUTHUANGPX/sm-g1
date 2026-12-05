@@ -1,7 +1,5 @@
 """Construct models in historical world-model, policy, critic RNG order."""
 
-from dataclasses import replace
-
 from supermimic.learning.config.runner import RunnerCfg, validate_learning
 from supermimic.learning.modules.critic import Critic
 from supermimic.learning.modules.policy import Policy
@@ -19,14 +17,7 @@ def _build_policy(cfg, layout):
     return Policy(layout.obs_dim, goal, hist=algorithm.hist, layout=layout, cfg=cfg.actor).to(cfg.device)
 
 
-def build_models(cfg, *, layout, small_model=False, actor=None, critic=None, world_model=None):
-    if not isinstance(cfg, RunnerCfg):
-        cfg = RunnerCfg.from_legacy_config(cfg, small_model=small_model)
-        cfg = replace(
-            cfg, actor=actor or cfg.actor, critic=critic or cfg.critic, world_model=world_model or cfg.world_model
-        )
-    elif small_model or any(item is not None for item in (actor, critic, world_model)):
-        raise ValueError("Set network settings directly on RunnerCfg")
+def build_models(cfg: RunnerCfg, *, layout):
     validate_learning(cfg)
     algorithm = cfg.algorithm
     wm = WorldModel(cfg=cfg.world_model, layout=layout, recovery_enabled=algorithm.recovery_enabled).to(cfg.device)

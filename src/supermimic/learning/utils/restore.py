@@ -3,7 +3,7 @@
 import math
 import operator
 import random
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 
 import torch
 
@@ -99,7 +99,4 @@ def check_rng(snapshot, device, rank=None):
         random.Random(0).setstate(state["python"])
     cuda = state.get("cuda")
     if device.type == "cuda" and cuda is not None:
-        if isinstance(cuda, Sequence):
-            index = device.index if device.index is not None else torch.cuda.current_device()
-            cuda = cuda[index]
         torch.Generator(device=device).set_state(cuda.cpu())

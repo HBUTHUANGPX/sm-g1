@@ -5,8 +5,8 @@ def test_structured_config_exports_and_legacy_round_trip():
     from supermimic.learning.config import (
         ActorCfg,
         RunnerCfg,
-        TrainingConfig,
     )
+    from tests.helpers.checkpoint_fixtures import HistoricalConfig as TrainingConfig
 
     legacy = TrainingConfig(robot_name="g1", hist=2, goal_frames=3, recovery_enabled=True)
     restored = TrainingConfig(**legacy.as_dict())
@@ -14,26 +14,28 @@ def test_structured_config_exports_and_legacy_round_trip():
     assert RunnerCfg().actor == ActorCfg()
 
 
-def test_legacy_config_is_a_compatibility_adapter_not_the_structured_owner():
+def test_legacy_config_is_confined_to_the_checkpoint_boundary():
     import importlib
+    import importlib.util
 
     config = importlib.import_module("supermimic.learning.config")
-    legacy = importlib.import_module("supermimic.learning.config.legacy")
-    assert config.TrainingConfig is legacy.TrainingConfig
+    assert not hasattr(config, "TrainingConfig")
+    assert importlib.util.find_spec("supermimic.learning.config.legacy") is None
     assert config.RunnerCfg.__module__.endswith("config.runner")
 
 
 def test_sparse_legacy_record_is_detached_and_preserves_unknown_fields():
-    from supermimic.learning.config import RunnerCfg
-
     source = {"extra": {"x": [1, 2]}, "wm_batch": 31, "hist": 7}
-    runner = RunnerCfg.from_legacy_config(source, small_model=True)
+    from supermimic.learning.utils.checkpoint import Checkpointer
+    from supermimic.learning.utils.migrations import checkpoint_record
+
+    runner = Checkpointer.load({"config": source, "provenance": {"small_model": True}}).runner_cfg
     assert runner.algorithm.wm_batch_size == 31
     assert runner.critic.hidden_dims == (256, 128)
     assert runner.actor.hidden_dims == runner.world_model.hidden_dims == (64, 64)
-    assert list(runner.to_legacy_dict().items()) == list(source.items())
+    assert list(checkpoint_record(runner).items()) == list(source.items())
     source["extra"]["x"].append(3)
-    assert runner.to_legacy_dict()["extra"] == {"x": [1, 2]}
+    assert checkpoint_record(runner)["extra"] == {"x": [1, 2]}
 
 
 def test_production_custom_run_and_checkpoint_reassembly(tmp_path, monkeypatch):
@@ -184,10 +186,8 @@ def test_fixed_preflight_restores_saved_policy_and_rejects_unknown_version(tmp_p
 
     from supermimic.cli.evaluate import preflight_inputs
     from supermimic.contracts.layouts import TaskLayout
-    from supermimic.learning.config.serialization import (
-        saved_learning,
-    )
     from supermimic.learning.networks.factory import build_policy
+    from tests.helpers.checkpoint_fixtures import saved_learning
 
     checkpoint, data, _ = fixture(tmp_path)
     saved = torch.load(checkpoint, weights_only=False)
@@ -209,11 +209,9 @@ def test_normalized_preflight_uses_saved_actor(tmp_path):
     from test_training_cycle_parity import make_trainer
 
     from supermimic.cli.evaluate import preflight_inputs
-    from supermimic.learning.config.serialization import (
-        saved_learning,
-    )
     from supermimic.learning.networks.factory import build_policy
     from supermimic.robots.synthetic import write_inputs
+    from tests.helpers.checkpoint_fixtures import saved_learning
 
     fixture, _ = make_trainer(tmp_path)
     paths, urdf, usd = write_inputs(tmp_path)
@@ -239,8 +237,8 @@ def test_normalized_preflight_uses_saved_actor(tmp_path):
 
 def test_fresh_and_legacy_newton_defaults(tmp_path):
     from supermimic.cli.train import parse_arguments
-    from supermimic.learning.config import TrainingConfig
     from supermimic.runtime.configuration import resolve_run
+    from tests.helpers.checkpoint_fixtures import HistoricalConfig as TrainingConfig
 
     locations = {"device": "cpu", "log_dir": str(tmp_path)}
     for backend in ("ovphysx", "newton"):
@@ -271,10 +269,8 @@ def test_invalid_native_fields_and_conflicting_checkpoint_fail_before_build(tmp_
     import pytest
 
     from supermimic.cli.train import parse_arguments
-    from supermimic.learning.config.serialization import (
-        saved_learning,
-    )
     from supermimic.runtime.configuration import resolve_run
+    from tests.helpers.checkpoint_fixtures import saved_learning
 
     for groups in (
         {"optim": {"lr": float("nan")}},
@@ -295,11 +291,11 @@ def test_invalid_native_fields_and_conflicting_checkpoint_fail_before_build(tmp_
 
 def test_fresh_default_wire_schema_matches_historical_cli(tmp_path):
     from supermimic.cli.train import parse_arguments
-    from supermimic.learning.config import TrainingConfig
-    from supermimic.learning.config.serialization import (
+    from supermimic.learning.utils.migrations import (
         learning_extension,
     )
     from supermimic.runtime.configuration import resolve_run
+    from tests.helpers.checkpoint_fixtures import HistoricalConfig as TrainingConfig
 
     args = parse_arguments(["--data-root", ".", "--log-dir", str(tmp_path)])
     run = resolve_run(args, {"device": "cpu", "log_dir": str(tmp_path)})
@@ -382,8 +378,8 @@ def test_sparse_assets_survive_explicit_relocation():
 
 
 def test_sparse_controller_uses_historical_defaults():
-    from supermimic.learning.config import TrainingConfig
     from supermimic.runtime.configuration import checkpoint_runtime
+    from tests.helpers.checkpoint_fixtures import HistoricalConfig as TrainingConfig
 
     raw = {"robot_name": "g1"}
     run = checkpoint_runtime({"format": "supermimic-g1-v1", "config": raw}, "cuda:0")
@@ -591,7 +587,7 @@ def test_mdp_preflight_and_weights_only_configuration(tmp_path):
 def test_early_orientation_extensions_obey_flat_checkpoint_contract():
     import pytest
 
-    from supermimic.learning.config.serialization import saved_learning
+    from tests.helpers.checkpoint_fixtures import saved_learning
 
     algorithm = {"actor_relative_orientation": True}
     extension = {"version": 1, "algorithm": algorithm}

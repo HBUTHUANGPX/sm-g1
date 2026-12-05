@@ -14,7 +14,7 @@ import pytest
 import torch
 from test_learning_contracts import PREFIX, assert_nested_equal, frozen_imports
 
-from supermimic.learning.trainer import Trainer
+from supermimic.learning.runners.model_based_runner import ModelBasedRunner as Trainer
 
 
 class TensorTransitionEnv:
@@ -160,7 +160,11 @@ def make_trainer(
     kin = preset.kinematics(urdf, device)
     motion = module("data.motion").MotionLib(paths, kin, device)
     core = module("core.mdp")
-    config_type = module("learning.config").TrainingConfig
+    if historical:
+        config_type = module("learning.config").TrainingConfig
+    else:
+        from tests.helpers.checkpoint_fixtures import HistoricalConfig
+        config_type = HistoricalConfig
     cfg = config_type(
         robot_name=robot,
         device=device,
@@ -193,9 +197,10 @@ def make_trainer(
         **({"mdp_cfg": mdp_cfg} if mdp_cfg is not None else {}),
     )
     env = TensorTransitionEnv(mdp, core.flatten_state)
-    build_models = module("runtime.configuration").build_models
-    if actor is not None:
-        build_models = module("learning.networks.factory").build_models
+    if historical:
+        build_models = module("runtime.configuration").build_models
+    else:
+        from tests.helpers.checkpoint_fixtures import build_fixture_models as build_models
     wm, policy, critic = build_models(
         cfg, layout=mdp.layout, small_model=small_model, **({"actor": actor} if actor else {})
     )
@@ -217,21 +222,51 @@ def make_trainer(
             env,
             sensor_arch,
         )
-    trainer = module("learning.trainer").Trainer(
-        env,
-        buffer,
-        motion,
-        mdp,
-        wm,
-        policy,
-        critic,
-        partial(core.unflatten_state, layout=mdp.layout),
-        partial(core.normalize_xi, layout=mdp.layout),
-        cfg,
-        logger=logger,
-        provenance={"small_model": small_model},
-        **options,
-    )
+    if historical:
+        trainer = module("learning.trainer").Trainer(
+            env,
+            buffer,
+            motion,
+            mdp,
+            wm,
+            policy,
+            critic,
+            partial(core.unflatten_state, layout=mdp.layout),
+            partial(core.normalize_xi, layout=mdp.layout),
+            cfg,
+            logger=logger,
+            provenance={"small_model": small_model},
+            **options,
+        )
+    else:
+        from dataclasses import fields
+
+        from supermimic.learning.algorithms.supermimic_perception import PerceptionCfg
+        from supermimic.learning.runners.model_based_runner import ModelBasedRunner
+        from supermimic.runtime.configuration import DataCfg, ExecutionCfg, RunConfig, TaskCfg
+        from supermimic.runtime.training import training_components
+        from tests.helpers.checkpoint_fixtures import runner_from_config
+
+        runner = runner_from_config(cfg, small_model=small_model)
+        if actor is not None:
+            runner.actor = actor
+        perception_cfg = (
+            PerceptionCfg(**{f.name: getattr(cfg, f.name) for f in fields(PerceptionCfg)})
+            if cfg.perception else None
+        )
+        run = RunConfig(
+            TaskCfg(**{f.name: getattr(cfg, f.name) for f in fields(TaskCfg)}),
+            runner, DataCfg(), ExecutionCfg("ovphysx", small_model), perception=perception_cfg,
+        )
+        if mdp_cfg is not None:
+            run.mdp = mdp_cfg
+        components = training_components(
+            env, buffer, mdp, wm, policy, critic,
+            partial(core.unflatten_state, layout=mdp.layout),
+            partial(core.normalize_xi, layout=mdp.layout),
+            run, logger=logger, provenance={"small_model": small_model}, **options,
+        )
+        trainer = ModelBasedRunner(*components)
     return trainer, records
 
 

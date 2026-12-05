@@ -6,26 +6,16 @@ from copy import deepcopy
 from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 
-from supermimic.contracts.execution import _EXECUTION_FIELDS as _EXECUTION_FIELDS
-from supermimic.contracts.execution import _canonical_control as _canonical_control
-from supermimic.contracts.execution import _controller_identity as _controller_identity
-from supermimic.contracts.execution import execution_contract as execution_contract
-from supermimic.contracts.execution import robot_contract as robot_contract
-from supermimic.contracts.execution import validate_robot_contract as validate_robot_contract
 from supermimic.core.configuration import DEFAULT_MDP_CFG, MdpCfg
 from supermimic.core.mdp_serialization import THRESHOLDS, checkpoint_mdp, update_mdp
-from supermimic.envs.control_contract import control_signature as control_signature
 from supermimic.learning.config import RunnerCfg
 from supermimic.learning.config.runner import update_learning, validate_learning
-from supermimic.learning.config.serialization import legacy_bindings, saved_learning
-from supermimic.learning.networks.factory import build_models as build_models
-from supermimic.runtime.preparation import resolve_inputs as resolve_inputs
-from supermimic.runtime.preparation import validate_mdp_contract as validate_mdp_contract
-from supermimic.runtime.preparation import validate_prepared_inputs as validate_prepared_inputs
-from supermimic.runtime.provenance import input_provenance as input_provenance
+from supermimic.learning.utils.checkpoint import Checkpointer
+from supermimic.learning.utils.migrations import checkpoint_record, config_bindings
 
 
 def restore_run_config(checkpoint, overrides, *, small_model=None):
+    checkpoint = Checkpointer.load(checkpoint)
     config = dict(checkpoint["config"])
     robot = config.get("robot_name", "")
     if checkpoint.get("format") != "supermimic-" + robot.replace("_", "-") + "-v1":
@@ -116,7 +106,7 @@ def task_config_values(path, parser):
         raise ValueError("Expected task configuration sections")
     options = {action.dest: action for action in parser._actions}
     values, learning = {}, {}
-    bindings = {key: (group, name) for group, entries in legacy_bindings(RunnerCfg()) for name, key in entries.items()}
+    bindings = {key: (group, name) for group, entries in config_bindings(RunnerCfg()) for name, key in entries.items()}
 
     def group(name, values):
         if not isinstance(values, dict) or set(values).intersection(learning.get(name, {})):
@@ -239,9 +229,10 @@ class RunConfig:
     execution: ExecutionCfg
     relocated_assets: frozenset[str] = frozenset()
     mdp: MdpCfg = DEFAULT_MDP_CFG
+    perception: object | None = None
 
     def checkpoint_config(self):
-        record = self.runner.to_legacy_dict()
+        record = checkpoint_record(self.runner)
         asset_fields = {key: getattr(self.data, key) for key in ("motion_file", "urdf", "robot_usd")}
         thresholds = {key: getattr(self.mdp.reward, key) for key in THRESHOLDS}
         for key, value in {**asdict(self.task), **thresholds, **asset_fields}.items():
@@ -261,12 +252,14 @@ class RunConfig:
             recovery_enabled=alg.recovery_enabled,
             actor_relative_orientation=self.runner.actor.use_relative_orientation,
             wm_target_mode=self.runner.world_model.target_mode,
-            perception=False,
+            perception=bool(self.perception and self.perception.perception),
         )
 
 
 def checkpoint_runtime(checkpoint, device):
-    runner = saved_learning(checkpoint, device=device)
+    checkpoint = Checkpointer.load(checkpoint)
+    runner = deepcopy(checkpoint.runner_cfg)
+    runner.device = device
     backend = resolve_backend(None, checkpoint)
     data = DataCfg(
         **{
@@ -285,17 +278,15 @@ def checkpoint_runtime(checkpoint, device):
 
 
 def checkpoint_task(checkpoint, effective=None):
+    checkpoint = Checkpointer.load(checkpoint)
     if effective is None:
         effective, _ = restore_run_config(checkpoint, {})
-    from supermimic.learning.config.legacy import TrainingConfig
-
-    known = {f.name for f in fields(TrainingConfig)}
-    historical = TrainingConfig(**{key: value for key, value in effective.items() if key in known})
-    historical.validate()
-    return TaskCfg(**{f.name: getattr(historical, f.name) for f in fields(TaskCfg)})
+    return TaskCfg(**{f.name: checkpoint.settings[f.name] for f in fields(TaskCfg)})
 
 
 def resolve_run(args, locations, checkpoint=None, *, weights_checkpoint=None):
+    checkpoint = Checkpointer.load(checkpoint) if checkpoint is not None else None
+    weights_checkpoint = Checkpointer.load(weights_checkpoint) if weights_checkpoint is not None else None
     source = checkpoint if checkpoint is not None else weights_checkpoint
     base = checkpoint_mdp(source) if source is not None else DEFAULT_MDP_CFG
     mdp = update_mdp(base, getattr(args, "mdp_overrides", {}))
@@ -305,7 +296,7 @@ def resolve_run(args, locations, checkpoint=None, *, weights_checkpoint=None):
     if args.newton_velocity_limits and backend != "newton":
         raise ValueError("--newton-velocity-limits requires --backend newton")
     bindings = {
-        key: (group, name) for group, group_fields in legacy_bindings(RunnerCfg()) for name, key in group_fields.items()
+        key: (group, name) for group, group_fields in config_bindings(RunnerCfg()) for name, key in group_fields.items()
     }
     names = bindings.keys() | {f.name for f in fields(TaskCfg)}
     overrides = {
@@ -318,7 +309,8 @@ def resolve_run(args, locations, checkpoint=None, *, weights_checkpoint=None):
     }
     if checkpoint is not None:
         effective, small = restore_run_config(checkpoint, {**overrides, **locations}, small_model=args.small_model)
-        runner = saved_learning(checkpoint, device=locations["device"])
+        runner = deepcopy(checkpoint.runner_cfg)
+        runner.device = locations["device"]
         if args.mode == "train" and (args.iterations is None or args.iterations <= checkpoint["iteration"]):
             raise ValueError("Resume requires --iterations greater than the saved iteration")
         if args.robot != effective["robot_name"]:

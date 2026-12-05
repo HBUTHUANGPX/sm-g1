@@ -18,6 +18,8 @@ class SuperMimicDelayedPDActuator(DelayedTorqueSpeedPDActuator):
     The reset write still computes PD/TN, but leaves all delay buffers intact.
     """
 
+    checkpoint_identity = "mimic_baseline.tasks.supermimic.envs.actuators.SuperMimicDelayedPDActuator"
+
     reset_sync_only = False
 
     def compute(self, control_action, joint_pos, joint_vel):
@@ -29,6 +31,8 @@ class SuperMimicDelayedPDActuator(DelayedTorqueSpeedPDActuator):
 
 class DelayedPDActuator(IsaacDelayedPDActuator):
     """Original delay/reset contract with static effort limits, without a TN curve."""
+
+    checkpoint_identity = "mimic_baseline.tasks.supermimic.envs.actuators.ResetSafeDelayedPDActuator"
 
     reset_sync_only = False
 

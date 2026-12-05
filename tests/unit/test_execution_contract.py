@@ -3,10 +3,10 @@ from dataclasses import replace
 
 import pytest
 
+from supermimic.contracts.execution import robot_contract, validate_robot_contract
 from supermimic.contracts.layouts import TaskLayout
-from supermimic.learning.config import TrainingConfig
 from supermimic.robots.registry import get_robot
-from supermimic.runtime.configuration import robot_contract, validate_robot_contract
+from tests.helpers.checkpoint_fixtures import HistoricalConfig as TrainingConfig
 
 
 def fixture():
@@ -57,7 +57,8 @@ def test_full_restore_restores_saved_python_rng(tmp_path, monkeypatch):
 
     from supermimic.learning.algorithms import SuperMimicAlgorithm
     from supermimic.learning.utils.checkpoint import Checkpointer
-    from supermimic.runtime.configuration import build_models
+    from tests.helpers.checkpoint_fixtures import build_fixture_models as build_models
+    from tests.helpers.checkpoint_fixtures import runner_from_config
 
     spec, layout, cfg, control = fixture()
     cfg.device = "cpu"
@@ -66,6 +67,7 @@ def test_full_restore_restores_saved_python_rng(tmp_path, monkeypatch):
     opts = [torch.optim.Adam(m.parameters()) for m in (wm, policy, critic)]
     saved = {
         "format": "supermimic-synthetic-v1",
+        "provenance": {"small_model": True},
         "config": cfg.as_dict(),
         "robot_contract": robot_contract(spec, layout),
         "wm": wm.state_dict(),
@@ -107,6 +109,7 @@ def test_full_restore_restores_saved_python_rng(tmp_path, monkeypatch):
             lambda ck, **kw: validate_robot_contract(ck, spec, layout, config=cfg, control={}, **kw),
             lambda: {},
             lambda state: None,
+            runner_cfg=runner_from_config(cfg, small_model=True),
         )
         restored = checkpointer.load_checkpoint(path)
         assert random.random() == expected

@@ -16,8 +16,8 @@ def test_generic_cli_evaluates_state_relative_checkpoint(tmp_path):
     from dataclasses import asdict
 
     from supermimic.contracts.layouts import TaskLayout
-    from supermimic.learning.config import TrainingConfig
-    from supermimic.runtime.configuration import build_models
+    from tests.helpers.checkpoint_fixtures import HistoricalConfig as TrainingConfig
+    from tests.helpers.checkpoint_fixtures import build_fixture_models as build_models
 
     cfg = TrainingConfig(
         newton_velocity_limits=False,

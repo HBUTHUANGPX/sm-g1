@@ -166,7 +166,7 @@ def test_injected_mdp_rejects_same_width_different_joint_or_goal_order():
     import pytest
 
     from supermimic.contracts.robot import RobotSpec
-    from supermimic.runtime import configuration
+    from supermimic.runtime import preparation as configuration
 
     spec = RobotSpec("tiny", ("a", "b"), ("a", "b"), "root", ("root",))
     layout = TaskLayout(2, (0, 1), 1)

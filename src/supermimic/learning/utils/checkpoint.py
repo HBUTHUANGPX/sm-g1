@@ -3,32 +3,23 @@ from __future__ import annotations
 import math
 import os
 import random
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import torch
 
-from supermimic.core.mdp import ACTION_LIMIT
 from supermimic.core.mdp_serialization import THRESHOLDS, checkpoint_mdp, mdp_extension
-from supermimic.learning.config.serialization import historical_settings, saved_learning
 from supermimic.learning.modules.perception import (
     height_scan_shape,
 )
+from supermimic.learning.utils.migrations import (
+    CheckpointPayload,
+    learning_extension,
+    migrate_checkpoint_payload,
+    settings_for_record,
+)
 from supermimic.learning.utils.restore import check_rng, check_tensor, counter
-
-
-def effective_settings(record, runner=None):
-    settings = historical_settings(record)
-    if runner is not None:
-        settings.update(
-            hist=runner.algorithm.hist,
-            goal_frames=runner.algorithm.goal_frames,
-            goal_mode=runner.algorithm.goal_mode,
-            wm_target_mode=runner.world_model.target_mode,
-            recovery_enabled=runner.algorithm.recovery_enabled,
-            actor_relative_orientation=runner.actor.use_relative_orientation,
-        )
-    return settings
 
 
 def atomic_checkpoint(path: Path, snapshot) -> None:
@@ -42,6 +33,16 @@ def atomic_checkpoint(path: Path, snapshot) -> None:
 class Checkpointer:
     """Serialize learner state and runtime metadata at the runner's save boundary."""
 
+    @staticmethod
+    def load(source, *, map_location="cpu"):
+        """Read and normalize a path or in-memory archive exactly once."""
+        from collections.abc import Mapping
+
+        if isinstance(source, CheckpointPayload):
+            return source
+        payload = source if isinstance(source, Mapping) else torch.load(source, map_location=map_location, weights_only=False)
+        return migrate_checkpoint_payload(payload, device=map_location)
+
     def __init__(
         self,
         algorithm,
@@ -51,13 +52,14 @@ class Checkpointer:
         contract_validator,
         environment_stats,
         restore_environment_stats,
+        *,
         on_policy_restored=None,
-        runner_cfg=None,
+        runner_cfg,
     ):
         self.runner_cfg = runner_cfg
         self.algorithm = algorithm
         self.record = config
-        self.config = effective_settings(config, runner_cfg)
+        self.config = settings_for_record(config, runner_cfg)
         self.provenance = provenance
         self.contract_provider = contract_provider
         self.contract_validator = contract_validator
@@ -112,14 +114,9 @@ class Checkpointer:
         extension = mdp_extension(mdp)
         if extension:
             checkpoint["mdp"] = extension
-        if self.runner_cfg is not None:
-            from supermimic.learning.config.serialization import learning_extension
-
-            extension = learning_extension(self.runner_cfg, self.record, self.provenance.get("small_model", False))
-            if extension:
-                checkpoint["learning"] = extension
-        elif self.algorithm.policy.action_limit != ACTION_LIMIT:
-            checkpoint["learning"] = {"actor": {"action_limit": self.algorithm.policy.action_limit}}
+        extension = learning_extension(self.runner_cfg, self.record, self.provenance.get("small_model", False))
+        if extension:
+            checkpoint["learning"] = extension
         if rank_rng_states is not None:
             checkpoint["rng_by_rank"] = rank_rng_states
         sampler = self.sampler
@@ -170,19 +167,20 @@ class Checkpointer:
         )
 
     def _saved_action_limit(self, checkpoint, saved, *, weights_only):
-        if self.runner_cfg is None and "version" not in checkpoint.get("learning", {}):
-            return saved.actor.action_limit
         current = self.runner_cfg
-        if current is None:
-            raise ValueError("Structured checkpoint requires structured runner assembly")
         for name in ("actor", "critic", "world_model"):
-            if getattr(current, name) != getattr(saved, name):
+            requested = getattr(current, name)
+            if name == "actor":
+                # The learned command range is restored atomically with the policy.
+                requested = replace(requested, action_limit=saved.actor.action_limit)
+            if requested != getattr(saved, name):
                 raise ValueError(f"Checkpoint {name} configuration differs")
         if not weights_only and (saved.algorithm != current.algorithm or saved.replay != current.replay):
             raise ValueError("Checkpoint optimizer, algorithm or replay configuration differs")
         return saved.actor.action_limit
 
     def _restore_action_limit(self, limit):
+        self.runner_cfg.actor = replace(self.runner_cfg.actor, action_limit=limit)
         self.algorithm.policy.action_limit = limit
         if self.on_policy_restored is not None:
             self.on_policy_restored(limit)
@@ -193,14 +191,14 @@ class Checkpointer:
         Running normalization belongs to the learned network mapping, so its
         buffers accompany the weights. Replay, RNG, samplers and clocks stay new.
         """
-        checkpoint = torch.load(path, map_location=self.device, weights_only=False)
+        checkpoint = self.load(path, map_location=self.device)
         if checkpoint_mdp(checkpoint) != self.algorithm.mdp.mdp_cfg:
             raise ValueError("Checkpoint mdp configuration differs")
         self.contract_validator(checkpoint, weights_only=True)
         if checkpoint.get("format") != ("supermimic-" + self.config["robot_name"].replace("_", "-") + "-v1"):
             raise ValueError("--init_weights requires a SuperMimic checkpoint")
-        learning = saved_learning(checkpoint)
-        saved = effective_settings(checkpoint["config"], learning)
+        learning = checkpoint.runner_cfg
+        saved = checkpoint.settings
         for name in (
             "hist",
             "goal_frames",
@@ -233,14 +231,14 @@ class Checkpointer:
         }
 
     def load_checkpoint(self, path: str | os.PathLike[str], *, restore_rng: bool = True) -> dict[str, Any]:
-        checkpoint = torch.load(path, map_location=self.device, weights_only=False)
+        checkpoint = self.load(path, map_location=self.device)
         if checkpoint_mdp(checkpoint) != self.algorithm.mdp.mdp_cfg:
             raise ValueError("Checkpoint mdp configuration differs")
         self.contract_validator(checkpoint, weights_only=False)
         if checkpoint.get("format") != ("supermimic-" + self.config["robot_name"].replace("_", "-") + "-v1"):
             raise ValueError(f"unsupported SuperMimic checkpoint format: {checkpoint.get('format')!r}")
-        learning = saved_learning(checkpoint)
-        saved_config = effective_settings(checkpoint["config"], learning)
+        learning = checkpoint.runner_cfg
+        saved_config = checkpoint.settings
         if saved_config.get("motion_sharding", "none") != self.config["motion_sharding"]:
             raise ValueError("checkpoint motion_sharding differs; full resume requires the same partition mode")
         sampler = self.sampler
@@ -351,9 +349,6 @@ class Checkpointer:
                     random.setstate(checkpoint["rng"]["python"])
                 if self.device.type == "cuda" and checkpoint["rng"].get("cuda") is not None:
                     cuda_state = checkpoint["rng"]["cuda"]
-                    if isinstance(cuda_state, (list, tuple)):
-                        index = self.device.index if self.device.index is not None else torch.cuda.current_device()
-                        cuda_state = cuda_state[index]
                     torch.cuda.set_rng_state(cuda_state.cpu(), device=self.device)
         # Replay tensors are intentionally not checkpointed; train() refills them.
         return checkpoint

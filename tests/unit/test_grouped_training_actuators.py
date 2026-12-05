@@ -20,7 +20,7 @@ def grouped_module(monkeypatch):
     native.IdealPDActuator = type("IdealPDActuator", (), {})
     monkeypatch.setitem(sys.modules, "isaaclab.actuators", native)
     actuators = ModuleType(package + ".actuators")
-    actuators.DelayedPDActuator = type("DelayedPDActuator", (), {})
+    actuators.DelayedPDActuator = type("DelayedPDActuator", (), {"checkpoint_identity": "delayed-pd"})
     monkeypatch.setitem(sys.modules, "supermimic.envs.actuators.delayed_pd", actuators)
     path = Path(__file__).parents[2] / "src/supermimic/envs/grouped_actuators.py"
     assert path.exists(), "Shared training actuator implementation is missing"

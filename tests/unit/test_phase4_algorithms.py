@@ -47,6 +47,7 @@ def test_configured_action_limit_collection_imagination_and_restore(tmp_path, li
     assert torch.load(path, weights_only=False)["learning"]["actor"] == {"action_limit": limit}
     restored, _ = make_trainer(tmp_path)
     restored.load_checkpoint(path)
+    assert restored.cfg.actor.action_limit == limit
     assert restored.algorithm.policy.action_limit == restored.algorithm.env.action_limit == limit
     fresh, _ = make_trainer(tmp_path)
     fresh.checkpointer.load_weights(path)

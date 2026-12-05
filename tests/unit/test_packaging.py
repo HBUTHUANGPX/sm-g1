@@ -7,7 +7,7 @@ import sys
 
 import pytest
 
-from supermimic.contracts.execution import _controller_identity
+from supermimic.learning.utils.migrations import _controller_identity
 
 
 @pytest.mark.parametrize(

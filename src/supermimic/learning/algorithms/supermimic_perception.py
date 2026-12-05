@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field
 from typing import Any
 
 import torch
@@ -50,10 +50,6 @@ class PerceptionCfg:
     perception_latent_weight: float
     perception_reconstruction_weight: float
     perception_predicted_scan_weight: float
-
-    @classmethod
-    def from_legacy(cls, cfg):
-        return cls(**{column.name: getattr(cfg, column.name) for column in fields(cls)})
 
 
 @dataclass

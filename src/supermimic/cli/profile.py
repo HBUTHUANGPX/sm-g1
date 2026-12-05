@@ -12,6 +12,7 @@ from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 from supermimic.cli import train as training_cli
+from supermimic.learning.utils.checkpoint import Checkpointer
 
 
 class BenchmarkComplete(Exception):
@@ -247,7 +248,7 @@ def audit(
     checkpoint = Path(checkpoint).resolve()
     output = Path(output).resolve()
     output.mkdir(parents=True, exist_ok=False)
-    saved = torch.load(checkpoint, map_location="cpu", weights_only=False)
+    saved = Checkpointer.load(checkpoint, map_location="cpu")
     robot = robot or saved["config"]["robot_name"]
     if saved.get("format") != "supermimic-" + robot.replace("_", "-") + "-v1":
         raise ValueError("Expected ManagerBased checkpoint")

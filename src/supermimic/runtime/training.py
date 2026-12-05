@@ -8,7 +8,6 @@ from supermimic.contracts.execution import robot_contract, validate_robot_contra
 from supermimic.core.recovery import recovery_provenance
 from supermimic.envs.control_contract import control_signature
 from supermimic.learning.algorithms.supermimic import SuperMimicAlgorithm
-from supermimic.learning.config import RunnerCfg
 from supermimic.learning.config.runner import validate_learning
 from supermimic.learning.utils.checkpoint import Checkpointer
 from supermimic.learning.utils.logger import TrainingLogger
@@ -25,7 +24,7 @@ def training_components(
     critic,
     unflatten_state,
     normalize_xi,
-    legacy,
+    run,
     *,
     optimizers=None,
     perception=None,
@@ -35,23 +34,12 @@ def training_components(
     provenance=None,
     distributed=None,
     physics_health=None,
-    runner_cfg=None,
+    perception_cfg=None,
 ):
-    from supermimic.runtime.configuration import RunConfig
-
-    production = isinstance(legacy, RunConfig)
-    if production:
-        cfg = legacy.runner
-        validate_learning(cfg)
-        contract = legacy.contract_settings()
-        record = legacy.checkpoint_config()
-    else:
-        legacy.validate()
-        cfg = runner_cfg or RunnerCfg.from_legacy_config(legacy)
-        if runner_cfg is not None:
-            validate_learning(cfg)
-        contract = legacy
-        record = legacy.as_dict()
+    cfg = run.runner
+    validate_learning(cfg)
+    contract = run.contract_settings()
+    record = run.checkpoint_config()
     device = torch.device(cfg.device)
     profiler = profiler or Profiler(device)
     cache = PeriodicCudaCache(device, cfg.cuda_cache_clear_interval)
@@ -60,12 +48,12 @@ def training_components(
     model_type = SuperMimicAlgorithm
     options = {}
     if contract.perception or perception is not None or pmg is not None:
-        from supermimic.learning.algorithms.supermimic_perception import PerceptionCfg, PerceptionSuperMimicAlgorithm
+        from supermimic.learning.algorithms.supermimic_perception import PerceptionSuperMimicAlgorithm
 
         model_type = PerceptionSuperMimicAlgorithm
         options.update(
             perception=perception,
-            perception_cfg=PerceptionCfg.from_legacy(legacy),
+            perception_cfg=perception_cfg or run.perception,
             sensor_env=managed,
             pmg=pmg,
             planned_reference_env=env if pmg is not None else None,
@@ -129,6 +117,6 @@ def training_components(
         env.state_dict,
         env.load_state_dict,
         on_policy_restored=set_action_limit,
-        runner_cfg=cfg if production else None,
+        runner_cfg=cfg,
     )
     return cfg, algorithm, training_logger, checkpointer

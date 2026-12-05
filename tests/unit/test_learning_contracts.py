@@ -115,8 +115,8 @@ def test_supported_learning_imports_do_not_start_simulator():
 import sys
 from supermimic.learning import RunningNorm, WorldModel, RecurrentWorldModel, Policy, DepthPolicy, Critic, HeightCritic
 from supermimic.learning.storage import ReplayBuffer
-from supermimic.learning.trainer import Trainer
-from supermimic.runtime.configuration import build_models
+from supermimic.learning.runners.model_based_runner import ModelBasedRunner as Trainer
+from tests.helpers.checkpoint_fixtures import build_fixture_models as build_models
 assert not any(k.startswith(("isaaclab", "omni.", "newton")) for k in sys.modules)
 """
     env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
@@ -124,10 +124,11 @@ assert not any(k.startswith(("isaaclab", "omni.", "newton")) for k in sys.module
 
 
 def test_serialized_config_defaults_and_checkpoint_schema_preserved():
-    from supermimic.learning.config import TrainingConfig
 
     old = baseline_module("learning/config.py")
-    current = TrainingConfig().as_dict()
+    from supermimic.learning.config import RunnerCfg
+    from supermimic.learning.utils.migrations import checkpoint_record
+    current = checkpoint_record(RunnerCfg())
     legacy = old.TrainingConfig().as_dict()
     assert current.keys() == legacy.keys()
     for key in ("robot_name", "hist", "goal_frames", "wm_target_mode", "recovery_enabled"):

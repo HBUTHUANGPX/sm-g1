@@ -11,6 +11,8 @@ from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
 
+from supermimic.learning.utils.checkpoint import Checkpointer
+
 
 def parse_arguments(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -125,8 +127,8 @@ def main(argv=None):
     locations = dict(
         device="cuda:0", log_dir=str(args.log_dir), urdf=str(urdf), robot_usd=str(usd), motion_file=str(output)
     )
-    saved = torch.load(args.resume, map_location="cpu", weights_only=False) if args.resume else None
-    weights = torch.load(args.init_weights, map_location="cpu", weights_only=False) if args.init_weights else None
+    saved = Checkpointer.load(args.resume, map_location="cpu") if args.resume else None
+    weights = Checkpointer.load(args.init_weights, map_location="cpu") if args.init_weights else None
     run = resolve_run(args, locations, saved, weights_checkpoint=weights)
     del weights
     if args.mode != "evaluate":

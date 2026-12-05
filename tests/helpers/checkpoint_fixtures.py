@@ -14,7 +14,7 @@ from supermimic.learning.modules.perception import (
 
 
 @dataclass
-class TrainingConfig:
+class HistoricalConfig:
     """Paper optimization defaults plus explicit RX-P2 environment settings."""
 
     self_collisions: bool = True
@@ -226,3 +226,30 @@ class TrainingConfig:
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+
+def saved_learning(snapshot, *, device=None):
+    from copy import deepcopy
+
+    from supermimic.learning.utils.checkpoint import Checkpointer
+
+    cfg = deepcopy(Checkpointer.load(snapshot).runner_cfg)
+    if device is not None:
+        cfg.device = device
+    return cfg
+
+
+def runner_from_config(config, *, small_model=False):
+    return saved_learning({"config": config.as_dict() if hasattr(config, "as_dict") else (config if isinstance(config, dict) else vars(config)),
+                           "provenance": {"small_model": small_model}})
+
+
+def build_fixture_models(config, *, layout, small_model=False, actor=None, critic=None, world_model=None):
+    from dataclasses import replace
+
+    from supermimic.learning.networks.factory import build_models
+
+    cfg = runner_from_config(config, small_model=small_model)
+    cfg = replace(cfg, actor=actor or cfg.actor, critic=critic or cfg.critic,
+                  world_model=world_model or cfg.world_model)
+    return build_models(cfg, layout=layout)

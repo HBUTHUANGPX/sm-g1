@@ -25,7 +25,7 @@ def test_canonical_cpu_modules_import_without_simulator():
 def test_real_package_import_does_not_load_simulator():
     env = dict(os.environ)
     env.pop("PYTHONPATH", None)
-    code = 'import sys; from supermimic.learning.trainer import Trainer; assert not any(k.startswith(("isaaclab", "omni.")) for k in sys.modules)'
+    code = 'import sys; from supermimic.learning.runners.model_based_runner import ModelBasedRunner as Trainer; assert not any(k.startswith(("isaaclab", "omni.")) for k in sys.modules)'
     subprocess.run([sys.executable, "-c", code], env=env, check=True)
 
 

@@ -14,7 +14,7 @@ def fixture(tmp_path):
     import numpy as np
 
     from supermimic.learning import Policy
-    from supermimic.learning.config import TrainingConfig
+    from tests.helpers.checkpoint_fixtures import HistoricalConfig as TrainingConfig
 
     data = tmp_path / "data"
     (data / "lafan1_g1").mkdir(parents=True)

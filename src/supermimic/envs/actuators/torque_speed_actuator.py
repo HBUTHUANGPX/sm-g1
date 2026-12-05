@@ -16,6 +16,8 @@ from supermimic.envs.actuators.torque_speed import TorqueSpeedLimiter, normalize
 class DelayedTorqueSpeedPDActuator(DelayedPDActuator):
     """Delayed explicit PD actuator with a measured torque-speed envelope."""
 
+    checkpoint_identity = "mimic_baseline.robots.torque_speed_actuator.DelayedTorqueSpeedPDActuator"
+
     cfg: DelayedTorqueSpeedPDActuatorCfg
 
     def __init__(self, cfg: DelayedTorqueSpeedPDActuatorCfg, *args, **kwargs):

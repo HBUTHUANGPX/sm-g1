@@ -12,6 +12,7 @@ from types import SimpleNamespace
 
 from supermimic.evaluation.metrics import validate_results as validate_results
 from supermimic.evaluation.profiles import PROFILES, PROTOCOL_VERSION
+from supermimic.learning.utils.checkpoint import Checkpointer
 from supermimic.runtime.paths import training_command
 
 _PREFLIGHT_LOCK = threading.Lock()
@@ -29,6 +30,7 @@ def preflight_inputs(saved, data_root, *, robot="g1", motion_file=None, robot_ur
     from supermimic.runtime.configuration import checkpoint_runtime
     from supermimic.runtime.preparation import validate_prepared_inputs
 
+    saved = Checkpointer.load(saved)
     run = checkpoint_runtime(saved, "cpu")
     cfg = run.contract_settings()
     if cfg.robot_name != robot:
@@ -188,7 +190,7 @@ def evaluate(
             "profiles": results,
             "elapsed_seconds": time.perf_counter() - started,
         }
-    saved = torch.load(checkpoint, map_location="cpu", weights_only=False)
+    saved = Checkpointer.load(checkpoint, map_location="cpu")
     if (
         saved.get("format") != "supermimic-" + robot.replace("_", "-") + "-v1"
         or saved["config"].get("robot_name") != robot
