@@ -6,12 +6,12 @@ example and locally registered private robots. It does not change inertia, PD
 gains, joint position limits, collision geometry, timestep or solver parameters.
 
 ```bash
-python scripts/supermimic.py --robot g1 --backend newton \
+supermimic train --robot g1 --backend newton \
   --mode check --recovery --num-envs 64 \
   --data-root /absolute/private/data --log-dir /absolute/private/check
 ```
 
-The existing `scripts/train_g1.py` entry remains compatible. Sectioned task JSON
+Use the installed command or `python -m supermimic train`; historical script wrappers are retired. Sectioned task JSON
 accepts `execution.newton_velocity_limits` as a boolean. For a new legacy-physics
 comparison, use `--no-newton-velocity-limits`.
 
@@ -61,8 +61,8 @@ advance function retains upstream Apache-2.0 attribution and license.
   execution/control semantics. Provenance records source and target settings.
 - PhysX does not enable this feature. An explicit enable flag with PhysX is
   rejected.
-- The already-running G1 2560-environment/6600-iteration job and its automatic
-  evaluation use their frozen source/runtime and retain the previous physics.
+- The completed G1 2560-environment/6600-iteration job and its automatic
+  evaluation used their frozen source/runtime and retain the previous physics.
   This feature does not retrofit a running job.
 
 Asset/data/code hashes remain provenance; actual control-bound changes are
@@ -71,7 +71,7 @@ not silently inferred or upgraded.
 
 ## Validation
 
-See [the acceptance report](results/2026-12-03-newton-velocity-limits.md).
+See [the acceptance report](archive/results/2026-12-03-newton-velocity-limits.md).
 Native tests exercise limits before position integration, inactive-limit bitwise
 equivalence, CUDA graph capture, 5/31-joint multi-world mappings, live limits,
 nonfinite preservation and asset-selected unsupported integrators. The public

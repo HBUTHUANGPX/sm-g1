@@ -26,6 +26,8 @@ def _as_modules(modules: nn.Module | tuple[nn.Module, ...]) -> tuple[nn.Module, 
 class SuperMimicAlgorithm:
     """Own replay, model parameters, optimizer state and rollout histories."""
 
+    diagnostic_observer = None
+
     def __init__(
         self,
         env: ModelBasedVecEnv,
@@ -201,9 +203,12 @@ class SuperMimicAlgorithm:
         """Clip all parameters belonging to this optimizer with a single norm."""
         parameters = [parameter for module in _as_modules(modules) for parameter in module.parameters()]
         try:
-            return nn.utils.clip_grad_norm_(parameters, self.cfg.optim.max_grad_norm, error_if_nonfinite=True)
+            norm = nn.utils.clip_grad_norm_(parameters, self.cfg.optim.max_grad_norm, error_if_nonfinite=True)
         except RuntimeError as exc:
             raise FloatingPointError(f"{stage}: gradient norm is non-finite") from exc
+        if getattr(self, "diagnostic_observer", None) is not None:
+            self.diagnostic_observer("gradient", self, stage=stage, norm=norm)
+        return norm
 
     def _learning_rate(self, iteration: int) -> float:
         return rollout_math.learning_rate(iteration, self.cfg.optim)
@@ -335,7 +340,10 @@ class SuperMimicAlgorithm:
         with torch.no_grad():
             observation = self._obs(self._as_state(history["s"]), history["a_prev"], history["xi"])
         noisy = self.mdp.add_noise(observation)
-        return rollout_math.replay_history(noisy, history["ep_step"])
+        actual = rollout_math.replay_history(noisy, history["ep_step"])
+        if getattr(self, "diagnostic_observer", None) is not None:
+            self.diagnostic_observer("imagined_history", self, history=history, actual=actual)
+        return actual
 
     def _critic_input(
         self,

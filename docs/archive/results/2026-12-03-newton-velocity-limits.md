@@ -104,6 +104,6 @@ result and does not describe the running controlled G1 training job.
 
 Runtime: Newton 1.6.1, MuJoCo-Warp 3.12.0, Warp 1.17.0, Torch 2.11.0+cu128.
 Supported modes and checkpoint rules are in
-[Newton velocity limits](../newton-velocity-limits.md).
+[Newton velocity limits](../../newton-velocity-limits.md).
 Private raw logs, source scripts, checkpoints and hash manifests remain outside
 the public repository.

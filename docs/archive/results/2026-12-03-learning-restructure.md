@@ -59,6 +59,6 @@ rerun after each cleanup batch: 351 passed, 7 skipped, and hygiene passed.
 
 ## Reproduction and stopping boundary
 
-Run the existing source suite and native suites in the pinned environment; set SUPERMIMIC_CUDA_PARITY=1 for CUDA cycle parity. Existing commands are documented in [learning ownership](../learning-architecture.md) and [robot onboarding](../robot-onboarding.md). Logs, checkpoints, private assets and machine configuration remain outside Git. No new dependency or environment framework was introduced.
+Run the existing source suite and native suites in the pinned environment; set SUPERMIMIC_CUDA_PARITY=1 for CUDA cycle parity. Existing commands are documented in [learning ownership](../../learning-architecture.md) and [robot onboarding](../../robot-onboarding.md). Logs, checkpoints, private assets and machine configuration remain outside Git. No new dependency or environment framework was introduced.
 
 Supported infrastructure remains separately trained robot presets, not heterogeneous batches or shared policies. RX-P2 real motions remain unavailable; recurrent/perception/PMG helper retention is not native capability acceptance. The reviewer did not judge strategy quality or cross-backend equivalence; those are explicitly outside scope. The executor checks native artifacts and final CI separately. Stop after PR/main CI and source-tree/local-remote verification.

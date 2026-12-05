@@ -24,7 +24,7 @@
 
 ### A. Trainer 的文件拆分尚未形成显式接口（优先）
 
-证据：[learning/trainer.py:50](../../../mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/trainer.py#L50) 继承四个 Mixin；初始化 227 行，`_log` 194 行。`update_policy_and_critic` 位于 [learning/policy_update.py:113](../../../mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/policy_update.py#L113)，445 行。
+证据：[learning/trainer.py:50](https://github.com/HBUTHUANGPX/sm-g1/blob/d2ce05cc5ed74855d44fc376650bab6a19636b73/mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/trainer.py#L50) 继承四个 Mixin；初始化 227 行，`_log` 194 行。`update_policy_and_critic` 位于 [learning/policy_update.py:113](https://github.com/HBUTHUANGPX/sm-g1/blob/d2ce05cc5ed74855d44fc376650bab6a19636b73/mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/policy_update.py#L113)，445 行。
 
 AST 统计各 Mixin 使用的非本类定义 self 成员名称：Checkpoint 26、PolicyUpdate 29、Collection 30、WorldModelUpdate 25。计数含属性与其他类方法，是隐式宿主依赖的迹象，不等同缺陷数量。
 
@@ -34,15 +34,15 @@ AST 统计各 Mixin 使用的非本类定义 self 成员名称：Checkpoint 26�
 
 ### B. 模型集合与 Replay 承担多个职责（优先）
 
-证据：[learning/models.py:40](../../../mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/models.py#L40)/132/365/435/543/585/606 包含 RunningNorm、WorldModel、RecurrentWorldModel、Policy、DepthPolicy、Critic、HeightCritic。
+证据：[learning/models.py:40](https://github.com/HBUTHUANGPX/sm-g1/blob/d2ce05cc5ed74855d44fc376650bab6a19636b73/mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/models.py#L40)/132/365/435/543/585/606 包含 RunningNorm、WorldModel、RecurrentWorldModel、Policy、DepthPolicy、Critic、HeightCritic。
 
-[learning/replay.py:84](../../../mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py#L84) 的 ReplayBuffer 共 1,082 行；包含 schema/环存储、逻辑行映射、窗口/起点组装、weighted 抽样、PMG mixed 抽样、recurrent burn-in。`_weighted_logical` 162 行，`_mixed_logical` 263 行；`sample_windows` 和 `sample_starts` 有不同语义，不能为减少代码把两者草率合并。
+[learning/replay.py:84](https://github.com/HBUTHUANGPX/sm-g1/blob/d2ce05cc5ed74855d44fc376650bab6a19636b73/mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/replay.py#L84) 的 ReplayBuffer 共 1,082 行；包含 schema/环存储、逻辑行映射、窗口/起点组装、weighted 抽样、PMG mixed 抽样、recurrent burn-in。`_weighted_logical` 162 行，`_mixed_logical` 263 行；`sample_windows` 和 `sample_starts` 有不同语义，不能为减少代码把两者草率合并。
 
 建议：网络按 normalization、world_model、policy、critic 拆分；保留 state_dict 注册层级与初始化顺序。Replay 保留一份 GPU 存储及现有公开 API，拆出 schema、索引/掩码、采样逻辑；不要让采样对象复制 tensor 或取得另一份 ring 所有权。均匀、weighted、mixed 分支不改变随机抽样次数、候选排列、CDF、权重或缓存失效条件。
 
 ### C. 可选历史能力与支持范围混合（优先，但不删功能）
 
-证据：[learning/config.py:23](../../../mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/config.py#L23) 同时存放网络优化、机器人/物理、路径、感知和运行设置。models/replay/trainer/checkpoint/update 模块直接引用 perception。共享源码仍有三个缺失模块导入：trainer 的 camera、motion 的 motion_sharding、rollout 的 rollout_archive；文档已说明这些可选路径不受支持。Replay 的 PMG 扩展还包含 `64 + action_dim` 这样的历史专用宽度，不能误当成已验证的多机器人接口。
+证据：[learning/config.py:23](https://github.com/HBUTHUANGPX/sm-g1/blob/d2ce05cc5ed74855d44fc376650bab6a19636b73/mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/config.py#L23) 同时存放网络优化、机器人/物理、路径、感知和运行设置。models/replay/trainer/checkpoint/update 模块直接引用 perception。共享源码仍有三个缺失模块导入：trainer 的 camera、motion 的 motion_sharding、rollout 的 rollout_archive；文档已说明这些可选路径不受支持。Replay 的 PMG 扩展还包含 `64 + action_dim` 这样的历史专用宽度，不能误当成已验证的多机器人接口。
 
 这不是当前本体感知运行失败的证据；正常入口不选这些路径。也不能因入口没选就删除序列化字段、继承类或已有数学实现。
 
@@ -50,7 +50,7 @@ AST 统计各 Mixin 使用的非本类定义 self 成员名称：Checkpoint 26�
 
 ### D. runtime.configuration 是混合职责模块，依赖方向不清（优先）
 
-证据：[runtime/configuration.py:4](../../../mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/runtime/configuration.py#L4)/41/72/128/140/158/198/230/239/293 同时负责恢复规则、机器人契约比较、模型构建、输入路径/数据预检、JSON→CLI 转换、原生控制签名和输入 hash。learning/checkpoint 反向调用该模块；模块又延迟导入 learning 模型。
+证据：[runtime/configuration.py:4](https://github.com/HBUTHUANGPX/sm-g1/blob/d2ce05cc5ed74855d44fc376650bab6a19636b73/mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/runtime/configuration.py#L4)/41/72/128/140/158/198/230/239/293 同时负责恢复规则、机器人契约比较、模型构建、输入路径/数据预检、JSON→CLI 转换、原生控制签名和输入 hash。learning/checkpoint 反向调用该模块；模块又延迟导入 learning 模型。
 
 这存在架构双向依赖，但当前不等于 Python 导入循环异常。
 
@@ -64,7 +64,7 @@ AST 统计各 Mixin 使用的非本类定义 self 成员名称：Checkpoint 26�
 
 ### F. 兼容默认与真实硬编码要区别对待（审查纠偏）
 
-证据：[core/mdp.py:16](../../../mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/core/mdp.py#L16) 保留旧维度常量；[learning/trainer.py:55](../../../mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/trainer.py#L55) 保留旧 WM_ERROR_FLOOR，但实例初始化实际使用 `layout.wm_error_floor`；Replay 的默认 layout 也服务旧调用。正式 CLI 传入实际 TaskLayout。测试已覆盖多种关节数和非前缀动作选择。
+证据：[core/mdp.py:16](https://github.com/HBUTHUANGPX/sm-g1/blob/d2ce05cc5ed74855d44fc376650bab6a19636b73/mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/core/mdp.py#L16) 保留旧维度常量；[learning/trainer.py:55](https://github.com/HBUTHUANGPX/sm-g1/blob/d2ce05cc5ed74855d44fc376650bab6a19636b73/mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/learning/trainer.py#L55) 保留旧 WM_ERROR_FLOOR，但实例初始化实际使用 `layout.wm_error_floor`；Replay 的默认 layout 也服务旧调用。正式 CLI 传入实际 TaskLayout。测试已覆盖多种关节数和非前缀动作选择。
 
 因此不能把搜索到 27/29/73 就报告成线上维度错误。应明确 legacy default 的位置和用途，主路径只走 layout。源码中的 RX-P2/73-D 固定描述有些已过时，应随相关文件改动纠正，而不是以改注释充当架构重构。
 

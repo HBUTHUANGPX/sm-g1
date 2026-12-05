@@ -44,7 +44,7 @@ owner or authorized source, permitted local use, and file SHA256s.
 The public compatibility schema is `mondo_rx_p2`: 29 ordered state joints,
 27 policy-controlled body joints and two neck servos. The authoritative ordered
 lists are in
-[`robots/rxp2/specification.py`](../../mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/robots/rxp2/specification.py).
+[`robots/rxp2/specification.py`](https://github.com/HBUTHUANGPX/sm-g1/blob/7d12c6bd802e0ad816082f6e01997be3e6a264f9/mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/robots/rxp2/specification.py).
 The action order is the first 27 entries of that explicit list, not the simulator
 traversal order. Default neck yaw/pitch targets are both 0 rad; other calibration
 must be declared consistently in the private specification and asset factory.
@@ -72,7 +72,7 @@ quaternions are T×B×4. A 27-joint motion may omit the two neck coordinates onl
 when the fixed-servo targets explicitly supply them. Body names must include
 the root; all declared body arrays must match their order. Retain source sampling,
 conversion metadata and unpadded endpoints. See the
-[existing data contract](../robot-onboarding.md#data-checkpoint-and-provenance-contract).
+[existing data contract](../../robot-onboarding.md#data-checkpoint-and-provenance-contract).
 
 Receipt is followed by existing prepare validation, real ManagerBased
 initialization/reset, action scatter/servo checks, FK and native/analytic

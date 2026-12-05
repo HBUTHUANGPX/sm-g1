@@ -82,6 +82,8 @@ def evaluate_tracking(
     rollout_sink: list[dict[str, Any]] | None = None,
     archive_sink: list[dict[str, torch.Tensor]] | None = None,
     progress_callback=None,
+    max_steps: int | None = None,
+    state_observer=None,
 ) -> list[dict[str, Any]]:
     """Evaluate all selected trials in one vectorized simulator rollout."""
     if goal_mode not in ("reference", "state_relative"):
@@ -114,6 +116,10 @@ def evaluate_tracking(
             raise ValueError("standing_push requires per-trial push speeds")
     else:
         transition_limit = int((trial_ends - trial_starts).max().item())
+    if max_steps is not None:
+        if isinstance(max_steps, bool) or not isinstance(max_steps, int) or max_steps < 1:
+            raise ValueError("max_steps must be a positive integer")
+        transition_limit = min(transition_limit, max_steps)
     if transition_limit < 1:
         raise ValueError("evaluation requires at least one transition")
 
@@ -163,6 +169,8 @@ def evaluate_tracking(
     with torch.no_grad():
         for step_index in range(transition_limit):
             state = env.state()
+            if state_observer is not None:
+                state_observer(env, state)
             obs = (
                 policy_observation()
                 if callable(policy_observation)

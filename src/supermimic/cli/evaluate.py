@@ -68,7 +68,7 @@ def evaluation_input_manifest(data_root, *, robot="g1", motion_file=None, robot_
     """Identify the consumed catalog/assets independently of training provenance."""
     import yaml
 
-    from supermimic.data.motion import _select_motion_paths
+    from supermimic.data.motion import MotionParser
 
     files = set()
 
@@ -90,7 +90,7 @@ def evaluation_input_manifest(data_root, *, robot="g1", motion_file=None, robot_
         catalog = Path(motion_file).expanduser().resolve()
         add(catalog)
         if catalog.suffix.lower() != ".npz":
-            for path in _select_motion_paths(yaml.safe_load(catalog.read_text()) or {}, catalog):
+            for path in MotionParser.select_paths(yaml.safe_load(catalog.read_text()) or {}, catalog):
                 add(path)
         locations = {}
     else:

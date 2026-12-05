@@ -55,7 +55,7 @@ def make_env():
     env = namespace["Evaluation"]()
     env._stepping = False
     env._post_state = None
-    env.cfg = SimpleNamespace(eval_mode=True)
+    env.cfg = SimpleNamespace(eval_mode=True, verify_state_cache=False)
     env.reads = env.resets = 0
     env._reset_sensors = lambda _: None
     env.physical = (
@@ -115,3 +115,16 @@ def test_cached_state_observation_consumers_do_not_mutate_snapshot():
     gravity.zero_()
     for actual, expected in zip(snapshot, original):
         torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+
+
+def test_explicit_cache_diagnostic_compares_native_snapshot():
+    import pytest
+
+    env = make_env()
+    env.cfg.verify_state_cache = True
+    env._stepping = True
+    cached = env.post_state()
+    assert env.state() is cached and env.verified_state_reads == 1
+    env.physical[0].add_(1)
+    with pytest.raises(AssertionError):
+        env.state()

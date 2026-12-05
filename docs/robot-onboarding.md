@@ -3,7 +3,7 @@
 The supported path is the original ManagerBased environment, its managers,
 ReplayBuffer, SuperMimicAlgorithm and ModelBasedRunner. Each robot trains its own policy. Start with
 [the Linux cu128 environment](linux-cuda128.md) and the
-[verified fresh-install record](results/2026-12-02-engineering.md).
+[verified fresh-install record](archive/results/2026-12-02-engineering.md).
 Use a private persistent workspace for all generated files.
 
 ## Public native example
@@ -19,13 +19,13 @@ The example writes its own assets and two motions under `$DATA/synthetic`.
 Run from the repository with the verified environment activated:
 
 ```bash
-export PYTHONPATH="$PWD/mimic_baseline/source/mimic_baseline"
+python -m pip install --no-build-isolation --no-deps -e .
 export DATA="$WORKSPACE/data"
-python scripts/supermimic.py --robot synthetic --mode prepare --data-root "$DATA" --log-dir "$WORKSPACE/prepare"
-python scripts/supermimic.py --robot synthetic --mode check --backend newton --no-recovery --num-envs 4 --data-root "$DATA" --log-dir "$WORKSPACE/check"
-python scripts/supermimic.py --config docs/examples/synthetic-task.json --mode train --data-root "$DATA" --log-dir "$WORKSPACE/train"
-python scripts/supermimic.py --robot synthetic --mode train --resume "$WORKSPACE/train/model_2.pt" --iterations 3 --data-root "$DATA" --log-dir "$WORKSPACE/resume"
-python scripts/supermimic.py --config docs/examples/synthetic-task.json --mode train --init-weights "$WORKSPACE/train/model_2.pt" --iterations 1 --data-root "$DATA" --log-dir "$WORKSPACE/initialized"
+supermimic train --robot synthetic --mode prepare --data-root "$DATA" --log-dir "$WORKSPACE/prepare"
+supermimic train --robot synthetic --mode check --backend newton --no-recovery --num-envs 4 --data-root "$DATA" --log-dir "$WORKSPACE/check"
+supermimic train --config docs/examples/synthetic-task.json --mode train --data-root "$DATA" --log-dir "$WORKSPACE/train"
+supermimic train --robot synthetic --mode train --resume "$WORKSPACE/train/model_2.pt" --iterations 3 --data-root "$DATA" --log-dir "$WORKSPACE/resume"
+supermimic train --config docs/examples/synthetic-task.json --mode train --init-weights "$WORKSPACE/train/model_2.pt" --iterations 1 --data-root "$DATA" --log-dir "$WORKSPACE/initialized"
 ```
 
 Use new output directories. The training preset uses four environments, small
@@ -37,7 +37,7 @@ selects the other supported goal representation.
 To validate existing normalized data without claiming conversion:
 
 ```bash
-python scripts/supermimic.py --robot synthetic --mode prepare --data-root "$DATA" \
+supermimic train --robot synthetic --mode prepare --data-root "$DATA" \
   --motion-file "$DATA/synthetic/motions.yaml" \
   --robot-urdf "$DATA/synthetic/synthetic_five.urdf" \
   --robot-usd "$DATA/synthetic/usd/synthetic_five/synthetic_five.usda" \
@@ -67,7 +67,7 @@ Create a private `evaluation.local.json`, substituting absolute paths
 ```
 
 ```bash
-python scripts/supermimic.py evaluation-job --config "$WORKSPACE/evaluation.local.json" --execution grouped --scheduling sequential
+supermimic eval-job --config "$WORKSPACE/evaluation.local.json" --execution grouped --scheduling sequential
 ```
 
 This dispatches the existing evaluation job and rollout, including checkpoint
@@ -76,7 +76,7 @@ The catalog determines the denominator: two clips here, with 50 and 75 original
 transitions. `strict` retains native tracking-failure termination and saved delay;
 `full_clean` disables failure termination and delay for diagnostic coverage.
 Coverage is not tracking success. See [protocol details](evaluation-profiles.md).
-The unchanged `scripts/run_g1_evaluation.py` remains the all-40 G1 preset.
+The G1 preset uses the same installed eval-job command and retains all40 clips.
 Never infer success merely from a completed process: inspect the job's validated
 `status.json`, `summary.json` and `report.md`.
 
@@ -119,7 +119,7 @@ use an asset traversal order as the policy ABI.
 
 ## Configuration ownership
 
-The existing JSON loader accepts these sections; explicit CLI arguments override
+The existing JSON loader accepts the sections below plus typed actor/critic/world_model, optim/replay and mdp groups; explicit CLI arguments override
 JSON values and unknown/misplaced keys fail:
 
 | Section | Responsibility and examples |
@@ -178,17 +178,21 @@ with resume. Checkpoints are trusted local artifacts, not arbitrary downloads.
 ## Acceptance
 
 ```bash
-python -m pytest -q mimic_baseline/tests/g1
+python -m pytest -q tests/unit tests/robots
 export SUPERMIMIC_NATIVE_DATA_ROOT="$DATA"
-python -m pytest -q mimic_baseline/tests/native_robot_gpu
+python -m pytest -q tests/gpu
 ```
 
-The opt-in native suite actually invokes the original ManagerBased environment and learning entry point.
+GPU modules are marked by the root pytest collection policy. Set G1_TEST_URDF, G1_TEST_DATA_ROOT, G1_TEST_DEVICE=cuda:0 and SUPERMIMIC_NATIVE_DATA_ROOT to real prepared resources. Use SUPERMIMIC_CUDA_PARITY=1 for CUDA numerical/gradient/RNG checks in the source suite; missing-resource skips are not native acceptance.
+
+The native suite actually invokes the original ManagerBased environment and learning entry point.
 It checks two goal modes, preparation, native/analytic observations, action
 scatter and servo, bounded train/resume, both evaluation profiles and grouped recovery. G1-specific delay, collisions and state-relative checks remain
-in `mimic_baseline/tests/g1_gpu`; generic validation does not remove them.
+in `tests/gpu`; generic validation does not remove them.
 See the [support matrix](supported-scope.md) and
-[actual results and limits](results/2026-12-02-engineering.md).
+[actual results and limits](archive/results/2026-12-02-engineering.md).
 
-For actual RX-P2 inputs and mature G1 checkpoint receipt requirements, see the
-[remaining acceptance audit](results/2026-12-03-acceptance-followup.md).
+For historical RX-P2 inputs and historical home-machine checkpoint receipt requirements, see the
+[remaining acceptance audit](archive/results/2026-12-03-acceptance-followup.md).
+
+The completed new server6600 checkpoint is used for current compatibility acceptance; it is not the unavailable historical home-machine checkpoint. See [current acceptance](engineering-acceptance.md).

@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def fixtures():
     payloads = {
-        p: json.loads((ROOT / f"docs/results/2026-11-08-g1-6600-{p.replace('_', '-')}.json").read_text())
+        p: json.loads((ROOT / f"docs/archive/results/2026-11-08-g1-6600-{p.replace('_', '-')}.json").read_text())
         for p in ("strict", "full_clean")
     }
     results = {p: x["summary"] for p, x in payloads.items()}

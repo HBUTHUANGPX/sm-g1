@@ -2,7 +2,7 @@
 
 The original ManagerBased path, runner, replay storage owner, ordered robot
 contracts and checkpoint format remain the execution boundaries. See the
-[learning architecture](../learning-architecture.md) for the inference API,
+[learning architecture](../../learning-architecture.md) for the inference API,
 configuration schema and extension points.
 
 | Change | Verification |

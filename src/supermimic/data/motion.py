@@ -21,95 +21,101 @@ BIN_FRAMES = 25
 FK_CHUNK_FRAMES = 65536
 
 
-def _resolve_path(value: str | Path, parent: Path) -> Path:
-    path = Path(value).expanduser()
-    if path.is_absolute():
-        return path
-    candidates = (
-        parent / path,
-        Path.cwd() / path,
-        Path(ASSET_DIR).parent / path,
-    )
-    for ancestor in (parent, *parent.parents):
-        candidates += (ancestor / path,)
-    for candidate in candidates:
-        if candidate.exists():
-            return candidate.resolve()
-    return candidates[0].resolve()
+class MotionParser:
+    """Catalog selection and NPZ metadata decoding shared by loading and provenance."""
 
+    @staticmethod
+    def resolve_path(value: str | Path, parent: Path) -> Path:
+        path = Path(value).expanduser()
+        if path.is_absolute():
+            return path
+        candidates = (
+            parent / path,
+            Path.cwd() / path,
+            Path(ASSET_DIR).parent / path,
+        )
+        for ancestor in (parent, *parent.parents):
+            candidates += (ancestor / path,)
+        for candidate in candidates:
+            if candidate.exists():
+                return candidate.resolve()
+        return candidates[0].resolve()
 
-def _string_list(value: object) -> list[str]:
-    if value is None:
-        return []
-    if isinstance(value, str):
-        return [value] if value else []
-    if isinstance(value, Sequence):
-        return [str(item) for item in value if str(item)]
-    raise TypeError(f"Expected a string or sequence, got {type(value).__name__}.")
+    @staticmethod
+    def string_list(value: object) -> list[str]:
+        if value is None:
+            return []
+        if isinstance(value, str):
+            return [value] if value else []
+        if isinstance(value, Sequence):
+            return [str(item) for item in value if str(item)]
+        raise TypeError(f"Expected a string or sequence, got {type(value).__name__}.")
 
+    @staticmethod
+    def matches(path: Path, keywords: Sequence[str]) -> bool:
+        text = str(path).lower()
+        return any(keyword.lower() in text for keyword in keywords)
 
-def _matches(path: Path, keywords: Sequence[str]) -> bool:
-    text = str(path).lower()
-    return any(keyword.lower() in text for keyword in keywords)
+    @staticmethod
+    def select_groups(yaml_data: Mapping[str, object], yaml_path: Path) -> dict[str, list[str]]:
+        groups = yaml_data.get("motion_group")
+        if not isinstance(groups, Mapping) or not groups:
+            raise ValueError(f"Motion YAML has no non-empty 'motion_group': {yaml_path}")
+        selected: dict[str, list[str]] = {}
+        for group_name, group_value in groups.items():
+            if isinstance(group_value, (str, list, tuple)):
+                paths = [
+                    MotionParser.resolve_path(path, yaml_path.parent) for path in MotionParser.string_list(group_value)
+                ]
+                included: set[Path] = set()
+            elif isinstance(group_value, Mapping):
+                included = set()
+                for value in MotionParser.string_list(group_value.get("file_name")):
+                    included.add(MotionParser.resolve_path(value, yaml_path.parent))
+                for value in MotionParser.string_list(group_value.get("folder_name")):
+                    folder = MotionParser.resolve_path(value, yaml_path.parent)
+                    if not folder.is_dir():
+                        raise FileNotFoundError(f"Motion group {group_name!r} folder does not exist: {folder}")
+                    included.update(path.resolve() for path in folder.rglob("*.npz") if path.is_file())
+                for value in MotionParser.string_list(group_value.get("wo_file_name")):
+                    included.discard(MotionParser.resolve_path(value, yaml_path.parent))
+                for value in MotionParser.string_list(group_value.get("wo_folder_name")):
+                    folder = MotionParser.resolve_path(value, yaml_path.parent)
+                    if folder.is_dir():
+                        included.difference_update(path.resolve() for path in folder.rglob("*.npz") if path.is_file())
+                include_keywords = MotionParser.string_list(group_value.get("include_keywords"))
+                exclude_keywords = MotionParser.string_list(group_value.get("exclude_keywords"))
+                if include_keywords:
+                    included = {path for path in included if MotionParser.matches(path, include_keywords)}
+                if exclude_keywords:
+                    included = {path for path in included if not MotionParser.matches(path, exclude_keywords)}
+                paths = sorted(included)
+            else:
+                raise TypeError(f"Motion group {group_name!r} must be a mapping or path sequence.")
+            if not paths:
+                raise ValueError(f"Motion group {group_name!r} selected no NPZ files.")
+            for path in paths:
+                if path.suffix != ".npz" or not path.is_file():
+                    raise FileNotFoundError(f"Motion NPZ does not exist: {path}")
+            selected[group_name] = [str(path) for path in paths]
+        return selected
 
+    @staticmethod
+    def select_paths(yaml_data: Mapping[str, object], yaml_path: Path) -> list[str]:
+        return [path for paths in MotionParser.select_groups(yaml_data, yaml_path).values() for path in paths]
 
-def _select_motion_groups(yaml_data: Mapping[str, object], yaml_path: Path) -> dict[str, list[str]]:
-    groups = yaml_data.get("motion_group")
-    if not isinstance(groups, Mapping) or not groups:
-        raise ValueError(f"Motion YAML has no non-empty 'motion_group': {yaml_path}")
-    selected: dict[str, list[str]] = {}
-    for group_name, group_value in groups.items():
-        if isinstance(group_value, (str, list, tuple)):
-            paths = [_resolve_path(path, yaml_path.parent) for path in _string_list(group_value)]
-            included: set[Path] = set()
-        elif isinstance(group_value, Mapping):
-            included = set()
-            for value in _string_list(group_value.get("file_name")):
-                included.add(_resolve_path(value, yaml_path.parent))
-            for value in _string_list(group_value.get("folder_name")):
-                folder = _resolve_path(value, yaml_path.parent)
-                if not folder.is_dir():
-                    raise FileNotFoundError(f"Motion group {group_name!r} folder does not exist: {folder}")
-                included.update(path.resolve() for path in folder.rglob("*.npz") if path.is_file())
-            for value in _string_list(group_value.get("wo_file_name")):
-                included.discard(_resolve_path(value, yaml_path.parent))
-            for value in _string_list(group_value.get("wo_folder_name")):
-                folder = _resolve_path(value, yaml_path.parent)
-                if folder.is_dir():
-                    included.difference_update(path.resolve() for path in folder.rglob("*.npz") if path.is_file())
-            include_keywords = _string_list(group_value.get("include_keywords"))
-            exclude_keywords = _string_list(group_value.get("exclude_keywords"))
-            if include_keywords:
-                included = {path for path in included if _matches(path, include_keywords)}
-            if exclude_keywords:
-                included = {path for path in included if not _matches(path, exclude_keywords)}
-            paths = sorted(included)
-        else:
-            raise TypeError(f"Motion group {group_name!r} must be a mapping or path sequence.")
-        if not paths:
-            raise ValueError(f"Motion group {group_name!r} selected no NPZ files.")
-        for path in paths:
-            if path.suffix != ".npz" or not path.is_file():
-                raise FileNotFoundError(f"Motion NPZ does not exist: {path}")
-        selected[group_name] = [str(path) for path in paths]
-    return selected
+    @staticmethod
+    def names(array: np.ndarray) -> list[str]:
+        values = np.asarray(array).reshape(-1).tolist()
+        return [value.decode("utf-8") if isinstance(value, bytes) else str(value) for value in values]
 
-
-def _select_motion_paths(yaml_data: Mapping[str, object], yaml_path: Path) -> list[str]:
-    return [path for paths in _select_motion_groups(yaml_data, yaml_path).values() for path in paths]
-
-
-def _names(array: np.ndarray) -> list[str]:
-    values = np.asarray(array).reshape(-1).tolist()
-    return [value.decode("utf-8") if isinstance(value, bytes) else str(value) for value in values]
-
-
-def _scalar(data: np.lib.npyio.NpzFile, key: str) -> str:
-    values = np.asarray(data[key]).reshape(-1)
-    if values.size != 1:
-        raise ValueError(f"Motion field {key!r} must be scalar.")
-    value = values[0]
-    return value.decode("utf-8") if isinstance(value, bytes) else str(value)
+    @staticmethod
+    def scalar(data: np.lib.npyio.NpzFile, key: str) -> str:
+        values = np.asarray(data[key]).reshape(-1)
+        if values.size != 1:
+            raise ValueError(f"Motion field {key!r} must be scalar.")
+        value = values[0]
+        return value.decode("utf-8") if isinstance(value, bytes) else str(value)
 
 
 class MotionLib:
@@ -165,14 +171,14 @@ class MotionLib:
                 payload = yaml.safe_load(stream) or {}
             if not isinstance(payload, Mapping):
                 raise ValueError(f"Motion YAML root must be a mapping: {source}")
-            groups = _select_motion_groups(payload, source)
+            groups = MotionParser.select_groups(payload, source)
         info = None
         if sharding == "group":
             from supermimic.motion_sharding import partition_motion_groups
 
             catalog = scene_file or payload.get("scene_file")
             if catalog is not None:
-                catalog = _resolve_path(catalog, source.parent)
+                catalog = MotionParser.resolve_path(catalog, source.parent)
             paths, info = partition_motion_groups(groups, rank=rank, world_size=world_size, scene_file=catalog)
         else:
             paths = [path for group in groups.values() for path in group]
@@ -194,8 +200,8 @@ class MotionLib:
         for path in self.paths:
             with np.load(path, allow_pickle=False) as data:
                 self._validate_fields(data, path, robot_name=self.robot_id)
-                file_joint_names = _names(data["joint_names"])
-                file_body_names = _names(data["body_names"])
+                file_joint_names = MotionParser.names(data["joint_names"])
+                file_body_names = MotionParser.names(data["body_names"])
                 fixed = (
                     dict(self.spec.fixed_joint_positions)
                     if self.spec
@@ -213,7 +219,7 @@ class MotionLib:
                 body_lin_vel = np.asarray(data["body_lin_vel_w"], dtype=np.float32)
                 body_ang_vel = np.asarray(data["body_ang_vel_w"], dtype=np.float32)
                 if "quaternion_order" in data:
-                    quaternion_order = _scalar(data, "quaternion_order").lower()
+                    quaternion_order = MotionParser.scalar(data, "quaternion_order").lower()
                     if quaternion_order == "xyzw":
                         body_quat = np.roll(body_quat, 1, axis=-1)
                     elif quaternion_order != "wxyz":
@@ -324,9 +330,12 @@ class MotionLib:
 
     @staticmethod
     def _validate_fields(data: np.lib.npyio.NpzFile, path: str, robot_name: str = "mondo_rx_p2") -> None:
-        if "schema_version" in data and _scalar(data, "schema_version") != "1":
+        if "schema_version" in data and MotionParser.scalar(data, "schema_version") != "1":
             raise ValueError(f"Unsupported motion schema_version in {path}")
-        if "coordinate_convention" in data and _scalar(data, "coordinate_convention") != "world_z_up_x_forward_m_rad_s":
+        if (
+            "coordinate_convention" in data
+            and MotionParser.scalar(data, "coordinate_convention") != "world_z_up_x_forward_m_rad_s"
+        ):
             raise ValueError(f"Unsupported motion coordinate convention in {path}")
         required = {
             "fps",
@@ -353,10 +362,10 @@ class MotionLib:
                 raise ValueError(f"Motion {field} must be finite with shape {shape}: {path}")
         if (np.linalg.norm(data["body_quat_w"], axis=-1) < 1e-8).any():
             raise ValueError(f"Zero quaternion in {path}")
-        fps = float(_scalar(data, "fps"))
+        fps = float(MotionParser.scalar(data, "fps"))
         if not np.isclose(fps, 50.0):
             raise ValueError(f"Motion file {path} has fps={fps}, expected 50.")
-        if _scalar(data, "robot_name") != robot_name:
+        if MotionParser.scalar(data, "robot_name") != robot_name:
             raise ValueError(f"Motion file {path} does not match robot {robot_name}.")
 
     def _build_bins(self) -> None:
@@ -439,4 +448,4 @@ class MotionLib:
         return features.reshape(f.shape + (self.layout.goal_width("state_relative") * K,))
 
 
-__all__ = ["BIN_FRAMES", "MotionLib"]
+__all__ = ["BIN_FRAMES", "MotionLib", "MotionParser"]

@@ -51,6 +51,12 @@ def _step_metrics(
     }
 
 
+def mean_metric(rows, key, *, cast=None):
+    """Reduce in input order, retaining each report's numeric/boolean interpretation."""
+    values = (row[key] for row in rows)
+    return sum(values if cast is None else (cast(value) for value in values)) / len(rows)
+
+
 def validate_results(payload, expected_names, *, profile="strict", expected_steps=None):
     if profile not in PROFILES:
         raise ValueError(f"Unknown evaluation profile: {profile}")
@@ -85,12 +91,12 @@ def validate_results(payload, expected_names, *, profile="strict", expected_step
             "coverage_rate": 1.0,
             "tracking_success": None,
             "full_trajectory_is_tracking_success": False,
-            "mean_normalized_return": sum(r["normalized_return"] for r in rows) / len(rows),
+            "mean_normalized_return": mean_metric(rows, "normalized_return"),
         }
     return {
         "clips": len(rows),
         "completed": sum(bool(r["completed"]) for r in rows),
-        "completion_rate": sum(bool(r["completed"]) for r in rows) / len(rows),
-        "mean_normalized_return": sum(r["normalized_return"] for r in rows) / len(rows),
+        "completion_rate": mean_metric(rows, "completed", cast=bool),
+        "mean_normalized_return": mean_metric(rows, "normalized_return"),
         "failed_clips": [r["name"] for r in rows if not r["completed"]],
     }

@@ -6,17 +6,11 @@ import hashlib
 import json
 import os
 import pstats
-import sys
 import time
-from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 from supermimic.cli import train as training_cli
 from supermimic.learning.utils.checkpoint import Checkpointer
-
-
-class BenchmarkComplete(Exception):
-    pass
 
 
 def portable_function(filename, line, name):
@@ -69,86 +63,56 @@ def allocator_snapshot(cuda):
     }
 
 
-def run_training_window(
-    trainer, original_train, kwargs, *, warmup_iterations, timing, start, finish, synchronize, clock=time.perf_counter
-):
-    """Observe original iteration boundaries; retain refill/log/save behavior."""
-    algorithm = trainer.algorithm
-    original_collect = algorithm.collect
-    original_set_lr = algorithm.set_lr
-    previous = {name: algorithm.__dict__.get(name) for name in ("collect", "set_lr")}
-    existed = {name: name in algorithm.__dict__ for name in previous}
-    first_iteration = trainer.iteration
-    boundary = None
-    measured_start = None
-    timing["iteration_seconds"] = []
+class TrainingWindow:
+    """Runner lifecycle observer; includes ordinary final logging and saving."""
 
-    def refill(count, **kwargs):
-        begin = clock()
-        result = original_collect(count, **kwargs)
-        synchronize()
-        timing["refill_seconds"] = clock() - begin
-        algorithm.collect = original_collect
-        return result
+    def __init__(self, *, warmup_iterations, timing, start, finish, synchronize, clock=time.perf_counter):
+        self.warmup_iterations = warmup_iterations
+        self.timing, self.start, self.finish = timing, start, finish
+        self.synchronize, self.clock = synchronize, clock
+        self.first_iteration = self.boundary = self.measured_start = None
+        timing["iteration_seconds"] = []
 
-    def set_lr(iteration):
-        nonlocal boundary, measured_start
-        if iteration >= first_iteration + warmup_iterations:
-            if boundary is None:
-                start()
-                boundary = clock()
-                measured_start = iteration
-            else:
-                synchronize()
-                now = clock()
-                timing["iteration_seconds"].append(now - boundary)
-                boundary = now
-        return original_set_lr(iteration)
-
-    algorithm.collect = refill
-    algorithm.set_lr = set_lr
-    try:
-        return original_train(trainer, **kwargs)
-    finally:
-        for name in previous:
-            if existed[name]:
-                setattr(algorithm, name, previous[name])
-            else:
-                delattr(algorithm, name)
-        if boundary is not None:
-            synchronize()
-            timing["iteration_seconds"].append(clock() - boundary)
-            timing["measured_training_iterations"] = trainer.iteration - measured_start
-            finish()
+    def __call__(self, event, runner, **payload):
+        if event == "refill_start":
+            self.refill_start = self.clock()
+        elif event == "refill_end":
+            self.synchronize()
+            self.timing["refill_seconds"] = self.clock() - self.refill_start
+        elif event == "iteration_start":
+            iteration = payload["iteration"]
+            if self.first_iteration is None:
+                self.first_iteration = iteration
+            if iteration >= self.first_iteration + self.warmup_iterations:
+                if self.boundary is None:
+                    self.start()
+                    self.boundary, self.measured_start = self.clock(), iteration
+                else:
+                    self.synchronize()
+                    now = self.clock()
+                    self.timing["iteration_seconds"].append(now - self.boundary)
+                    self.boundary = now
+        elif event == "train_end" and self.boundary is not None:
+            self.synchronize()
+            self.timing["iteration_seconds"].append(self.clock() - self.boundary)
+            self.timing["measured_training_iterations"] = runner.iteration - self.measured_start
+            self.finish()
 
 
-@contextmanager
-def training_health_checks(trainer, result):
-    """Opt-in synchronized diagnostics; never use these timings as throughput.
+class TrainingHealth:
+    """Opt-in tensor diagnostics. Observe original values without RNG draws."""
 
-    Observe existing outputs without extra random draws or changing updates.
-    Restore instance hooks even when validation or the training loop raises.
-    """
-    import torch
+    def __init__(self, result):
+        self.result = result
+        result.update(
+            passed=False, history={"calls": 0, "rows": 0, "padded_pairs": 0},
+            losses={}, gradient_norms={}, real_history_checks=0,
+        )
 
-    result.update(
-        passed=False,
-        history={"calls": 0, "rows": 0, "padded_pairs": 0},
-        losses={},
-        gradient_norms={},
-        real_history_checks=0,
-    )
-    algorithm = trainer.algorithm
-    owners = {
-        "_initial_observation_history": algorithm,
-        "_clip_gradient_norm": algorithm,
-        "accumulate": trainer.logger,
-        "collect": algorithm,
-    }
-    original = {name: getattr(owner, name) for name, owner in owners.items()}
-    owned = {name: owner.__dict__[name] for name, owner in owners.items() if name in owner.__dict__}
+    @staticmethod
+    def _record(table, name, value):
+        import torch
 
-    def record(table, name, value):
         value = torch.as_tensor(value).detach()
         if not torch.isfinite(value).all().item():
             raise FloatingPointError(f"Nonfinite training diagnostic: {name}")
@@ -156,52 +120,48 @@ def training_health_checks(trainer, result):
         row = table.setdefault(name, {"calls": 0, "min": lo, "max": hi})
         row.update(calls=row["calls"] + 1, min=min(row["min"], lo), max=max(row["max"], hi))
 
-    def history_check(history):
-        actual = original["_initial_observation_history"](history)
-        if not torch.isfinite(actual).all().item():
-            raise FloatingPointError("Nonfinite imagined observation history")
-        duplicate = history["ep_step"][:, :-1] == history["ep_step"][:, 1:]
-        torch.testing.assert_close(actual[:, :-1][duplicate], actual[:, 1:][duplicate], rtol=0, atol=0)
-        row = result["history"]
-        row["calls"] += 1
-        row["rows"] += actual.shape[0]
-        row["padded_pairs"] += int(duplicate.sum().item())
-        row["shape"] = list(actual.shape)
-        return actual
+    def __call__(self, event, owner, **payload):
+        import torch
 
-    def gradient_check(stage, modules):
-        norm = original["_clip_gradient_norm"](stage, modules)
-        record(result["gradient_norms"], stage, norm)
-        return norm
-
-    def metrics_check(metrics, **kwargs):
-        for name, value in metrics.items():
-            if "loss" in name.lower():
-                record(result["losses"], name, value)
-        return original["accumulate"](metrics, **kwargs)
-
-    def collect_check(count, **kwargs):
-        value = original["collect"](count, **kwargs)
-        actual = algorithm._obs_history
-        if actual is not None:
+        result = self.result
+        if event == "imagined_history":
+            history, actual = payload["history"], payload["actual"]
             if not torch.isfinite(actual).all().item():
+                raise FloatingPointError("Nonfinite imagined observation history")
+            duplicate = history["ep_step"][:, :-1] == history["ep_step"][:, 1:]
+            torch.testing.assert_close(actual[:, :-1][duplicate], actual[:, 1:][duplicate], rtol=0, atol=0)
+            row = result["history"]
+            row["calls"] += 1
+            row["rows"] += actual.shape[0]
+            row["padded_pairs"] += int(duplicate.sum().item())
+            row["shape"] = list(actual.shape)
+        elif event == "gradient":
+            self._record(result["gradient_norms"], payload["stage"], payload["norm"])
+        elif event == "metrics":
+            for name, value in payload["metrics"].items():
+                if "loss" in name.lower():
+                    self._record(result["losses"], name, value)
+        elif event == "collect" and payload["actual"] is not None:
+            if not torch.isfinite(payload["actual"]).all().item():
                 raise FloatingPointError("Nonfinite collected observation history")
             result["real_history_checks"] += 1
-        return value
+        elif event == "train_end":
+            result["passed"] = payload["completed"]
 
-    algorithm.collect = collect_check
-    algorithm._initial_observation_history = history_check
-    algorithm._clip_gradient_norm = gradient_check
-    trainer.logger.accumulate = metrics_check
-    try:
-        yield
-        result["passed"] = True
-    finally:
-        for name, owner in owners.items():
-            if name in owned:
-                setattr(owner, name, owned[name])
-            else:
-                delattr(owner, name)
+
+class EvaluationWindow:
+    """Bound the existing rollout without exceptions or success-report artifacts."""
+
+    def __init__(self, steps, start, finish, timing):
+        self.steps, self.start, self.finish, self.timing = steps, start, finish, timing
+        self.measured_steps = self.checked_reads = 0
+
+    def __enter__(self):
+        self.start()
+        return self
+
+    def __exit__(self, *error):
+        self.finish()
 
 
 def audit(
@@ -254,32 +214,9 @@ def audit(
         raise ValueError("Expected ManagerBased checkpoint")
     start_iteration = saved["iteration"]
     config = saved["config"]
-    del saved
-    from supermimic.core.kinematics_execution import RobotKinematics
-
-    original_fk = RobotKinematics.forward
-    from supermimic.envs.manager_based import SuperMimicRLEnv
-
-    state_checks = 0
-    from supermimic.envs.evaluation import TrackingEvaluationEnv
-
-    original_state = TrackingEvaluationEnv.state
-    if verify_state_cache:
-
-        def checked_state(env):
-            nonlocal state_checks
-            actual = original_state(env)
-            if env._stepping and env._post_state is not None:
-                fresh = SuperMimicRLEnv.state(env)
-                for a, b in zip(actual, fresh, strict=True):
-                    torch.testing.assert_close(a, b, rtol=0, atol=0)
-                state_checks += 1
-            return actual
-
     profiler = cProfile.Profile() if cprofile else None
     timing = {}
     health = {"enabled": verify_training_health}
-    old_argv = sys.argv
 
     def start():
         torch.cuda.synchronize()
@@ -320,98 +257,42 @@ def audit(
     for name, value in (("motion-file", motion_file), ("robot-urdf", robot_urdf), ("robot-usd", robot_usd)):
         if value is not None:
             command += ["--" + name, str(value)]
+    observers = ()
+    diagnostics = None
+    window = None
     if target == "training":
-        from supermimic.learning.runners.model_based_runner import ModelBasedRunner
-
-        original_train = ModelBasedRunner.train
-
-        def train(trainer, **kwargs):
-            context = training_health_checks(trainer, health) if verify_training_health else nullcontext()
-            with context:
-                return run_training_window(
-                    trainer,
-                    original_train,
-                    kwargs,
-                    warmup_iterations=warmup_iterations,
-                    timing=timing,
-                    start=start,
-                    finish=finish,
-                    synchronize=torch.cuda.synchronize,
-                )
-
+        observer = TrainingWindow(
+            warmup_iterations=warmup_iterations, timing=timing, start=start, finish=finish,
+            synchronize=torch.cuda.synchronize,
+        )
+        diagnostics = TrainingHealth(health) if verify_training_health else None
+        observers = (observer,) + ((diagnostics,) if diagnostics is not None else ())
         command += [
-            "--iterations",
-            str(start_iteration + iterations),
-            "--training-execution",
-            actuators,
-            "--kinematics-execution",
-            "reference" if kinematics == "batched" else kinematics,
-            "--fk-chunk-size",
-            str(fk_chunk_size),
+            "--iterations", str(start_iteration + iterations),
+            "--training-execution", actuators,
+            "--kinematics-execution", "reference" if kinematics == "batched" else kinematics,
+            "--fk-chunk-size", str(fk_chunk_size),
         ]
     else:
-        from supermimic import evaluation
-
-        original_evaluate = evaluation.evaluate_tracking
-
-        def evaluate(env, *args, **kwargs):
-            original_step = env.step
-            count = 0
-
-            def step(action):
-                nonlocal count
-                if count >= steps:
-                    raise BenchmarkComplete()
-                count += 1
-                return original_step(action)
-
-            env.step = step
-            start()
-            try:
-                return original_evaluate(env, *args, **kwargs)
-            finally:
-                finish()
-                timing["measured_steps"] = count
-                env.step = original_step
-
+        window = EvaluationWindow(steps, start, finish, timing)
         command += [
-            "--kinematics-execution",
-            kinematics,
-            "--fk-chunk-size",
-            str(fk_chunk_size),
-            "--evaluation-execution",
-            actuators,
-            "--evaluation-profile",
-            profile,
+            "--kinematics-execution", kinematics, "--fk-chunk-size", str(fk_chunk_size),
+            "--evaluation-execution", actuators, "--evaluation-profile", profile,
         ]
     error = None
     try:
-        # Install hooks only after all setup/imports have succeeded, inside the
-        # restoration scope. Import failures must not leak patches to callers.
-        sys.argv = command
-        if target == "training" and kinematics == "batched":
-            RobotKinematics.forward = RobotKinematics.forward_fast
-        if target == "training":
-            ModelBasedRunner.train = train
-        else:
-            evaluation.evaluate_tracking = evaluate
-        if verify_state_cache:
-            TrackingEvaluationEnv.state = checked_state
-        try:
-            training_cli.main(command[1:])
-        except BenchmarkComplete:
-            pass
+        training_cli.main(
+            command[1:], runner_observers=observers, diagnostic_observer=diagnostics,
+            prepared_checkpoint=saved, evaluation_window=window,
+            verify_state_cache=verify_state_cache,
+            kinematics_override="batched" if target == "training" and kinematics == "batched" else None,
+        )
     except BaseException as exc:
         error = repr(exc)
         raise
     finally:
-        sys.argv = old_argv
-        TrackingEvaluationEnv.state = original_state
-        RobotKinematics.forward = original_fk
-        if target == "training":
-            ModelBasedRunner.train = original_train
-        else:
-            evaluation.evaluate_tracking = original_evaluate
+        if window is not None:
+            timing["measured_steps"] = window.measured_steps
         rows = []
         if profiler is not None:
             profiler.create_stats()
@@ -436,7 +317,7 @@ def audit(
             "warmup_iterations": warmup_iterations,
             "fk_chunk_size": fk_chunk_size,
             "experimental_training_batched_patch": target == "training" and kinematics == "batched",
-            "state_cache_verification": {"enabled": verify_state_cache, "checked_reads": state_checks},
+            "state_cache_verification": {"enabled": verify_state_cache, "checked_reads": window.checked_reads if window is not None else 0},
             "training_health": health,
             "target": target,
             "source": source,

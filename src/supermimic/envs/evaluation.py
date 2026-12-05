@@ -13,6 +13,7 @@ class TrackingEvaluationEnvCfg(TrackingEnvCfg):
     evaluation_profile: str = "strict"
     evaluation_clip_steps: int = 1
     evaluation_execution: str = "grouped"
+    verify_state_cache: bool = False
 
 
 class TrackingEvaluationEnv(SuperMimicRLEnv):
@@ -27,6 +28,12 @@ class TrackingEvaluationEnv(SuperMimicRLEnv):
         # between the post-step snapshot and observation-manager reads. Never
         # reuse it outside step: explicit resets must see the newly written pose.
         if self._stepping and self._post_state is not None:
+            if self.cfg.verify_state_cache:
+                import torch
+
+                for cached, fresh in zip(self._post_state, super().state(), strict=True):
+                    torch.testing.assert_close(cached, fresh, rtol=0, atol=0)
+                self.verified_state_reads = getattr(self, "verified_state_reads", 0) + 1
             return self._post_state
         return super().state()
 

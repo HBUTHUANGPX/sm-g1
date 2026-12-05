@@ -10,7 +10,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-from supermimic.evaluation.metrics import validate_results
+from supermimic.evaluation.metrics import mean_metric, validate_results
 from supermimic.evaluation.profiles import PROFILES, PROTOCOL_VERSION
 
 
@@ -91,9 +91,9 @@ def write_results(
             "suite": rows[0]["suite"],
             "category": category,
             "clips": count,
-            "mean_normalized_return": sum(float(row["normalized_return"]) for row in rows) / count,
-            "completion_rate": sum(bool(row["completed"]) for row in rows) / count,
-            "termination_rate": sum(bool(row["terminated"]) for row in rows) / count,
+            "mean_normalized_return": mean_metric(rows, "normalized_return", cast=float),
+            "completion_rate": mean_metric(rows, "completed", cast=bool),
+            "termination_rate": mean_metric(rows, "terminated", cast=bool),
             "outcomes": {
                 outcome: sum(row["outcome"] == outcome for row in rows)
                 for outcome in sorted({row["outcome"] for row in rows})
@@ -121,9 +121,9 @@ def write_clean_results(output_dir, records, metadata=None):
         category: {
             "category": category,
             "clips": len(items),
-            "coverage_rate": sum(bool(r["covered_to_end"]) for r in items) / len(items),
+            "coverage_rate": mean_metric(items, "covered_to_end", cast=bool),
             "tracking_success": None,
-            "mean_normalized_return": sum(r["normalized_return"] for r in items) / len(items),
+            "mean_normalized_return": mean_metric(items, "normalized_return"),
         }
         for category, items in categories.items()
     }

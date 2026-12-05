@@ -1,6 +1,6 @@
 # SuperMimic learning rework verification, 2026-12-04
 
-The original ManagerBased CLI now constructs ModelBasedRunner from the resolved task, data, execution and learning configuration. The historical Trainer constructor remains available to injected callers. The algorithm owns collection, world-model fitting, imagined actor/critic updates and optimizer state. The runner owns iteration and scheduling. Logging, checkpoint restoration and replay storage have separate owners. [Learning architecture](../learning-architecture.md)
+The original ManagerBased CLI now constructs ModelBasedRunner from the resolved task, data, execution and learning configuration. The historical Trainer constructor remains available to injected callers. The algorithm owns collection, world-model fitting, imagined actor/critic updates and optimizer state. The runner owns iteration and scheduling. Logging, checkpoint restoration and replay storage have separate owners. [Learning architecture](../../learning-architecture.md)
 
 ## CPU evidence
 

@@ -7,7 +7,7 @@ It contains no substitute simulator loop or learning algorithm.
 import argparse
 import json
 import sys
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from functools import partial
 from pathlib import Path
 
@@ -108,7 +108,10 @@ def build_tracking_mdp(run, kin, motion):
     )
 
 
-def main(argv=None):
+def main(
+    argv=None, *, runner_observers=(), diagnostic_observer=None, prepared_checkpoint=None,
+    evaluation_window=None, verify_state_cache=False, kinematics_override=None,
+):
     args = parse_arguments(argv)
     import torch
 
@@ -127,7 +130,10 @@ def main(argv=None):
     locations = dict(
         device="cuda:0", log_dir=str(args.log_dir), urdf=str(urdf), robot_usd=str(usd), motion_file=str(output)
     )
-    saved = Checkpointer.load(args.resume, map_location="cpu") if args.resume else None
+    saved = (
+        Checkpointer.load(prepared_checkpoint if prepared_checkpoint is not None else args.resume, map_location="cpu")
+        if args.resume else None
+    )
     weights = Checkpointer.load(args.init_weights, map_location="cpu") if args.init_weights else None
     run = resolve_run(args, locations, saved, weights_checkpoint=weights)
     cfg = run.task
@@ -155,7 +161,7 @@ def main(argv=None):
         run.data.urdf,
         runner.device,
         cfg=cfg,
-        execution=execution.kinematics_execution,
+        execution=kinematics_override or execution.kinematics_execution,
         chunk_size=execution.fk_chunk_size,
     )
     motion = (
@@ -191,6 +197,7 @@ def main(argv=None):
         eval_mode=execution.mode == "evaluate",
     )
     if execution.mode == "evaluate":
+        env_cfg.verify_state_cache = verify_state_cache
         env_cfg.kinematics_execution = execution.kinematics_execution
         env_cfg.evaluation_execution = execution.evaluation_execution
         env_cfg.evaluation_profile = execution.evaluation_profile
@@ -217,11 +224,12 @@ def main(argv=None):
 
             wm, policy, critic = build_models(runner, layout=mdp.layout)
             if execution.mode == "evaluate":
-                run_evaluate(args, run, managed, env, motion, mdp, policy, kin, saved)
+                run_evaluate(args, run, managed, env, motion, mdp, policy, kin, saved, window=evaluation_window)
                 return
             run_train(
                 args, run, env, motion, mdp, wm, policy, critic, urdf, usd,
                 checkpoint=saved, weights_checkpoint=weights,
+                observers=runner_observers, diagnostic_observer=diagnostic_observer,
             )
 
 
@@ -244,7 +252,7 @@ def run_check(args, cfg, env):
     print(json.dumps(result))
 
 
-def run_evaluate(args, run, managed, env, motion, mdp, policy, kin, ck):
+def run_evaluate(args, run, managed, env, motion, mdp, policy, kin, ck, *, window=None):
     cfg = run.contract_settings()
     from supermimic.contracts.execution import validate_robot_contract
 
@@ -279,18 +287,24 @@ def run_evaluate(args, run, managed, env, motion, mdp, policy, kin, ck):
         RolloutProgress,
     )
 
-    records = evaluate_tracking(
-        env,
-        motion,
-        mdp,
-        policy,
-        goal_frames=cfg.goal_frames,
-        goal_mode=cfg.goal_mode,
-        hist=cfg.hist,
-        use_original_lengths=True,
-        no_termination=run.execution.evaluation_profile == "full_clean",
-        progress_callback=RolloutProgress(args.log_dir),
-    )
+    with window if window is not None else nullcontext():
+        records = evaluate_tracking(
+            env,
+            motion,
+            mdp,
+            policy,
+            goal_frames=cfg.goal_frames,
+            goal_mode=cfg.goal_mode,
+            hist=cfg.hist,
+            use_original_lengths=True,
+            no_termination=run.execution.evaluation_profile == "full_clean",
+            progress_callback=RolloutProgress(args.log_dir),
+            **({"max_steps": window.steps} if window is not None else {}),
+        )
+    if window is not None:
+        window.measured_steps = int(env.ep_step.max().item())
+        window.checked_reads = getattr(managed, "verified_state_reads", 0)
+        return
     audit["after_rollout"] = runtime_profile(managed, run.execution.evaluation_profile)
     (args.log_dir / "runtime_profile.json").write_text(json.dumps(audit, indent=2), encoding="utf-8")
     if run.execution.evaluation_profile == "full_clean":
@@ -322,7 +336,7 @@ def run_evaluate(args, run, managed, env, motion, mdp, policy, kin, ck):
     )
 
 
-def run_train(args, run, env, motion, mdp, wm, policy, critic, urdf, usd, *, checkpoint=None, weights_checkpoint=None):
+def run_train(args, run, env, motion, mdp, wm, policy, critic, urdf, usd, *, checkpoint=None, weights_checkpoint=None, observers=(), diagnostic_observer=None):
 
     import torch
 
@@ -366,7 +380,8 @@ def run_train(args, run, env, motion, mdp, wm, policy, critic, urdf, usd, *, che
             "fk_chunk_size": run.execution.fk_chunk_size if run.execution.kinematics_execution == "bounded" else None,
         },
     )
-    trainer = ModelBasedRunner(*components)
+    trainer = ModelBasedRunner(*components, observers=observers)
+    trainer.algorithm.diagnostic_observer = diagnostic_observer
     if args.resume:
         trainer.load_checkpoint(checkpoint)
     if args.init_weights:

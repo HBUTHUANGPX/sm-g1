@@ -1,44 +1,61 @@
-# SuperMimic G1
+# SuperMimic
 
-The active G1 implementation now extends the original `mimic_baseline` ManagerBased SuperMimic environment with the `ModelBasedRunner` learning loop on Isaac Lab v3.0.0. It uses 29 G1 actions, proprioception only and the 40 G1-retargeted LAFAN1 clips. OVPhysX and Newton/MJWarp environment paths have been verified. The initial 512-environment Newton experiment was stopped at user request; its latest saved checkpoint is iteration 2300 and no final evaluation is claimed. The subsequent 2560-environment recovery run completed 3000 iterations and evaluated all 40 clips: 0/40 completed (mean normalized return 0.06922). Migration to other training platforms remains deferred.
+A multi-robot motion-tracking framework on the original Isaac Lab ManagerBased environment. Robot descriptions and task presets share one ModelBasedRunner, SuperMimicAlgorithm, ReplayBuffer, analytic FK and evaluation pipeline. Robots train separate policies; heterogeneous batches and cross-robot shared policies are outside scope.
 
-Start with the [ManagerBased G1 guide](docs/managerbased-g1.md) and [source architecture / all-40 evaluation guide](docs/architecture.md). The original ManagerBased path is the sole active implementation. The removed standalone trainer remains available in [Git history at `4727620`](https://github.com/HBUTHUANGPX/sm-g1/tree/4727620b31bf3af0bf43adcda1c27e2c815740e1/supermimic_g1). See the [repository layout](docs/repository-layout.md) and [strict / full-clean evaluation protocols](docs/evaluation-profiles.md).
+The active package is `src/supermimic/`. G1 uses 29 actions and the 40 G1-retargeted LAFAN1 clips. The public five-joint synthetic example exercises different state/action/data/simulator orders through real Newton training and evaluation. Private RX-P2 asset/control diagnostics exist, but matching real motions are unavailable; real RX-P2 training and tracking evaluation are unverified.
 
-For another robot, use the [robot-neutral entry and complete native example](docs/robot-onboarding.md). See the [support matrix](docs/supported-scope.md) for the explicit RX-P2 and mature-checkpoint limits.
+## Install and prepare
 
-## Setup
+Use an isolated environment with Python 3.12 or newer. Install the pinned simulator runtime following [Linux cu128 setup](docs/linux-cuda128.md), then install this package in the same environment:
 
 ```bash
 git clone --recurse-submodules https://github.com/HBUTHUANGPX/sm-g1.git
 cd sm-g1
-uv sync --project IsaacLab --locked --extra importers --extra ovphysx
-IsaacLab/.venv/bin/python tools/assets/download_lafan1.py
-IsaacLab/.venv/bin/python tools/assets/urdf_to_mjcf.py
-IsaacLab/.venv/bin/python tools/assets/mjcf_to_usd.py
+python -m pip install --no-build-isolation --no-deps -e .
+supermimic --help
 ```
 
-On Windows, use `IsaacLab\.venv\Scripts\python.exe`. Install Git, uv and a compatible NVIDIA driver first. Data and generated robot assets are downloaded/generated locally.
+Set `DATA` and `WORKSPACE` to absolute private persistent directories. All commands use the activated runtime; data, environments, logs and weights stay outside Git.
 
-The commands above prepare shared robot/data assets under `data/g1/`. Each tool accepts `--data-root PATH` for an existing or alternate asset directory and `--help` without simulator dependencies. Follow the [ManagerBased training guide](docs/managerbased-g1.md) for the active train/evaluate/resume entry point.
+```bash
+supermimic assets download --robot g1 --data-root "$DATA"
+supermimic assets urdf2mjcf --robot g1 --data-root "$DATA"
+supermimic assets mjcf2usd --robot g1 --data-root "$DATA"
+supermimic train --robot g1 --mode prepare --data-root "$DATA" --log-dir "$WORKSPACE/prepare"
+supermimic train --robot g1 --backend newton --mode check --recovery --num-envs 64 --clip-limit 1 --data-root "$DATA" --log-dir "$WORKSPACE/check"
+```
 
-Existing local datasets and checkpoints are preserved; pass their existing directory with `--data-root` when needed.
+Preparation downloads only the pinned LAFAN1/robot inputs. Explicit normalized motion paths are validated and report zero converted clips; invalid or empty data fails. See [G1 operation](docs/managerbased-g1.md), [robot onboarding](docs/robot-onboarding.md) and [support limits](docs/supported-scope.md).
 
-## Fixed evaluation command
+## Run and evaluate
 
-Use `python scripts/run_g1_evaluation.py --config /local/evaluation.json` for the current G1 recovery policy. It selects the latest checkpoint (or accepts `--checkpoint`), runs both full 40-clip protocols, reports progress and writes/prints the validated result table. It defaults to grouped actuators, batched FK and isolated parallel profiles. The verified fixed command took about 4.7 minutes on the current GPU; see the [training/evaluation performance audit](docs/g1-runtime-performance.md) and [configuration and outputs](docs/evaluation-job.md). Keep machine paths in the ignored local config.
+`supermimic train --mode train` starts training. `--resume` restores models, optimizer/counters/RNG and saved configuration; `--iterations` is the total target. `--init-weights` starts a fresh run from compatible weights. Existing experiments must be preserved.
 
-## Results and management
+```bash
+supermimic evaluate --robot g1 --checkpoint "$CHECKPOINT" --data-root "$DATA" --output "$WORKSPACE/new-evaluation" --dry-run
+supermimic eval-job --robot g1 --config "$WORKSPACE/evaluation.local.json"
+supermimic profile --robot g1 --checkpoint "$CHECKPOINT" --data-root "$DATA" --output "$WORKSPACE/new-profile" --iterations 10 --warmup-iterations 5 --no-cprofile
+```
 
-The recovery continuation was stopped by user request at logged iteration 6640 (latest saved checkpoint 6600). [Protocol-v2 evaluation of all 40 clips](docs/results/2026-11-08-g1-6600-evaluation.md): strict tracking completion **6/40**, mean normalized return **0.32985**; full-clean trajectory coverage **40/40**, mean normalized return **0.70355**. Full-clean coverage is not tracking success. Training remains stopped.
+The [evaluation job](docs/evaluation-job.md) selects a specific or latest numeric checkpoint, runs both protocols, and validates status, hashes and every original trajectory. G1 retains all 40 clips; other presets use their catalog count. Strict completion uses tracking termination. Full-clean endpoint coverage is not tracking success. A bounded profiler run is never a completed full evaluation.
 
-A prior **standalone-implementation** 4,096-environment Newton run completed 40/40 training clips at iteration 13,000 with normalized return 0.8265. This result does not validate the ManagerBased migration or its new policy. See [the result and evidence limits](docs/results/2026-11-05-newton-lafan1.md).
+Actuators execute in groups while retaining independent joint delays and reset/RNG behavior. FK/recomputation modes remain available. Historical checkpoints do not silently acquire new Newton physics. Old script/import wrappers are retired; use `supermimic` or `python -m supermimic`.
 
-Every validated independent change is immediately committed and pushed on a task branch. Completed work reaches main through a pull request. See [AGENTS.md](AGENTS.md) and [the workflow](docs/engineering-management.md).
+## Verify and read
+
+```bash
+python -m ruff check src tests
+pytest -q tests/unit tests/robots
+python .github/check_repository.py
+python .github/check_index_checkout.py
+```
+
+[Architecture](docs/architecture.md), [repository layout](docs/repository-layout.md), [learning ownership](docs/learning-architecture.md) and [engineering acceptance](docs/engineering-acceptance.md) describe the current tree. Native tests live in `tests/gpu` and require the pinned runtime and explicit private resource variables. CPU CI does not establish native behavior or policy quality.
+
+The completed new server G1 6600 run and all-40 dual-protocol evaluation are [archived evidence](docs/archive/results/2026-12-03-g1-6600-final.md), distinct from the unavailable historical Windows checkpoint. No convergence, stable training speedup or hardware validation is claimed. Historical plans/results are under `docs/archive/`.
 
 ## Attribution
 
-The historical `supermimic_g1/` implementation was adapted from [Chong Zhang's supermimic_vibed](https://github.com/zita-ch/supermimic_vibed) at `0525a23a2dcfa61f8543f98b84c075fe66d9d286`, under the [included MIT license](licenses/supermimic_vibed-MIT.txt). This is an unofficial reproduction of SuperMimic.
+This is an unofficial reproduction of SuperMimic. Existing source licenses and notices ship in the package. The removed standalone implementation was adapted from [Chong Zhang's supermimic_vibed](https://github.com/zita-ch/supermimic_vibed) at `0525a23a2dcfa61f8543f98b84c075fe66d9d286`, under the [retained MIT license](licenses/supermimic_vibed-MIT.txt); it is available in Git history at `4727620`.
 
-The active path reuses the original project managers, sampling/reference logic, replay and analytic MDP. `SuperMimicAlgorithm` trains the world model, actor and critic with the original update order. See the [learning architecture](docs/learning-architecture.md) and [CPU verification](docs/results/2026-12-04-learning-rework.md). Existing upstream license notices are retained in `mimic_baseline/tasks/supermimic` sources; this migration adds G1 metadata and LAFAN1 conversion rather than importing the external trainer.
-
-Isaac Lab is a pinned upstream submodule under its own license. LAFAN1 data and the Unitree description have separate terms in the [dataset card](https://huggingface.co/datasets/lvhaidong/LAFAN1_Retargeting_Dataset). Data and model checkpoints are not distributed here.
+Isaac Lab is a pinned upstream submodule under its own license. LAFAN1 and the Unitree description have separate terms in the [dataset card](https://huggingface.co/datasets/lvhaidong/LAFAN1_Retargeting_Dataset). Private company assets, datasets and checkpoints are not distributed here.

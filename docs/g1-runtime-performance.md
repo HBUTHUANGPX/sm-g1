@@ -1,4 +1,6 @@
-# G1 runtime performance audit
+# Archived G1 runtime performance audit
+
+These historical measurements describe their recorded source/checkpoint/runtime. Current commands use the installed supermimic CLI; current acceptance is [separate](engineering-acceptance.md). No new stable speedup is inferred from these records.
 
 This audit covers the original ManagerBased G1 recovery path with Newton, proprioception and LAFAN1. It separates short-run observations from performance hypotheses. Benchmark checkpoints and full traces remain local; this document contains no machine connection information.
 
