@@ -12,9 +12,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m compileall -q tools/assets mimic_baseline/scripts
-      - run: python .github/check_repository.py
       - run: pip install torch==2.11.0 --index-url https://download.pytorch.org/whl/cpu
-      - run: pip install pytest numpy pyyaml gymnasium
-      - run: python -m compileall -q mimic_baseline/source mimic_baseline/scripts/supermimic/train_g1.py
-      - run: python -m pytest -q mimic_baseline/tests/g1
+      - run: pip install setuptools wheel pytest ruff numpy pyyaml gymnasium
+      - run: pip install --no-build-isolation --no-deps -e .
+      - run: ruff check src tests
+      - run: python .github/check_repository.py
+      - run: pytest -q tests/unit tests/robots
+      - run: python .github/check_index_checkout.py

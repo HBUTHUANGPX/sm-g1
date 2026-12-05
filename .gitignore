@@ -56,3 +56,7 @@ __pycache__/
 
 # Evaluation machine paths are local-only.
 *.local.json
+
+!/pyproject.toml
+!/src/
+!/tests/

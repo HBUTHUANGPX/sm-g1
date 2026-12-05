@@ -1,12 +1,12 @@
-"""Public entry point for ManagerBased G1 train."""
+"""Public entry point for ManagerBased G1 train.
 
-from pathlib import Path
+Temporary script compatibility; installed package entry points replace this in PR2.
+"""
+import os
 import sys
 
-sys.path.insert(
-    0, str(Path(__file__).resolve().parents[1] / "mimic_baseline/source/mimic_baseline")
-)
-from mimic_baseline.tasks.supermimic.cli.train import main
-
 if __name__ == "__main__":
+    if not sys.flags.safe_path:
+        os.execv(sys.executable, [sys.executable, "-P", "-c", 'from supermimic.cli.train import main; main()', *sys.argv[1:]])
+    from supermimic.cli.train import main
     main()
