@@ -149,7 +149,7 @@ def configured_asset(cfg):
     from isaaclab_newton.sim.schemas import NewtonArticulationCfg
     from isaaclab_physx.sim.schemas import PhysxArticulationCfg, PhysxRigidBodyCfg
 
-    from supermimic.envs.actuators.delayed_pd import G1DelayedPDActuatorCfg
+    from supermimic.envs.actuators.delayed_pd import DelayedPDActuatorCfg
 
     if cfg.actuator_type not in ("delayed_pd", "implicit"):
         raise ValueError("Synthetic example supports existing PD actuators only")
@@ -157,7 +157,7 @@ def configured_asset(cfg):
         raise ValueError("Implicit actuators do not implement delay")
     actuators = {}
     for name in JOINTS:
-        cls = ImplicitActuatorCfg if cfg.actuator_type == "implicit" else G1DelayedPDActuatorCfg
+        cls = ImplicitActuatorCfg if cfg.actuator_type == "implicit" else DelayedPDActuatorCfg
         extra = (
             {}
             if cfg.actuator_type == "implicit"

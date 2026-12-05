@@ -1,14 +1,14 @@
 import pytest
 import torch
-from isaaclab.actuators import DelayedPDActuator
+from isaaclab.actuators import DelayedPDActuator as IsaacDelayedPDActuator
 from isaaclab.utils.types import ArticulationActions
 
-from supermimic.envs.actuators.delayed_pd import G1DelayedPDActuator, G1DelayedPDActuatorCfg
+from supermimic.envs.actuators.delayed_pd import DelayedPDActuator, DelayedPDActuatorCfg
 
 
 @pytest.mark.parametrize("lag", [0, 2, 4])
 def test_delayed_pd_matches_native_and_reset_writes_do_not_advance(lag):
-    cfg = G1DelayedPDActuatorCfg(
+    cfg = DelayedPDActuatorCfg(
         joint_names_expr=["joint"],
         stiffness=30.0,
         damping=2.0,
@@ -17,8 +17,8 @@ def test_delayed_pd_matches_native_and_reset_writes_do_not_advance(lag):
         min_delay=lag,
         max_delay=lag,
     )
-    native = DelayedPDActuator(cfg.copy(), ["joint"], slice(None), 4, "cuda:0")
-    new = G1DelayedPDActuator(cfg.copy(), ["joint"], slice(None), 4, "cuda:0")
+    native = IsaacDelayedPDActuator(cfg.copy(), ["joint"], slice(None), 4, "cuda:0")
+    new = DelayedPDActuator(cfg.copy(), ["joint"], slice(None), 4, "cuda:0")
 
     def compute(a, target):
         zeros = torch.zeros_like(target)
@@ -63,7 +63,7 @@ def test_g1_factory_selects_delayed_pd_without_tn(tmp_path):
     cfg, scales = make_g1_robot_cfg("robot.usda", urdf, actuator_type="delayed_pd", min_delay=0, max_delay=4)
     assert len(scales) == len(cfg.actuators) == 29
     for actuator in cfg.actuators.values():
-        assert actuator.class_type is G1DelayedPDActuator
+        assert actuator.class_type is DelayedPDActuator
         assert actuator.min_delay == 0 and actuator.max_delay == 4
         assert actuator.effort_limit == 50
     with pytest.raises(ValueError, match="delay"):

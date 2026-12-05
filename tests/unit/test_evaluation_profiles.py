@@ -6,11 +6,12 @@ import torch
 from test_kinematics import make_urdf
 
 from supermimic.core.mdp import flatten_state
-from supermimic.data.lafan1 import convert_clip
 from supermimic.data.motion import MotionLib
 from supermimic.data.reference import StaticReference
+from supermimic.data.retarget.lafan1 import convert_clip
 from supermimic.evaluation.rollout import evaluate_tracking
 from supermimic.robots.g1.kinematics import G1Kinematics
+from supermimic.robots.registry import get_robot
 
 
 def make_motion(tmp_path):
@@ -21,7 +22,7 @@ def make_motion(tmp_path):
         source = tmp_path / f"walk{i}.csv"
         path = source.with_suffix(".npz")
         np.savetxt(source, raw, delimiter=",")
-        convert_clip(source, path)
+        convert_clip(source, path, spec=get_robot("g1").specification())
         paths.append(path)
     return MotionLib(paths, G1Kinematics(make_urdf(tmp_path), "cpu"), "cpu")
 

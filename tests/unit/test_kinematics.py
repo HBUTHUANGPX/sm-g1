@@ -2,6 +2,7 @@ import torch
 
 from supermimic.core.kinematics import RXP2Kinematics, URDFKinematics
 from supermimic.robots.g1.kinematics import G1_JOINT_NAMES, G1_TRACKED_BODY_NAMES, G1Kinematics
+from supermimic.robots.registry import get_robot
 
 
 def make_urdf(tmp_path):
@@ -133,8 +134,8 @@ def test_native_g1_values_gradients_and_motionlib(tmp_path):
     import pytest
 
     from supermimic.core.rotations import quat_to_mat
-    from supermimic.data.lafan1 import convert_clip
     from supermimic.data.motion import MotionLib
+    from supermimic.data.retarget.lafan1 import convert_clip
     from supermimic.robots.g1.kinematics import G1BatchedKinematics
 
     path = os.environ.get("G1_TEST_URDF")
@@ -181,7 +182,7 @@ def test_native_g1_values_gradients_and_motionlib(tmp_path):
     source = tmp_path / "native.csv"
     target = source.with_suffix(".npz")
     np.savetxt(source, raw, delimiter=",")
-    convert_clip(source, target)
+    convert_clip(source, target, spec=get_robot("g1").specification())
     motion = MotionLib([target], kin, device)
     assert motion.kin.forward.__self__ is kin
     assert motion.kin.off_R.dtype == torch.float32

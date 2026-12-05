@@ -25,7 +25,7 @@ def make_g1_robot_cfg(usd_path, urdf_path, *, actuator_type="implicit", min_dela
         raise ValueError("Expected 0 <= min_delay <= max_delay")
     if actuator_type == "implicit" and max_delay:
         raise ValueError("Implicit G1 actuators do not implement delay")
-    from supermimic.envs.actuators.delayed_pd import G1DelayedPDActuatorCfg
+    from supermimic.envs.actuators.delayed_pd import DelayedPDActuatorCfg
 
     joints = {j.attrib["name"]: j for j in ET.parse(urdf_path).getroot().findall("joint")}
     actuators = {}
@@ -47,7 +47,7 @@ def make_g1_robot_cfg(usd_path, urdf_path, *, actuator_type="implicit", min_dela
             kp, kd, default = 10.0, 1.0, 0.0
         else:
             kp, kd, default = 40.0, 2.0, (0.3 if "elbow" in name else 0.0)
-        actuator_class = ImplicitActuatorCfg if actuator_type == "implicit" else G1DelayedPDActuatorCfg
+        actuator_class = ImplicitActuatorCfg if actuator_type == "implicit" else DelayedPDActuatorCfg
         # Explicit PD needs reflected inertia at the 5 ms physics tick.
         # Engineering simulation value, not a measured G1 motor parameter.
         extra = (

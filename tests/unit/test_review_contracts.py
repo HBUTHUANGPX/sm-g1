@@ -178,7 +178,7 @@ def test_historical_grouped_alias_is_compatible_without_weakening_parameters():
     actual = control_signature(env)
     saved = copy.deepcopy(actual)
     for row in saved["joint_controller_parameters"]:
-        row["controller"] = "supermimic.envs.actuators.G1DelayedPDActuator"
+        row["controller"] = "supermimic.envs.actuators.DelayedPDActuator"
     ck = {"robot_contract": robot_contract(spec, layout, config=cfg, control=saved)}
     before = copy.deepcopy(ck)
     validate_robot_contract(ck, spec, layout, config=cfg, control=actual)

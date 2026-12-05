@@ -245,19 +245,19 @@ def audit(
     output.mkdir(parents=True, exist_ok=False)
     saved = torch.load(checkpoint, map_location="cpu", weights_only=False)
     if saved.get("format") != "supermimic-g1-v1":
-        raise ValueError("Expected ManagerBased G1 checkpoint")
+        raise ValueError("Expected ManagerBased checkpoint")
     start_iteration = saved["iteration"]
     config = saved["config"]
     del saved
-    from supermimic.robots.g1.kinematics import G1Kinematics
+    from supermimic.core.kinematics_execution import RobotKinematics
 
-    original_fk = G1Kinematics.forward
+    original_fk = RobotKinematics.forward
     from supermimic.envs.manager_based import SuperMimicRLEnv
 
     state_checks = 0
-    from supermimic.envs.evaluation import G1EvaluationEnv
+    from supermimic.envs.evaluation import TrackingEvaluationEnv
 
-    original_state = G1EvaluationEnv.state
+    original_state = TrackingEvaluationEnv.state
     if verify_state_cache:
 
         def checked_state(env):
@@ -379,13 +379,13 @@ def audit(
         # restoration scope. Import failures must not leak patches to callers.
         sys.argv = command
         if target == "training" and kinematics == "batched":
-            G1Kinematics.forward = G1Kinematics.forward_fast
+            RobotKinematics.forward = RobotKinematics.forward_fast
         if target == "training":
             ModelBasedRunner.train = train
         else:
             evaluation.evaluate_tracking = evaluate
         if verify_state_cache:
-            G1EvaluationEnv.state = checked_state
+            TrackingEvaluationEnv.state = checked_state
         try:
             training_cli.main(command[1:])
         except BenchmarkComplete:
@@ -395,8 +395,8 @@ def audit(
         raise
     finally:
         sys.argv = old_argv
-        G1EvaluationEnv.state = original_state
-        G1Kinematics.forward = original_fk
+        TrackingEvaluationEnv.state = original_state
+        RobotKinematics.forward = original_fk
         if target == "training":
             ModelBasedRunner.train = original_train
         else:

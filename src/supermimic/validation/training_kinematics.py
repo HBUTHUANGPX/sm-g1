@@ -10,12 +10,7 @@ from pathlib import Path
 import torch
 
 from supermimic.core.rotations import quat_to_mat
-from supermimic.robots.g1.kinematics import (
-    G1BatchedKinematics,
-    G1Kinematics,
-    G1LeanKinematics,
-    G1TrainingKinematics,
-)
+from supermimic.robots.registry import get_robot
 
 _OUTPUT_NAMES = ("position", "rotation", "linear_velocity", "angular_velocity")
 _INPUT_NAMES = ("p", "R", "v", "w", "q", "qd")
@@ -41,11 +36,11 @@ def _validate(device, batch, chunks, repeats, dtype, seed):
     return parsed
 
 
-def _fixture(batch, dtype, seed):
+def _fixture(batch, dtype, seed, num_joints):
     generator = torch.Generator(device="cpu").manual_seed(seed)
     inputs = [
         torch.randn(batch, *shape, generator=generator, dtype=dtype)
-        for shape in ((3,), (3, 3), (3,), (3,), (29,), (29,))
+        for shape in ((3,), (3, 3), (3,), (3,), (num_joints,), (num_joints,))
     ]
     quat = torch.nn.functional.normalize(torch.randn(batch, 4, generator=generator, dtype=dtype), dim=-1)
     inputs[1] = quat_to_mat(quat)
@@ -170,7 +165,7 @@ def _release(device):
         torch.cuda.empty_cache()
 
 
-def benchmark(urdf, device="cuda:0", *, batch=131072, chunks=_DEFAULT_CHUNKS, repeats=1, seed=431, dtype="float32"):
+def benchmark(urdf, device="cuda:0", *, batch=131072, chunks=_DEFAULT_CHUNKS, repeats=1, seed=431, dtype="float32", robot="g1"):
     """Compare isolated full-batch FK and backward without simultaneous graphs.
 
     Peak CUDA memory includes inputs, outputs, loss, backward and FK buffers;
@@ -182,17 +177,18 @@ def benchmark(urdf, device="cuda:0", *, batch=131072, chunks=_DEFAULT_CHUNKS, re
     """
     device = _validate(device, batch, chunks, repeats, dtype, seed)
     tensor_dtype = getattr(torch, dtype)
-    fixture = _fixture(batch, tensor_dtype, seed)
+    preset = get_robot(robot)
+    fixture = _fixture(batch, tensor_dtype, seed, len(preset.specification().joint_names))
     variants = [
-        ("reference", G1Kinematics, None),
-        ("batched", G1BatchedKinematics, None),
-        ("lean", G1LeanKinematics, None),
+        ("reference", "reference", None),
+        ("batched", "batched", None),
+        ("lean", "lean", None),
     ]
-    variants += [(f"chunk_{chunk}", G1TrainingKinematics, chunk) for chunk in chunks]
+    variants += [(f"chunk_{chunk}", "bounded", chunk) for chunk in chunks]
     results, reference = [], None
     for name, cls, chunk in variants:
         _release(device)
-        kin = cls(urdf, str(device), **({"chunk_size": chunk} if chunk else {}))
+        kin = preset.kinematics(urdf, str(device), execution=cls, chunk_size=chunk or 4096)
         for field in ("off_p", "off_R", "axes", "q_lo", "q_hi"):
             setattr(kin, field, getattr(kin, field).to(tensor_dtype))
         record = {"name": name, "chunk_size": chunk, "status": "complete", "runs": []}

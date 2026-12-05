@@ -34,9 +34,3 @@ def build_models(cfg, *, layout, small_model=False, actor=None, critic=None, wor
     goal = layout.goal_width(algorithm.goal_mode) * algorithm.goal_frames
     critic = Critic(layout.critic_dim + goal + int(algorithm.recovery_enabled), cfg=cfg.critic).to(cfg.device)
     return wm, policy, critic
-
-
-def build_g1_models(cfg, *, small_model=False):
-    from supermimic.contracts.layouts import TaskLayout
-
-    return build_models(cfg, layout=TaskLayout(29, tuple(range(29)), 14), small_model=small_model)

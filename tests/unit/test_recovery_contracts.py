@@ -5,7 +5,7 @@ import torch
 
 from supermimic.contracts.layouts import TaskLayout
 from supermimic.core.recovery import remaining_protection, sample_tracking_terminations, soft_tracking_hazard
-from supermimic.runtime.configuration import build_g1_models, restore_run_config
+from supermimic.runtime.configuration import build_models, restore_run_config
 
 
 def test_recovery_networks_and_replay_preserve_g1_dimensions():
@@ -19,7 +19,7 @@ def test_recovery_networks_and_replay_preserve_g1_dimensions():
         actor_relative_orientation=True,
         device="cpu",
     )
-    wm, policy, critic = build_g1_models(cfg, small_model=True)
+    wm, policy, critic = build_models(cfg, layout=TaskLayout(29, tuple(range(29)), 14), small_model=True)
     assert wm.in_dim == 162 and wm.out_dim == 73
     assert policy.action_dim == 29 and policy.obs_dim == 93 and policy.goal_dim == 730
     assert critic.in_dim == 915

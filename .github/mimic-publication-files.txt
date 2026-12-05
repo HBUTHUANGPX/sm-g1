@@ -51,7 +51,6 @@ src/supermimic/core/mdp_serialization.py
 src/supermimic/core/recovery.py
 src/supermimic/core/rotations.py
 src/supermimic/data/__init__.py
-src/supermimic/data/lafan1.py
 src/supermimic/data/motion.py
 src/supermimic/data/reference.py
 src/supermimic/data/sampling.py
@@ -234,3 +233,7 @@ src/supermimic/assets/urdf_to_usd.py
 src/supermimic/assets/urdf_to_mjcf.py
 src/supermimic/assets/download_lafan1.py
 src/supermimic/assets/mjcf_to_usd.py
+src/supermimic/data/retarget/__init__.py
+src/supermimic/data/retarget/lafan1.py
+src/supermimic/robots/g1/data.py
+tests/unit/test_robot_neutral_inputs.py

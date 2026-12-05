@@ -69,3 +69,7 @@ def test_installed_console_entry_and_module_help(tmp_path):
         check=True,
     )
     assert "usage:" in result.stdout
+
+
+def test_robot_neutral_delayed_pd_preserves_checkpoint_identity():
+    assert _controller_identity("supermimic.envs.actuators.delayed_pd.DelayedPDActuator") == "mimic_baseline.tasks.supermimic.envs.actuators.ResetSafeDelayedPDActuator"

@@ -6,7 +6,7 @@ from supermimic.core.kinematics import URDFKinematics
 from supermimic.core.rotations import axis_angle_to_mat
 
 
-class FastKinematics(URDFKinematics):
+class RobotKinematics(URDFKinematics):
     def _initialize_fast_topology(self):
         # The parser orders links breadth-first. Cache only integer topology,
         # retaining the original tensors as the single source of transforms.
@@ -19,7 +19,7 @@ class FastKinematics(URDFKinematics):
             levels.append(children)
         order = [index for level in levels for index in level]
         if order != list(range(len(self.body_names))):
-            raise ValueError("Fast G1 FK requires breadth-first body ordering.")
+            raise ValueError("Batched robot FK requires breadth-first body ordering.")
         self._fast_levels = tuple(
             (
                 torch.tensor(level, device=self.device),
@@ -69,7 +69,7 @@ class FastKinematics(URDFKinematics):
         )
 
 
-class BatchedKinematics(FastKinematics):
+class BatchedKinematics(RobotKinematics):
     """Opt-in batched FK whose method remains correctly bound after copying.
 
     MotionLib shallow-copies kinematics before casting its URDF transforms to
@@ -77,7 +77,7 @@ class BatchedKinematics(FastKinematics):
     assigning an already-bound method to an instance attribute.
     """
 
-    forward = FastKinematics.forward_fast
+    forward = RobotKinematics.forward_fast
 
 
 class LeanKinematics(URDFKinematics):

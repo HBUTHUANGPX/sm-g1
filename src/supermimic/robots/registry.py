@@ -19,6 +19,14 @@ class RobotPreset:
     asset_factory: str
     data_factory: str | None = None
     validation_profile: str = "generic"
+    resources_factory: str | None = None
+    catalog_factory: str | None = None
+
+    def resources(self, data_root):
+        if self.resources_factory is None:
+            raise ValueError("This robot requires explicit normalized NPZ/YAML motion, URDF and USD paths")
+        return _resolve(self.resources_factory)(data_root)
+
 
     def specification(self, cfg=None):
         return _resolve(self.spec_factory)(cfg)
@@ -27,11 +35,15 @@ class RobotPreset:
         return _resolve(self.asset_factory)(cfg)
 
     def kinematics(self, urdf, device, *, cfg=None, execution="reference", chunk_size=4096):
-        from supermimic.core.kinematics import URDFKinematics
-        from supermimic.core.kinematics_execution import BatchedKinematics, BoundedKinematics, LeanKinematics
+        from supermimic.core.kinematics_execution import (
+            BatchedKinematics,
+            BoundedKinematics,
+            LeanKinematics,
+            RobotKinematics,
+        )
 
         types = dict(
-            reference=URDFKinematics, batched=BatchedKinematics, lean=LeanKinematics, bounded=BoundedKinematics
+            reference=RobotKinematics, batched=BatchedKinematics, lean=LeanKinematics, bounded=BoundedKinematics
         )
         if execution not in types:
             raise ValueError(f"Unknown kinematics execution: {execution}")
@@ -56,8 +68,10 @@ _PRESETS = {
 _PRESETS["g1"] = RobotPreset(
     _PRESETS["g1"].spec_factory,
     _PRESETS["g1"].asset_factory,
-    "supermimic.data.lafan1:prepare_inputs",
+    "supermimic.robots.g1.data:prepare_inputs",
     validation_profile="g1",
+    resources_factory="supermimic.robots.g1.data:resources",
+    catalog_factory="supermimic.robots.g1.data:source_steps",
 )
 _PRESETS["rx_p2"] = _PRESETS["rxp2"]
 _PRESETS["synthetic"] = RobotPreset(
