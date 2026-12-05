@@ -1,6 +1,8 @@
 # Engineering PR4: final organization and lifecycle observation
 
-Validated execution tree: `da236f2dd1f56e8a585448cf68b06c2845454b90`; base PR3 merge `e3186f859f032389e84373981a33618a36268149`. All implementation, Git operations and acceptance ran on the four-4090 server with the fixed private runtime. Full logs, checkpoints, datasets and private robot resources remain outside Git.
+Validated runtime tree: `da236f2dd1f56e8a585448cf68b06c2845454b90`; reviewed packaging candidate: `2480c31c99dee93ee0eea3074b795df15634468a`; base PR3 merge: `e3186f859f032389e84373981a33618a36268149`. All implementation, Git operations and acceptance ran on the four-4090 server with the fixed private runtime. Full logs, checkpoints, datasets and private robot resources remain outside Git.
+
+The review fix changes package resources/metadata and regression gates only. All 126 production Python files are byte-identical to the native/real6600 validated runtime tree. The source/CUDA and isolated-wheel gates were rerun for the fix; native and real6600 evidence below is explicitly from the unchanged runtime tree. Later report-only commits do not change those execution inputs.
 
 ## Changes
 
@@ -14,10 +16,10 @@ Tests are organized into unit, robots/g1/rxp2/synthetic and gpu; no G1 assertion
 
 | Gate | Result |
 |---|---|
-| Source and fixed-seed CUDA numerical/gradient/RNG regression | 476 passed, 81.84 s |
-| Native G1/synthetic/solver integration | 24 passed, zero skipped, 137.90 s |
-| Isolated staged wheel, hygiene, Ruff and CPU suite | 471 passed, 5 expected CUDA skips, 83.22 s for tests |
-| Committed release extract/hash/install/import/source identity | 129 exported files verified; independent target install passed |
+| Source and fixed-seed CUDA numerical/gradient/RNG regression after review fix | 477 passed, 82.69 s |
+| Native G1/synthetic/solver integration on the identical runtime tree | 24 passed, zero skipped, 137.90 s |
+| Isolated staged wheel, hygiene, Ruff and CPU suite after review fix | 472 passed, 5 expected CUDA skips, 80.36 s for tests |
+| Reviewed committed release extract/hash/install/import/source identity | 130 exported files verified; independent target install passed, including exact Apache license bytes |
 | Exact real6600 preflight | all40 finite source clips and original endpoints validated; no simulation/output directory |
 | Newton2560env full restore | 6600 to6602; normal exit; original control/recovery/physics retained |
 
@@ -37,7 +39,11 @@ The planned10iteration/5warmup/no-cprofile comparison used the same6600 archive 
 
 ## Review and integration
 
-The independent whole-branch review and PR/main CI are integration gates; their final outcome is recorded below before merge. No formal training or policy/physics research was added. RX-P2 matching real motions remain unavailable and nonblocking; existing private control diagnostics and public synthetic tests do not establish real RX-P2 tracking success.
+One fresh independent whole-branch review identified one Important issue: the metadata-derived release omitted the Apache license for the adapted MuJoCo-Warp integrator. Both an archive-content regression and the isolated installed-wheel assertion reproduced the omission before the fix. The original text now lives in the declared package resources, unchanged at SHA256 `58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd`. Archive and installed-wheel checks verify that exact digest. The full post-fix suites above pass; no Critical/Important finding remains. PR #36 and the main Source checks runs provide the integration record.
+
+Deferred minor: a bounded evaluation that raises after partial rollout can report zero measured steps/cache reads because counters publish on successful return. The error status remains failed, so it cannot become a successful evaluation. Successful profiling, learning and checkpoint semantics are unaffected.
+
+No formal training or policy/physics research was added. RX-P2 matching real motions remain unavailable and nonblocking; existing private control diagnostics and public synthetic tests do not establish real RX-P2 tracking success.
 
 ## Decisions across the four PRs
 
@@ -51,5 +57,7 @@ The independent whole-branch review and PR/main CI are integration gates; their 
 | Retain operational checks in envs/diagnostics; fixtures in tests/helpers | Installed check CLI requires them; moving everything into tests breaks wheel operation |
 | Preserve Gym names via actual preset factories | Retain correct implicit/recovery/evaluation defaults without forwarding classes; wrong defaults change task behavior |
 | Retain actual optional model/replay mathematics | Names alone do not make math an alias; deletion would change numerical behavior |
+| Reuse native/real6600 evidence after a resource-only review fix | All 126 executed Python blobs match the validated tree; source/CUDA, installed-wheel and committed-release gates rerun. Any runtime edit would invalidate this reuse |
+| Keep policy quality, stable throughput and real RX-P2 motion acceptance outside this refactor | The review does not infer them from bounded compatibility checks; claiming them would exceed the evidence |
 
 Current support/limits are in [the final checklist](../../engineering-acceptance.md). Historical experiment evidence is distinguished from new final-tree checks; full_clean coverage is not tracking success.

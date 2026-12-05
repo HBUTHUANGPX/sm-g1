@@ -7,12 +7,12 @@ The four-PR plan standardizes the original multi-robot ManagerBased implementati
 | Standard installed package/imports | pyproject.toml, src/supermimic, CLI, absolute cross-package imports | PR33 merged; install/wheel, source/CUDA, native and real6600 gates passed |
 | Robot-neutral commands/resources | cli/main, RobotPreset factories, named data adapter | PR34 merged; G1/synthetic preflight and native gates passed |
 | One ownership/migration path | evaluation/metrics/reporting, migrations and Checkpointer.load | PR35 merged; transactional restore and old controller/RNG/config compatibility passed |
-| Lifecycle observation, cohesive helpers | Runner/algorithm observers, MotionParser, TorqueSpeedCurve, shared reductions | 476 source/CUDA and24 native passed; review/CI integration gate pending |
-| Test/document/publication organization | tests/unit, robots, gpu; docs/archive; metadata-derived release | 471 CPU/5 CUDA skips in isolated wheel; exported package installed/verified; CI pending |
+| Lifecycle observation, cohesive helpers | Runner/algorithm observers, MotionParser, TorqueSpeedCurve, shared reductions | 477 source/CUDA and24 native passed; independent review addressed; PR36 integration record |
+| Test/document/publication organization | tests/unit, robots, gpu; docs/archive; metadata-derived release | 472 CPU/5 CUDA skips in isolated wheel; 130-file release installed/verified with original Apache license |
 
 The frozen numerical reference remains d2ce05cc5ed74855d44fc376650bab6a19636b73. Behavioral digests/tolerances are not reset. Finite gradient checks remain. Observer diagnostics must not change snapshots, gradients, metrics or RNG. Native gates use real resource variables, both goals and G1 delay/partial-reset assertions.
 
-The [PR4 report](archive/results/2026-12-05-engineering-pr4.md) states its exact validated revision, test counts, isolated-wheel result, real6600 hash and resume evidence. Earlier evidence remains in [PR1](archive/results/2026-12-05-engineering-pr1.md), [PR2](archive/results/2026-12-05-engineering-pr2.md) and [PR3](archive/results/2026-12-05-engineering-pr3.md). Historical counts do not validate the final tree.
+The [PR4 report](archive/results/2026-12-05-engineering-pr4.md) states its exact runtime and packaging revisions, test counts, isolated-wheel result, real6600 hash and resume evidence. Its resource-only review fix leaves all 126 executed Python files unchanged; source/CUDA and packaging gates were rerun. The deferred minor failure-counter diagnostic is documented there. Earlier evidence remains in [PR1](archive/results/2026-12-05-engineering-pr1.md), [PR2](archive/results/2026-12-05-engineering-pr2.md) and [PR3](archive/results/2026-12-05-engineering-pr3.md). Historical counts do not validate the final tree.
 
 ## Decisions and boundaries
 
