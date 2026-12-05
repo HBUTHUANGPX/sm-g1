@@ -7,12 +7,12 @@ The four-PR plan standardizes the original multi-robot ManagerBased implementati
 | Standard installed package/imports | pyproject.toml, src/supermimic, CLI, absolute cross-package imports | PR33 merged; install/wheel, source/CUDA, native and real6600 gates passed |
 | Robot-neutral commands/resources | cli/main, RobotPreset factories, named data adapter | PR34 merged; G1/synthetic preflight and native gates passed |
 | One ownership/migration path | evaluation/metrics/reporting, migrations and Checkpointer.load | PR35 merged; transactional restore and old controller/RNG/config compatibility passed |
-| Lifecycle observation, cohesive helpers | Runner/algorithm observers, MotionParser, TorqueSpeedCurve, shared reductions | PR4 candidate; final source/CUDA/native results recorded in its report |
-| Test/document/publication organization | tests/unit, robots, gpu; docs/archive; metadata-derived release | PR4 candidate; final index/wheel and CI required |
+| Lifecycle observation, cohesive helpers | Runner/algorithm observers, MotionParser, TorqueSpeedCurve, shared reductions | 476 source/CUDA and24 native passed; review/CI integration gate pending |
+| Test/document/publication organization | tests/unit, robots, gpu; docs/archive; metadata-derived release | 471 CPU/5 CUDA skips in isolated wheel; exported package installed/verified; CI pending |
 
 The frozen numerical reference remains d2ce05cc5ed74855d44fc376650bab6a19636b73. Behavioral digests/tolerances are not reset. Finite gradient checks remain. Observer diagnostics must not change snapshots, gradients, metrics or RNG. Native gates use real resource variables, both goals and G1 delay/partial-reset assertions.
 
-The final PR4 report states its exact validated revision, test counts, isolated-wheel result, real6600 hash and resume evidence. Earlier evidence remains in [PR1](archive/results/2026-12-05-engineering-pr1.md), [PR2](archive/results/2026-12-05-engineering-pr2.md) and [PR3](archive/results/2026-12-05-engineering-pr3.md). Historical counts do not validate the final tree.
+The [PR4 report](archive/results/2026-12-05-engineering-pr4.md) states its exact validated revision, test counts, isolated-wheel result, real6600 hash and resume evidence. Earlier evidence remains in [PR1](archive/results/2026-12-05-engineering-pr1.md), [PR2](archive/results/2026-12-05-engineering-pr2.md) and [PR3](archive/results/2026-12-05-engineering-pr3.md). Historical counts do not validate the final tree.
 
 ## Decisions and boundaries
 
