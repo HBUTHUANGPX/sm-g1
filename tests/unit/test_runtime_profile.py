@@ -47,92 +47,94 @@ def test_profile_rejects_invalid_measurement_window(tmp_path, warmup):
     assert not (tmp_path / "output").exists()
 
 
-def test_training_window_keeps_original_calls_and_measures_final_save():
-    from supermimic.cli import profile as module
+def test_training_window_observes_runner_without_replacing_methods():
+    from types import SimpleNamespace
 
-    assert hasattr(module, "run_training_window"), "Training window hook is missing"
-    events = []
-    now = [0.0]
+    from supermimic.cli.profile import TrainingWindow
+    from supermimic.learning.runners.model_based_runner import ModelBasedRunner
+
+    events, timing, now = [], {}, [0.0]
 
     class Algorithm:
-        def collect(self, count):
+        distributed = None
+
+        def collect(self, count, **kwargs):
             events.append(("collect", count))
             now[0] += count
 
         def set_lr(self, iteration):
             events.append(("lr", iteration))
 
-    class Trainer:
-        iteration = 100
-        algorithm = Algorithm()
+        def update_world_model(self):
+            return {}
 
-        def train(self):
-            self.algorithm.collect(10)
-            for i in range(100, 103):
-                self.algorithm.set_lr(i)
-                self.algorithm.collect(2)
-                self.iteration = i + 1
-            now[0] += 7  # Original final checkpoint serialization belongs to last iteration.
+        def update_actor_critic(self):
+            return {}
 
-    trainer = Trainer()
-    timing = {}
-    module.run_training_window(
-        trainer,
-        Trainer.train,
-        {},
-        warmup_iterations=1,
-        timing=timing,
-        start=lambda: events.append(("start", trainer.iteration)),
-        finish=lambda: events.append(("finish", trainer.iteration)),
-        synchronize=lambda: None,
-        clock=lambda: now[0],
+    class Runner(ModelBasedRunner):
+        def log(self, **kwargs):
+            now[0] += 7
+
+    cfg = SimpleNamespace(
+        replay=SimpleNamespace(warmup_steps=10),
+        algorithm=SimpleNamespace(utd=0.5, wm_batches=1),
+        wm_only_iters=0, iterations=103, log_every=1000, log_dir=None, eval_every=0,
     )
+    logger = SimpleNamespace(
+        profiler=SimpleNamespace(drain=lambda: None), clear=lambda: None,
+        start_interval=lambda i: None, accumulate=lambda m: None,
+    )
+    observer = TrainingWindow(
+        warmup_iterations=1, timing=timing,
+        start=lambda: events.append(("start", runner.iteration)),
+        finish=lambda: events.append(("finish", runner.iteration)),
+        synchronize=lambda: None, clock=lambda: now[0],
+    )
+    runner = Runner(cfg, Algorithm(), logger, None, observers=(observer,))
+    runner.iteration = 100
+    runner.train()
     assert timing["refill_seconds"] == 10
     assert timing["iteration_seconds"] == [2, 9]
     assert timing["measured_training_iterations"] == 2
-    assert ("start", 101) in events
-    assert ("finish", 103) in events
-    assert [x for x in events if x[0] == "lr"] == [("lr", 100), ("lr", 101), ("lr", 102)]
-    assert "set_lr" not in trainer.algorithm.__dict__
-    assert "collect" not in trainer.algorithm.__dict__
+    assert ("start", 101) in events and ("finish", 103) in events
+    assert [x for x in events if x[0] == "lr"] == [("lr",100),("lr",101),("lr",102)]
+    assert "collect" not in vars(runner.algorithm) and "set_lr" not in vars(runner.algorithm)
 
 
-def test_training_window_restores_instance_overrides_after_failure():
-    from types import SimpleNamespace
+def test_profile_observers_preserve_real_training_values_gradients_and_rng(tmp_path):
+    import random
 
-    from supermimic.cli.profile import run_training_window
+    import torch
+    from test_learning_contracts import assert_nested_equal
+    from test_training_cycle_parity import make_trainer
 
-    def collect(count):
-        return None
+    from supermimic.cli.profile import TrainingHealth, TrainingWindow
 
-    def set_lr(iteration):
-        return None
-
-    trainer = SimpleNamespace(iteration=8, algorithm=SimpleNamespace(collect=collect, set_lr=set_lr))
-    finished = []
-    timing = {}
-
-    def train(instance):
-        instance.algorithm.collect(4)
-        instance.algorithm.set_lr(8)
-        raise RuntimeError("training failure")
-
-    with pytest.raises(RuntimeError, match="training failure"):
-        run_training_window(
-            trainer,
-            train,
-            {},
-            warmup_iterations=0,
-            timing=timing,
-            start=lambda: None,
-            finish=lambda: finished.append(True),
-            synchronize=lambda: None,
-            clock=lambda: 0,
-        )
-    assert trainer.algorithm.collect is collect
-    assert trainer.algorithm.set_lr is set_lr
-    assert finished == [True]
-    assert timing["measured_training_iterations"] == 0
+    snapshots = []
+    for enabled in (False, True):
+        torch.manual_seed(177)
+        random.seed(177)
+        runner, records = make_trainer(tmp_path)
+        health, timing = {}, {}
+        if enabled:
+            observer = TrainingHealth(health)
+            runner.observers = (
+                TrainingWindow(warmup_iterations=1, timing=timing, start=lambda: None,
+                               finish=lambda: None, synchronize=lambda: None), observer,
+            )
+            runner.algorithm.diagnostic_observer = observer
+        runner.train()
+        snapshot = runner.checkpointer.checkpoint(runner.iteration,runner.step_accumulator)
+        snapshots.append((snapshot,records,torch.get_rng_state(),random.getstate(),[
+            p.grad for model in (runner.algorithm.wm,runner.algorithm.policy,runner.algorithm.critic)
+            for p in model.parameters()
+        ]))
+        if enabled:
+            assert health["passed"] and health["history"]["calls"] == 2
+            assert health["gradient_norms"]["actor update"]["calls"] == 2
+            assert health["real_history_checks"] == 3
+            assert timing["measured_training_iterations"] == 1
+    assert_nested_equal(*snapshots)
 
 
 @pytest.mark.parametrize(
@@ -172,77 +174,21 @@ def test_allocator_snapshot_records_backend_without_inferring_fragmentation(monk
     assert "unreviewed" not in result["configuration"]["PYTORCH_CUDA_ALLOC_CONF"]
 
 
-def test_training_health_checks_observe_and_restore():
-    from types import SimpleNamespace
-
-    import torch
-
-    from supermimic.cli.profile import training_health_checks
-
-    class Algorithm:
-        _obs_history = None
-
-        def collect(self, count):
-            self._obs_history = torch.ones(2, 3, 1)
-
-        def _initial_observation_history(self, history):
-            return history["observations"]
-
-        @staticmethod
-        def _clip_gradient_norm(stage, modules):
-            return torch.tensor(2.0)
-
-    class Logger:
-        def accumulate(self, metrics, **kwargs):
-            return "unchanged"
-
-    trainer, result = SimpleNamespace(algorithm=Algorithm(), logger=Logger()), {}
-    with training_health_checks(trainer, result):
-        history = dict(
-            ep_step=torch.tensor([[0, 0, 1], [4, 5, 6]]),
-            observations=torch.tensor([[[1.0], [1.0], [2.0]], [[3.0], [4.0], [5.0]]]),
-        )
-        trainer.algorithm.collect(1)
-        assert trainer.algorithm._initial_observation_history(history) is history["observations"]
-        assert trainer.algorithm._clip_gradient_norm("actor update", None) == 2
-        assert trainer.logger.accumulate({"Model/loss": torch.tensor(3.0)}) == "unchanged"
-    assert set(trainer.algorithm.__dict__) == {"_obs_history"}
-    assert vars(trainer.logger) == {}
-    assert result["real_history_checks"] == 1
-    assert result["passed"] and result["history"]["padded_pairs"] == 1
-    assert result["gradient_norms"]["actor update"]["max"] == 2
-    assert result["losses"]["Model/loss"]["min"] == 3
-
-
 @pytest.mark.parametrize("bad", ["padding", "observation", "loss", "gradient"])
-def test_training_health_checks_reject_invalid_values_and_restore(bad):
-    from types import SimpleNamespace
-
+def test_training_health_observer_rejects_invalid_values(bad):
     import torch
 
-    from supermimic.cli.profile import training_health_checks
+    from supermimic.cli.profile import TrainingHealth
 
-    algorithm = SimpleNamespace(
-        _initial_observation_history=lambda h: h["observations"],
-        _clip_gradient_norm=lambda *a: torch.tensor(float("nan")),
-        collect=lambda count: None,
-    )
-    logger = SimpleNamespace(accumulate=lambda *a, **k: None)
-    trainer = SimpleNamespace(algorithm=algorithm, logger=logger)
-    originals = dict(algorithm.__dict__), dict(logger.__dict__)
     result = {}
+    observer = TrainingHealth(result)
     with pytest.raises((AssertionError, FloatingPointError)):
-        with training_health_checks(trainer, result):
-            if bad in ("padding", "observation"):
-                trainer.algorithm._initial_observation_history(
-                    dict(
-                        ep_step=torch.tensor([[0, 0]]),
-                        observations=torch.tensor([[[1.0], [2.0 if bad == "padding" else float("inf")]]]),
-                    )
-                )
-            elif bad == "loss":
-                trainer.logger.accumulate({"Loss/actor": torch.tensor(float("nan"))})
-            else:
-                trainer.algorithm._clip_gradient_norm("actor update", None)
-    assert (vars(algorithm), vars(logger)) == originals
+        if bad in ("padding", "observation"):
+            observer("imagined_history", None,
+                history={"ep_step":torch.tensor([[0,0]])},
+                actual=torch.tensor([[[1.0],[2.0 if bad == "padding" else float("inf")]]]))
+        elif bad == "loss":
+            observer("metrics",None,metrics={"Loss/actor":torch.tensor(float("nan"))})
+        else:
+            observer("gradient",None,stage="actor update",norm=torch.tensor(float("nan")))
     assert not result["passed"]

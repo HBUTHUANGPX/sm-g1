@@ -9,12 +9,13 @@ from supermimic.learning.config import RunnerCfg
 
 
 class ModelBasedRunner:
-    def __init__(self, cfg: RunnerCfg, algorithm, logger, checkpointer, *, evaluation_callback=None):
+    def __init__(self, cfg: RunnerCfg, algorithm, logger, checkpointer, *, evaluation_callback=None, observers=()):
         self.cfg = cfg
         self.algorithm = algorithm
         self.logger = logger
         self.checkpointer = checkpointer
         self.evaluation_callback = evaluation_callback
+        self.observers = tuple(observers)
         self.distributed = algorithm.distributed
         self.iteration = 0
         self.step_accumulator = 0.0
@@ -41,23 +42,45 @@ class ModelBasedRunner:
         self.step_accumulator = float(snapshot["step_accumulator"])
         return snapshot
 
+    def _notify(self, event, **payload):
+        for observer in self.observers:
+            observer(event, self, **payload)
+
+    def _accumulate(self, metrics):
+        self._notify("metrics", metrics=metrics)
+        self.logger.accumulate(metrics)
+
     def train(self, *, refill_replay: bool = True) -> None:
+        """Observe lifecycle boundaries without replacing algorithm methods."""
+        completed = False
+        try:
+            self._train(refill_replay=refill_replay)
+            completed = True
+        finally:
+            self._notify("train_end", completed=completed)
+
+    def _train(self, *, refill_replay: bool) -> None:
         """Run from the current iteration, refilling replay after a resume."""
         if refill_replay:
+            self._notify("refill_start")
             self.algorithm.collect(self.cfg.replay.warmup_steps, iteration=self.iteration)
+            self._notify("collect", actual=getattr(self.algorithm, "_obs_history", None))
+            self._notify("refill_end")
             self.logger.profiler.drain()
             self.logger.clear()
         self.logger.start_interval(self.iteration)
         for iteration in range(self.iteration, self.cfg.iterations):
+            self._notify("iteration_start", iteration=iteration)
             self.algorithm.set_lr(iteration)
             self.step_accumulator += 1.0 / self.cfg.algorithm.utd
             collect_steps = int(self.step_accumulator)
             self.step_accumulator -= collect_steps
             self.algorithm.collect(collect_steps, iteration=iteration)
+            self._notify("collect", actual=getattr(self.algorithm, "_obs_history", None))
             for _ in range(self.cfg.algorithm.wm_batches):
-                self.logger.accumulate(self.algorithm.update_world_model())
+                self._accumulate(self.algorithm.update_world_model())
             if iteration >= self.cfg.wm_only_iters:
-                self.logger.accumulate(self.algorithm.update_actor_critic())
+                self._accumulate(self.algorithm.update_actor_critic())
             self.iteration = iteration + 1
             if self.iteration % self.cfg.log_every == 0 or self.iteration == self.cfg.iterations:
                 self.log(final=True)
@@ -84,6 +107,8 @@ class ModelBasedRunner:
                     self.save_checkpoint(checkpoint)
                 if self.distributed is None or self.distributed.is_main:
                     self.evaluation_callback(checkpoint)
+
+            self._notify("iteration_end", iteration=self.iteration)
 
     def run_healthcheck(self, target_iterations: int) -> None:
         """Run at least ten outer iterations and report actor/critic coverage."""

@@ -266,3 +266,15 @@ def test_checkpoint_action_limit_reaches_executed_evaluation_action(tmp_path):
     evaluate_tracking(env, motion, None, policy, goal_frames=1, hist=1, use_original_lengths=True)
     assert observed and torch.all(observed[0] == 0.75)
     assert max(a.max().item() for a in observed) == 0.75
+
+
+def test_bounded_diagnostic_rollout_uses_original_loop_without_success_claim(tmp_path):
+    motion = make_motion(tmp_path)
+    env = FollowingEnv(motion)
+    rows = evaluate_tracking(
+        env,motion,None,lambda h,g:torch.zeros(2,29),goal_frames=1,hist=1,
+        use_original_lengths=True,no_termination=True,max_steps=2,
+    )
+    assert [r["steps"] for r in rows] == [2,2]
+    assert not any(r["completed"] or r["covered_to_end"] for r in rows)
+    assert env.resets == 1
