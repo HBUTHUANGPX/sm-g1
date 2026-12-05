@@ -1,4 +1,4 @@
-"""Run a pinned Newton recovery experiment, then evaluate all 40 LAFAN1 clips."""
+"""Run a pinned Newton recovery experiment, then evaluate its complete motion catalog."""
 
 import argparse
 import hashlib
@@ -30,16 +30,16 @@ def write_json(path, value):
     temporary.replace(path)
 
 
-def resume_metadata(checkpoint, num_envs, target_iteration):
+def resume_metadata(checkpoint, num_envs, target_iteration, robot="g1"):
     """Validate a recovery continuation and bind its input artifact by digest."""
     import torch
 
     saved = torch.load(checkpoint, map_location="cpu", weights_only=False)
     cfg = saved.get("config", {})
     if not (
-        saved.get("format") == "supermimic-g1-v1"
+        saved.get("format") == "supermimic-" + robot.replace("_", "-") + "-v1"
         and 0 <= saved.get("iteration", -1) < target_iteration
-        and cfg.get("robot_name") == "g1"
+        and cfg.get("robot_name") == robot
         and not cfg.get("perception", False)
         and cfg.get("recovery_enabled")
         and cfg.get("self_collisions")
@@ -64,23 +64,40 @@ def resume_metadata(checkpoint, num_envs, target_iteration):
     }
 
 
-def run_experiment(data_root, run_dir, num_envs, iterations, source_revision, resume=None):
+def run_experiment(data_root, run_dir, num_envs, iterations, source_revision, resume=None, robot="g1", motion_file=None, robot_urdf=None, robot_usd=None):
     import torch
 
     data_root, run_dir = Path(data_root).resolve(), Path(run_dir).resolve()
-    names = {p.stem for p in (data_root / "lafan1_g1").glob("*.csv")}
-    if len(names) != 40:
-        raise ValueError("Expected exactly 40 LAFAN1 source clips")
+    from supermimic.robots.registry import _resolve, get_robot
+    preset = get_robot(robot)
+    if motion_file is None and preset.catalog_factory:
+        names = set(_resolve(preset.catalog_factory)(data_root, preset.specification()))
+    elif motion_file is not None:
+        from types import SimpleNamespace
+
+        from supermimic.data.motion import MotionLib
+        from supermimic.runtime.preparation import validate_prepared_inputs
+
+        validate_prepared_inputs(SimpleNamespace(robot=robot, motion_file=motion_file), [motion_file], robot_urdf, robot_usd)
+        motion = MotionLib.from_yaml(motion_file, preset.kinematics(robot_urdf, "cpu"), "cpu")
+        names = set(motion.names)
+        if len(names) != len(motion.names):
+            raise ValueError("Experiment clip names must be unique")
+    else:
+        raise ValueError("Experiment requires explicit normalized motion, URDF and USD for this robot")
     if num_envs < 1 or iterations < 1:
         raise ValueError("num_envs and iterations must be positive")
     if len(source_revision) != 40 or any(c not in "0123456789abcdef" for c in source_revision):
         raise ValueError("source_revision must be a full Git SHA")
     manifest = verify_source(source_revision)
     resume = Path(resume).resolve() if resume is not None else None
-    lineage = resume_metadata(resume, num_envs, iterations) if resume else None
+    lineage = resume_metadata(resume, num_envs, iterations, robot) if resume else None
     run_dir.mkdir(parents=True, exist_ok=False)
     checkpoint = run_dir / "train" / f"model_{iterations}.pt"
-    common = [*training_command(), "--data-root", str(data_root)]
+    common = [*training_command(), "--robot", robot, "--data-root", str(data_root)]
+    for name, value in (("motion-file", motion_file), ("robot-urdf", robot_urdf), ("robot-usd", robot_usd)):
+        if value is not None:
+            common += ["--" + name, str(value)]
     train = common + [
         "--mode",
         "train",
@@ -116,6 +133,7 @@ def run_experiment(data_root, run_dir, num_envs, iterations, source_revision, re
         run_dir / "experiment.json",
         dict(
             source_revision=source_revision,
+            robot=robot,
             num_envs=num_envs,
             iterations=iterations,
             train_command=train,
@@ -146,7 +164,7 @@ def run_experiment(data_root, run_dir, num_envs, iterations, source_revision, re
                 subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=True)
             if phase == "training":
                 saved = torch.load(checkpoint, map_location="cpu", weights_only=False)
-                if saved["iteration"] != iterations or saved["format"] != "supermimic-g1-v1":
+                if saved["iteration"] != iterations or saved["format"] != "supermimic-" + robot.replace("_", "-") + "-v1":
                     raise ValueError("Final checkpoint iteration/format mismatch")
                 cfg = saved["config"]
                 if not (
@@ -165,11 +183,11 @@ def run_experiment(data_root, run_dir, num_envs, iterations, source_revision, re
                     status["checkpoint_sha256"] = hashlib.file_digest(handle, "sha256").hexdigest()
                 status["checkpoint_iteration"] = iterations
         rows = json.loads((run_dir / "evaluate/perclip.json").read_text(encoding="utf-8"))["clips"]
-        if len(rows) != 40 or {r["name"] for r in rows} != names:
-            raise ValueError("Evaluation did not produce exactly the 40 source clips")
+        if len(rows) != len(names) or {r["name"] for r in rows} != names:
+            raise ValueError("Evaluation did not produce exactly the source catalog")
         status.update(
             phase="complete",
-            evaluated_clips=40,
+            evaluated_clips=len(names),
             completed_clips=sum(bool(r["completed"]) for r in rows),
             updated_utc=datetime.now(timezone.utc).isoformat(),
         )
@@ -187,6 +205,9 @@ def run_experiment(data_root, run_dir, num_envs, iterations, source_revision, re
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--robot", default="g1")
+    for name in ("motion-file", "robot-urdf", "robot-usd"):
+        parser.add_argument("--" + name, type=Path)
     parser.add_argument("--data-root", type=Path, required=True)
     parser.add_argument("--run-dir", type=Path, required=True)
     parser.add_argument("--num-envs", type=int, required=True)

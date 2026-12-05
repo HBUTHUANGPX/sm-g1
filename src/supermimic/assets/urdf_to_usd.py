@@ -87,6 +87,7 @@ def convert(urdf, output_dir, *, self_collisions=False):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--robot", default="g1", help="Robot preset for documentation; explicit URDF is authoritative")
     parser.add_argument("--urdf", required=True, type=Path)
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument("--self-collisions", action="store_true")

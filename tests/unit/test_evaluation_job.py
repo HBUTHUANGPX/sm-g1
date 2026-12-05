@@ -147,3 +147,16 @@ def test_report_rejects_kinematics_execution_mismatch(after):
     target["kinematics_execution"] = "reference"
     with pytest.raises(ValueError, match="kinematics"):
         build_report(results, payloads, identity)
+
+
+def test_release_rejects_unmanifested_installed_source(tmp_path):
+    source = tmp_path / "src/supermimic/extra.py"
+    source.parent.mkdir(parents=True)
+    source.write_text("pass\n")
+    (tmp_path / "entry.txt").write_text("fixture")
+    (tmp_path / "release-manifest.json").write_text(json.dumps({
+        "source_revision": "abc",
+        "files": {"entry.txt": job.sha256(tmp_path / "entry.txt")},
+    }))
+    with pytest.raises(ValueError, match="Unmanifested"):
+        job.source_identity(tmp_path)

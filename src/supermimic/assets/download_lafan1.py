@@ -33,6 +33,7 @@ def parse_args(argv=None):
     parser.add_argument("--data-root", type=Path,
                         required=True,
                         help="Explicit private asset directory")
+    parser.add_argument("--robot", choices=["g1"], default="g1", help="Only the pinned G1 source is authorized")
     parser.add_argument("--verify-only", action="store_true", help="Verify existing CSVs against the pinned remote tree; download nothing")
     return parser.parse_args(argv)
 

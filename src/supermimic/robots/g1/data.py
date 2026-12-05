@@ -10,6 +10,7 @@ def resources(data_root):
     return dict(urdf=data / "g1_description/g1_29dof_rev_1_0.urdf",
                 mjcf=data / "g1_description/g1_29dof.xml",
                 usd=data / "g1_usd/g1_29dof/g1_29dof.usda",
+                usd_directory=data / "g1_usd",
                 source_directory=data / "lafan1_g1",
                 normalized_directory=data / "lafan1_manager_npz")
 

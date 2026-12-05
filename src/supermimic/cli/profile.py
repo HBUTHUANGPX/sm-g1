@@ -208,6 +208,10 @@ def audit(
     data_root,
     output,
     *,
+    robot=None,
+    motion_file=None,
+    robot_urdf=None,
+    robot_usd=None,
     target="training",
     iterations=5,
     steps=256,
@@ -244,7 +248,8 @@ def audit(
     output = Path(output).resolve()
     output.mkdir(parents=True, exist_ok=False)
     saved = torch.load(checkpoint, map_location="cpu", weights_only=False)
-    if saved.get("format") != "supermimic-g1-v1":
+    robot = robot or saved["config"]["robot_name"]
+    if saved.get("format") != "supermimic-" + robot.replace("_", "-") + "-v1":
         raise ValueError("Expected ManagerBased checkpoint")
     start_iteration = saved["iteration"]
     config = saved["config"]
@@ -300,6 +305,8 @@ def audit(
 
     command = [
         "supermimic train",
+        "--robot",
+        robot,
         "--mode",
         "train" if target == "training" else "evaluate",
         "--resume",
@@ -309,6 +316,9 @@ def audit(
         "--log-dir",
         str(output / "run"),
     ]
+    for name, value in (("motion-file", motion_file), ("robot-urdf", robot_urdf), ("robot-usd", robot_usd)):
+        if value is not None:
+            command += ["--" + name, str(value)]
     if target == "training":
         from supermimic.learning.runners.model_based_runner import ModelBasedRunner
 
@@ -461,6 +471,9 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     for name in ("checkpoint", "data-root", "output"):
         p.add_argument("--" + name, type=Path, required=True)
+    p.add_argument("--robot")
+    for name in ("motion-file", "robot-urdf", "robot-usd"):
+        p.add_argument("--" + name, type=Path)
     p.add_argument("--target", choices=["training", "evaluation"], default="training")
     p.add_argument("--iterations", type=int, default=5)
     p.add_argument("--steps", type=int, default=256)

@@ -51,3 +51,21 @@ def test_download_jobs_use_custom_root_and_pinned_g1_only(tmp_path):
     assert all(module.REVISION in url for url, _ in jobs[:41])
     with pytest.raises(RuntimeError, match="Expected 40"):
         module.build_jobs(files[1:], tmp_path)
+
+
+def test_conversion_paths_accept_explicit_non_g1_assets(tmp_path):
+    from supermimic.assets import mjcf_to_usd, urdf_to_mjcf
+    for module, option, name in [(urdf_to_mjcf, '--urdf', 'robot.urdf'), (mjcf_to_usd, '--mjcf', 'robot.xml')]:
+        args = module.parse_args(['--data-root', str(tmp_path), '--robot', 'rx_p2', option, str(tmp_path / name), '--output', str(tmp_path / 'derived')])
+        assert args.robot == 'rx_p2'
+        assert args.output == tmp_path / 'derived'
+
+
+def test_usd_conversion_keeps_preset_asset_directory(tmp_path):
+    from supermimic.assets import mjcf_to_usd
+    args = mjcf_to_usd.parse_args(["--data-root", str(tmp_path)])
+    source, output = mjcf_to_usd.conversion_paths(args)
+    assert source == tmp_path / "g1_description/g1_29dof.xml"
+    assert output == tmp_path / "g1_usd"
+    args = mjcf_to_usd.parse_args(["--robot", "rx_p2", "--data-root", str(tmp_path), "--mjcf", str(tmp_path / "rx/robot.xml"), "--output", str(tmp_path / "converted")])
+    assert mjcf_to_usd.conversion_paths(args) == (tmp_path / "rx/robot.xml", tmp_path / "converted")
