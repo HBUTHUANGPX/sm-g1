@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "supermimic"
+version = "0.1.0"
+description = "ManagerBased multi-robot motion tracking"
+requires-python = ">=3.12"
+dependencies = ["torch>=2.11", "numpy", "pyyaml", "gymnasium"]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff"]
+cpu = ["numpy", "pyyaml", "gymnasium"]
+
+[project.scripts]
+supermimic = "supermimic.cli.main:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["gpu: requires native CUDA/simulation runtime"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "TID"]
+ignore = ["E501"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "parents"
+
+[tool.setuptools.package-data]
+supermimic = ["LICENSE", "NOTICE"]

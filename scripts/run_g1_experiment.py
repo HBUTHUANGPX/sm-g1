@@ -1,12 +1,9 @@
-"""Public entry point for ManagerBased G1 experiment."""
+"""Public entry point for ManagerBased G1 experiment.
 
-from pathlib import Path
+Temporary script compatibility; installed package entry points replace this in PR2.
+"""
+import os
 import sys
 
-sys.path.insert(
-    0, str(Path(__file__).resolve().parents[1] / "mimic_baseline/source/mimic_baseline")
-)
-from mimic_baseline.tasks.supermimic.cli.experiment import main
-
 if __name__ == "__main__":
-    main()
+    os.execv(sys.executable, [sys.executable, "-P", "-c", 'from supermimic.cli.experiment import main; main()', *sys.argv[1:]])

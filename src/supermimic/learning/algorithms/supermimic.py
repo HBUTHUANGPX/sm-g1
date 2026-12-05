@@ -1,0 +1,701 @@
+"""Model-based tracking algorithm and its optimizer state."""
+
+from __future__ import annotations
+
+from contextlib import contextmanager, nullcontext
+from typing import Any
+
+import torch
+from torch import nn
+
+from supermimic.core.action_bounds import clip_action
+from supermimic.core.mdp import relative_root_orientation
+from supermimic.data.reference import ReferenceBatch
+from supermimic.learning.algorithms import diagnostics, returns
+from supermimic.learning.algorithms import rollout as rollout_math
+from supermimic.learning.algorithms.returns import ImaginationStart, ImaginedTrajectory
+from supermimic.learning.algorithms.returns import ImaginedReturns as ImaginedReturns
+from supermimic.learning.config import SuperMimicAlgCfg
+from supermimic.learning.env.vec_env import ModelBasedVecEnv
+from supermimic.learning.utils.restore import check_module, check_optimizer, counter
+from supermimic.learning.utils.tensor import _as_modules
+
+
+class SuperMimicAlgorithm:
+    """Own replay, model parameters, optimizer state and rollout histories."""
+
+    def __init__(
+        self,
+        env: ModelBasedVecEnv,
+        buffer,
+        mdp,
+        world_model,
+        policy,
+        critic,
+        unflatten_state,
+        normalize_xi,
+        cfg: SuperMimicAlgCfg,
+        *,
+        device,
+        logger,
+        profiler,
+        cuda_cache,
+        distributed=None,
+        physics_health=None,
+        optimizers=None,
+    ):
+        self.cfg = cfg
+        self.device = torch.device(device)
+        self.env = env
+        self.buffer = buffer
+        self.mdp = mdp
+        self.motion = mdp.motion
+        self.reference = mdp.reference
+        self.sampler = getattr(env, "sampler", None)
+        self.layout = mdp.layout
+        self.logger = logger
+        self.profiler = profiler
+        self.cuda_cache = cuda_cache
+        self.distributed = distributed
+        self.physics_health = physics_health
+        self.world_size = distributed.world_size if distributed else 1
+        self.wm = world_model
+        self.policy = policy
+        self.critic = critic
+        self.unflatten = unflatten_state
+        self.normalize_xi = normalize_xi
+        for name, owner in (("env", env), ("buffer", buffer), ("mdp", mdp)):
+            if bool(owner.recovery_enabled) != cfg.recovery_enabled:
+                raise ValueError(f"{name}.recovery_enabled must match config.recovery_enabled")
+        optim = cfg.optim
+        self._current_lr = optim.lr * optim.lr_scale
+        if optimizers is None:
+            optimizers = (
+                torch.optim.Adam(world_model.parameters(), lr=self._current_lr, betas=optim.world_model_betas),
+                torch.optim.Adam(policy.parameters(), lr=self._current_lr, betas=optim.actor_betas),
+                torch.optim.Adam(critic.parameters(), lr=self._current_lr, betas=optim.critic_betas),
+            )
+        self.opt_wm, self.opt_policy, self.opt_critic = optimizers
+        self.sim_steps = self.transitions = self.windows = 0
+        self.global_sim_steps = self.global_transitions = self.global_windows = 0
+        self.optimizer_steps = 0
+        self._obs_history: torch.Tensor | None = None
+        self._floor = torch.tensor(self.layout.wm_error_floor, dtype=torch.float32, device=self.device)
+        rollout_math.validate_goal_width(policy, self.layout.goal_width(cfg.goal_mode), cfg.goal_frames)
+
+    def state_dict(self) -> dict[str, Any]:
+        return {
+            "policy": self.policy.state_dict(),
+            "wm": self.wm.state_dict(),
+            "critic": self.critic.state_dict(),
+            "opt_policy": self.opt_policy.state_dict(),
+            "opt_wm": self.opt_wm.state_dict(),
+            "opt_critic": self.opt_critic.state_dict(),
+            "sim_steps": self.sim_steps,
+            "transitions": self.transitions,
+            "windows": self.windows,
+            "local_counts": {"sim_steps": self.sim_steps, "transitions": self.transitions, "windows": self.windows},
+            "global_counts": {
+                "sim_steps": self.global_sim_steps,
+                "transitions": self.global_transitions,
+                "windows": self.global_windows,
+            },
+            "optimizer_steps": self.optimizer_steps,
+        }
+
+    def _checkpoint_modules(self):
+        return {"policy": self.policy, "wm": self.wm, "critic": self.critic}
+
+    def validate_state_dict(self, snapshot: dict[str, Any], *, weights_only: bool = False) -> None:
+        for name, module in self._checkpoint_modules().items():
+            check_module(module, snapshot[name], name)
+        if weights_only:
+            return
+        for name, optimizer in (
+            ("opt_policy", self.opt_policy),
+            ("opt_wm", self.opt_wm),
+            ("opt_critic", self.opt_critic),
+        ):
+            check_optimizer(optimizer, snapshot[name], name)
+        for name in ("sim_steps", "transitions", "windows", "optimizer_steps"):
+            counter(snapshot[name], name)
+        for name in ("global_counts", "local_counts"):
+            if name in snapshot:
+                for key in ("sim_steps", "transitions", "windows"):
+                    counter(snapshot[name][key], f"{name}.{key}")
+
+    def load_state_dict(self, snapshot: dict[str, Any], *, weights_only: bool = False) -> None:
+        """Restore learned tensors and update state; execution settings remain runtime-owned."""
+        self.validate_state_dict(snapshot, weights_only=weights_only)
+        for name, module in self._checkpoint_modules().items():
+            module.load_state_dict(snapshot[name])
+        if weights_only:
+            return
+        self.opt_policy.load_state_dict(snapshot["opt_policy"])
+        self.opt_wm.load_state_dict(snapshot["opt_wm"])
+        self.opt_critic.load_state_dict(snapshot["opt_critic"])
+        self.cuda_cache.reset_clock()
+        counts = snapshot.get("global_counts", snapshot)
+        self.sim_steps, self.global_sim_steps = int(snapshot["sim_steps"]), int(counts["sim_steps"])
+        self.transitions, self.global_transitions = int(snapshot["transitions"]), int(counts["transitions"])
+        self.windows, self.global_windows = int(snapshot["windows"]), int(counts["windows"])
+        self.optimizer_steps = int(snapshot["optimizer_steps"])
+
+    def training_metrics(self, iteration: int, wm_only_iters: int) -> dict[str, float]:
+        return {
+            **diagnostics.count_metrics(
+                self.transitions,
+                self.global_transitions,
+                self.windows,
+                self.global_windows,
+                self.optimizer_steps,
+                self.sim_steps,
+                self.global_sim_steps,
+            ),
+            **diagnostics.training_metrics(
+                self.cfg,
+                self.world_size,
+                self._current_lr,
+                iteration,
+                wm_only_iters,
+                self.policy.action_limit,
+                self.mdp.max_step_reward,
+            ),
+        }
+
+    def _goal(self, reference: ReferenceBatch, state: tuple[torch.Tensor, ...]) -> torch.Tensor:
+        return reference.goal(self.cfg.goal_mode, rotation=state[1])
+
+    def _as_state(self, value: Any) -> tuple[torch.Tensor, ...]:
+        if isinstance(value, tuple) and len(value) == 6:
+            return value
+        return self.unflatten(value)
+
+    @staticmethod
+    def _norm_std(normalizer: Any) -> torch.Tensor:
+        fn = getattr(normalizer, "std", None)
+        return fn() if callable(fn) else normalizer.std
+
+    @staticmethod
+    def _mean_tensor(value: torch.Tensor) -> torch.Tensor:
+        return value.detach().float().mean()
+
+    def _update_running_norms(
+        self,
+        normalizers: tuple[Any, ...],
+        samples: tuple[torch.Tensor, ...],
+    ) -> None:
+        if self.distributed is not None:
+            self.distributed.update_running_norms(normalizers, samples)
+            return
+        for normalizer, sample in zip(normalizers, samples, strict=True):
+            normalizer.update(sample)
+
+    def _average_gradients(self, modules: nn.Module | tuple[nn.Module, ...]) -> None:
+        if self.distributed is not None:
+            self.distributed.average_gradients(_as_modules(modules))
+
+    def _clip_gradient_norm(self, stage: str, modules: nn.Module | tuple[nn.Module, ...]) -> torch.Tensor:
+        """Clip all parameters belonging to this optimizer with a single norm."""
+        parameters = [parameter for module in _as_modules(modules) for parameter in module.parameters()]
+        try:
+            return nn.utils.clip_grad_norm_(parameters, self.cfg.optim.max_grad_norm, error_if_nonfinite=True)
+        except RuntimeError as exc:
+            raise FloatingPointError(f"{stage}: gradient norm is non-finite") from exc
+
+    def _learning_rate(self, iteration: int) -> float:
+        return rollout_math.learning_rate(iteration, self.cfg.optim)
+
+    def set_lr(self, iteration: int) -> float:
+        lr = self._learning_rate(iteration)
+        self._current_lr = lr
+        for optimizer in (self.opt_wm, self.opt_policy, self.opt_critic):
+            for group in optimizer.param_groups:
+                group["lr"] = lr
+        return lr
+
+    def _obs(self, state: tuple[torch.Tensor, ...], action: torch.Tensor, xi: torch.Tensor):
+        return self.mdp.obs(state, action, xi)
+
+    def _relative_orientation(self, state, reference: ReferenceBatch, *, noise=False, generator=None):
+        value = relative_root_orientation(state[1], reference.now.R)
+        if noise:
+            draw = (
+                torch.rand_like(value)
+                if generator is None
+                else torch.rand(
+                    value.shape,
+                    device=value.device,
+                    dtype=value.dtype,
+                    generator=generator,
+                )
+            )
+            value = value + (2.0 * draw - 1.0) * self.mdp.noise_cfg.relative_orientation
+        return value
+
+    def _check_physics(self) -> None:
+        if self.physics_health is not None:
+            self.physics_health.check()
+
+    def collect(self, steps: int, *, iteration: int) -> None:
+        self._check_physics()
+        if steps:
+            self.cuda_cache.before_collection(iteration)
+        with self.profiler.record("collection"):
+            for _ in range(steps):
+                self.collect_step()
+
+    def _prepare_reference(self, state):
+        return nullcontext(None)
+
+    def _reference_metrics(self, plan_ids, reference):
+        pass
+
+    def _adjust_orientation(self, observation, state, reference, decision):
+        return observation
+
+    def _record_transition(self, action, plan_ids, decision):
+        executed = self.env.step(action)
+        self._check_physics()
+        self.buffer.add(executed)
+        return executed
+
+    def _collection_input(self):
+        return None, None
+
+    def _endpoint_features(self, state0, state1, executed, context):
+        return None, self.wm.targets(state0, state1, None, None)
+
+    def collect_step(self) -> None:
+        observation = self.env.observe()
+        state = self._as_state(observation.state)
+        policy_obs = self._update_collection_history(observation, state)
+        with self._prepare_reference(state) as decision:
+            executed, reference, context = self._execute_control_step(state, observation, policy_obs, decision)
+        with torch.no_grad():
+            state0 = self._as_state(executed["s"])
+            state1 = self._as_state(executed["s1"])
+            latent, target = self._endpoint_features(state0, state1, executed, context)
+            inputs = self.wm.inputs(
+                state0, executed["a"], executed["a_prev"], self.normalize_xi(executed["xi"]), latent
+            )
+            self._update_running_norms((self.wm.in_norm, self.wm.out_norm), (inputs, target))
+        self.sim_steps += self.cfg.num_envs
+        self.transitions += self.cfg.num_envs
+        self.global_sim_steps += self.cfg.num_envs * self.world_size
+        self.global_transitions += self.cfg.num_envs * self.world_size
+        self._collection_metrics(executed, state0, reference)
+
+    def _update_collection_history(self, observation, state):
+        policy_obs = observation.policy_observation
+        if policy_obs is None:
+            policy_obs = self.mdp.add_noise(self._obs(state, observation.previous_action, observation.xi))
+        self._obs_history = rollout_math.observation_history(
+            self._obs_history, policy_obs, observation.episode_step, self.cfg.hist
+        )
+        return policy_obs
+
+    def _execute_control_step(self, state, observation, policy_obs, decision):
+        plan_ids, phases = self.env.reference_address()
+        reference = self.reference.sample(plan_ids, phases, self.cfg.goal_frames)
+        goal = self._goal(reference, state)
+        self._reference_metrics(plan_ids, reference)
+        with torch.no_grad():
+            self._update_running_norms(
+                (self.policy.obs_norm, self.policy.goal_norm),
+                (policy_obs, goal),
+            )
+            policy_input, context = self._collection_input()
+            if bool(getattr(self.policy, "relative_orientation_dim", 0)):
+                orientation = observation.relative_orientation
+                if orientation is not None:
+                    orientation = self._adjust_orientation(orientation, state, reference, decision)
+                else:
+                    orientation = self._relative_orientation(state, reference, noise=True)
+                action = self.policy(self._obs_history, goal, policy_input, orientation)
+            else:
+                action = self.policy(self._obs_history, goal, policy_input)
+            noisy_action = action + self.cfg.action_noise_std * torch.randn_like(action)
+            # Noise precedes the shared execution bound; Policy.forward stays raw.
+            action = clip_action(noisy_action, self.policy.action_limit)
+            self.logger.accumulate(diagnostics.collection_action_metrics(noisy_action, self.policy.action_limit))
+            executed = self._record_transition(action, plan_ids, decision)
+        return executed, reference, context
+
+    def _collection_metrics(self, executed, state0, reference):
+        for metrics, counts in diagnostics.collection_metrics(
+            executed, state0, reference, self.mdp.max_step_reward, self._mean_tensor
+        ):
+            self.logger.accumulate(metrics, **counts)
+
+    def _initial_observation_history(self, history):
+        """Reconstruct the actor's sensor history from sampled replay states."""
+        with torch.no_grad():
+            observation = self._obs(self._as_state(history["s"]), history["a_prev"], history["xi"])
+        noisy = self.mdp.add_noise(observation)
+        return rollout_math.replay_history(noisy, history["ep_step"])
+
+    def _critic_input(
+        self,
+        state: tuple[torch.Tensor, ...],
+        reference: ReferenceBatch,
+        xi_n: torch.Tensor,
+        goal: torch.Tensor,
+        latent: torch.Tensor | tuple[torch.Tensor, torch.Tensor] | None = None,
+        *,
+        remaining: torch.Tensor | None = None,
+        body_state: tuple[torch.Tensor, ...] | None = None,
+    ) -> torch.Tensor:
+        context = {"remaining": remaining, "body_state": body_state} if self.cfg.recovery_enabled else {}
+        parts = [self.mdp.critic_features(state, reference, xi_n, **context), goal]
+        parts.extend(self._critic_conditioning(state, latent))
+        return rollout_math.critic_features(parts, self.critic)
+
+    def _critic_conditioning(self, state, context):
+        return ()
+
+    def _wm_modules(self):
+        return (self.wm,)
+
+    def _imagination_model(self):
+        return self.wm.step, {}
+
+    def _imagination_context(self, seed):
+        return None
+
+    def _actor_context(self, context):
+        return None
+
+    def _critic_context(self, context, *, history=False):
+        return None
+
+    def _advance_imagination(self, model_step, state, action, previous, xi, context, step, reference):
+        return model_step(state, action, previous, xi)
+
+    def _critic_normalization_features(self, features):
+        return features
+
+    @staticmethod
+    def _set_requires_grad(module: nn.Module, value: bool) -> None:
+        for parameter in module.parameters():
+            parameter.requires_grad_(value)
+
+    def _bootstrap_value(self, value: torch.Tensor) -> torch.Tensor:
+        """Optional A/B bound on targets; raw predictions still train under MSE."""
+        if not self.cfg.bound_bootstrap_value:
+            return value
+        upper = self.mdp.max_step_reward / (1.0 - self.cfg.gamma)
+        # A finite reward bound must not hide NaN/Inf in a failed critic.
+        return torch.where(torch.isfinite(value), value.clamp_max(upper), value)
+
+    def update_actor_critic(self) -> dict[str, torch.Tensor]:
+        """Optimize the policy through imagined dynamics, then fit its value function."""
+        self._check_physics()
+        with self.profiler.record("actor"):
+            proposal = {"bin_probabilities": self.sampler.actor_probabilities} if self.sampler is not None else {}
+            seed, history = self.buffer.sample_starts(
+                self.cfg.policy_batch_size, self.cfg.hist, self.cfg.horizon, self.motion, **proposal
+            )
+            start = self._prepare_imagination(seed, history)
+            with self._frozen_predictors():
+                trajectory = self._rollout_imagination(start)
+                outcome = self._compute_imagined_returns(start, trajectory)
+                metrics = self._optimize_actor(start, trajectory, outcome)
+        with self.profiler.record("critic"):
+            batch = self._critic_training_batch(start, trajectory, outcome)
+            metrics.update(self._fit_critic_epochs(*batch))
+        return metrics
+
+    def _prepare_imagination(self, seed, history):
+        state0 = self._as_state(seed["s"])
+        xi_n = self.normalize_xi(seed["xi"])
+        plan_ids, phases0 = seed["ref_id"], seed["ref_phase"]
+        reference0 = self.reference.sample(plan_ids, phases0, self.cfg.goal_frames)
+        goal0 = self._goal(reference0, state0)
+        obs_history = self._initial_observation_history(history)
+        return ImaginationStart(seed, state0, xi_n, plan_ids, phases0, reference0, goal0, obs_history)
+
+    @contextmanager
+    def _frozen_predictors(self):
+        frozen_modules = (*self._wm_modules(), self.critic)
+        frozen_state = [
+            (
+                module.training,
+                [parameter.requires_grad for parameter in module.parameters()],
+            )
+            for module in frozen_modules
+        ]
+        for module in frozen_modules:
+            module.eval()
+            self._set_requires_grad(module, False)
+        try:
+            yield
+        finally:
+            for module, (training, gradients) in zip(frozen_modules, frozen_state, strict=True):
+                module.train(training)
+                for parameter, requires_grad in zip(module.parameters(), gradients, strict=True):
+                    parameter.requires_grad_(requires_grad)
+
+    def _rollout_imagination(self, start):
+        state, reference = start.state, start.reference
+        obs_history, goal = start.history, start.goal
+        action_prev, xi = start.seed["a_prev"], start.seed["xi"]
+        model_step, checkpoint_context = self._imagination_model()
+        policy_forward, model_step = rollout_math.recompute_functions(
+            self.policy, model_step, checkpoint_context, self.cfg.actor_recompute
+        )
+        context = self._imagination_context(start.seed)
+        trajectory = ImaginedTrajectory.empty(context)
+        for step in range(self.cfg.horizon):
+            next_reference = self.reference.sample(start.plan_ids, start.phases + step + 1, self.cfg.goal_frames)
+            if bool(getattr(self.policy, "relative_orientation_dim", 0)):
+                # Use this pre-action predicted state/frame. Pass the tensor
+                # explicitly so recomputation cannot read a later reference.
+                orientation = self._relative_orientation(state, reference, noise=True)
+                raw_action = policy_forward(obs_history, goal, self._actor_context(context), orientation)
+            else:
+                raw_action = policy_forward(obs_history, goal, self._actor_context(context))
+            action = clip_action(raw_action, self.policy.action_limit)
+            trajectory.record_action_bounds(raw_action, self.policy.action_limit)
+            state = self._advance_imagination(
+                model_step, state, action, action_prev, start.normalized_xi, context, step, next_reference
+            )
+            reference = next_reference
+            obs = self.mdp.add_noise(self._obs(state, action, xi))
+            obs_history = torch.cat((obs_history[:, 1:], obs.unsqueeze(1)), 1)
+            goal = self._goal(reference, state)
+            trajectory.append_frame(state, action, action_prev, goal)
+            action_prev = action
+        return trajectory
+
+    def _compute_imagined_returns(self, start, trajectory):
+        horizon, batch = self.cfg.horizon, self.cfg.policy_batch_size
+        rollout_ids, future_phases = rollout_math.reference_grid(
+            start.plan_ids, start.phases, 1, horizon + 1, self.device
+        )
+        rollout_reference = self.reference.sample(rollout_ids.flatten(), future_phases.flatten(), bodies=True)
+        rewards, termination, bodies, tail_context = returns.score_transitions(
+            trajectory, start.seed, rollout_reference, self.mdp, horizon, batch, self.device, self.cfg.recovery_enabled
+        )
+        source_reference = self.reference.sample(rollout_ids, future_phases - 1)
+        valid_reference = start.reference.valid[None] & source_reference.valid
+        clip_finished = rollout_reference.expiry.episode_end.view(horizon, batch)
+        discounted = returns.discounted_rewards(
+            rewards, termination, valid_reference, clip_finished, self.cfg.gamma, self.device
+        )
+        tail_reference = self.reference.sample(start.plan_ids, start.phases + horizon, bodies=True)
+        tail_input = self._critic_input(
+            trajectory.states[-1],
+            tail_reference,
+            start.normalized_xi,
+            trajectory.goals[-1],
+            self._critic_context(trajectory.context),
+            **tail_context,
+        )
+        final_critic = self.critic(tail_input)
+        return discounted.with_bootstrap(
+            valid_reference, bodies, final_critic, self._bootstrap_value(final_critic), self.cfg.gamma
+        )
+
+    def _optimize_actor(self, start, trajectory, outcome):
+        replay_weight = start.seed["sampling_weight"] if self.sampler is not None else 1.0
+        actor_loss = -(outcome.total * replay_weight).mean()
+        self.opt_policy.zero_grad(set_to_none=True)
+        actor_loss.backward()
+        self._average_gradients(self.policy)
+        actor_grad = self._clip_gradient_norm("actor update", self.policy)
+        nn.utils.clip_grad_value_(self.policy.parameters(), self.cfg.optim.actor_grad_value_clip)
+        self.opt_policy.step()
+        self.optimizer_steps += 1
+
+        return diagnostics.actor_metrics(
+            trajectory,
+            outcome,
+            actor_loss,
+            actor_grad,
+            replay_weight,
+            self.mdp.max_step_reward,
+            self.cfg.gamma,
+            self.cfg.bound_bootstrap_value,
+        )
+
+    @torch.no_grad()
+    def _critic_training_batch(self, start, trajectory, outcome):
+        horizon, batch = self.cfg.horizon, self.cfg.policy_batch_size
+        replay_weight = start.seed["sampling_weight"] if self.sampler is not None else 1.0
+        states_with_seed = returns.prepend_seed_states(start.state, trajectory.states)
+        ids_with_seed, phases_with_seed = rollout_math.reference_grid(
+            start.plan_ids, start.phases, 0, horizon + 1, self.device
+        )
+        critic_reference = self.reference.sample(ids_with_seed.flatten(), phases_with_seed.flatten(), bodies=True)
+        flat_states, xi_frames, goal_frames = rollout_math.critic_frames(
+            states_with_seed, start.normalized_xi, start.goal, trajectory.goals, horizon
+        )
+        critic_condition = self._critic_context(trajectory.context, history=True)
+        critic_context = {}
+        if self.cfg.recovery_enabled:
+            critic_context = returns.critic_recovery_context(
+                start.seed,
+                start.state,
+                outcome.bodies,
+                horizon,
+                batch,
+                self.device,
+                self.mdp.kin,
+                self.mdp.mdp_cfg.recovery,
+                self.mdp.timing,
+            )
+        critic_x = self._critic_input(
+            flat_states, critic_reference, xi_frames, goal_frames, critic_condition, **critic_context
+        ).view(horizon + 1, batch, -1)
+        norm_input = self._critic_normalization_features(critic_x.flatten(0, 1))
+        valid_states = torch.cat((start.reference.valid[None], outcome.valid), 0)
+        self._update_running_norms((self.critic.norm,), (norm_input[valid_states.flatten()],))
+        values = self._bootstrap_value(self.critic(critic_x))
+        return returns.critic_targets(
+            critic_x,
+            values,
+            outcome.rewards,
+            outcome.termination,
+            outcome.valid,
+            replay_weight,
+            self.cfg.gamma,
+            self.cfg.gae_lambda,
+        )
+
+    def _fit_critic_epochs(self, critic_inputs, target_values, valid_critic, critic_weight):
+        count = critic_inputs.shape[0]
+        minibatch = max(1, count // self.cfg.critic_minibatches)
+        critic_loss = torch.zeros((), device=self.device)
+        for _ in range(self.cfg.critic_epochs):
+            permutation = torch.randperm(count, device=self.device)
+            for index in range(self.cfg.critic_minibatches):
+                selected = permutation[index * minibatch : (index + 1) * minibatch]
+                if selected.numel() == 0:
+                    continue
+                prediction = self.critic(critic_inputs[selected])
+                critic_loss = returns.critic_loss(
+                    prediction,
+                    target_values[selected],
+                    valid_critic[selected],
+                    critic_weight[selected],
+                    self.cfg.horizon,
+                )
+                self.opt_critic.zero_grad(set_to_none=True)
+                critic_loss.backward()
+                self._average_gradients(self.critic)
+                critic_grad = self._clip_gradient_norm("critic update", self.critic)
+                self.opt_critic.step()
+                self.optimizer_steps += 1
+        return {"Loss/critic": critic_loss.detach(), "Gradient/critic": critic_grad.detach()}
+
+    def _initial_world_context(self, sample):
+        return None
+
+    def _predict_world_step(self, state, sample, step, context):
+        return self.wm.step(
+            state, sample["a"][:, step], sample["a_prev"][:, step], self.normalize_xi(sample["xi"][:, step])
+        ), None
+
+    def _world_context_error(self, sample, step, context, std, mask, losses, errors):
+        pass
+
+    def _finish_world_context(self, sample, window, context, losses):
+        return {}
+
+    def _world_model_rollout(self, sample, window):
+        state = self._as_state(sample["s"][:, 0])
+        context = self._initial_world_context(sample)
+        losses, normalized_errors, physical_errors, latent_errors = [], [], [], []
+        std = torch.maximum(self._norm_std(self.wm.out_norm), self._floor)
+        for step in range(window):
+            mask = sample["mask"][:, step]
+            state, context = self._predict_world_step(state, sample, step, context)
+            error = self.wm.state_error(state, self._as_state(sample["s1"][:, step]))
+            self._world_context_error(sample, step, context, std, mask, losses, latent_errors)
+            loss, normalized, physical = diagnostics.step_errors(error, std, self.layout.state_dim, mask)
+            losses.append(loss)
+            normalized_errors.append(normalized)
+            physical_errors.append(physical)
+        scan_metrics = self._finish_world_context(sample, window, context, losses)
+        return {
+            "state": state,
+            "latent": context,
+            "losses": losses,
+            "normalized_errors": normalized_errors,
+            "physical_errors": physical_errors,
+            "latent_errors": latent_errors,
+            "scan_metrics": scan_metrics,
+        }
+
+    def _before_world_backward(self, rollout, batch):
+        return None
+
+    def _after_world_backward(self, context):
+        return {}
+
+    def _world_metrics(self, rollout, sample, gradient_metrics):
+        return gradient_metrics
+
+    def update_world_model(self) -> dict[str, torch.Tensor]:
+        """Run one of the ten independently sampled world-model Adam updates."""
+        self._check_physics()
+        with self.profiler.record("model"):
+            proposal = {}
+            if self.sampler is not None:
+                proposal = {"motion": self.motion, "bin_probabilities": self.sampler.wm_probabilities}
+            sample = self.buffer.sample_windows(self.cfg.wm_batch_size, self.cfg.wm_window, **proposal)
+            if self.sampler is not None:
+                sample = rollout_math.weight_window_masks(sample)
+            rollout = self._world_model_rollout(sample, self.cfg.wm_window)
+            batch = self.cfg.wm_batch_size
+            loss = returns.world_window_loss(rollout["losses"], batch)
+            predicted = self._wm_modules()
+            self.opt_wm.zero_grad(set_to_none=True)
+            gradient_context = self._before_world_backward(rollout, batch)
+            loss.backward()
+            self._average_gradients(predicted)
+            cap_metrics = self._after_world_backward(gradient_context)
+            grad_norm = self._clip_gradient_norm("world model update", predicted)
+            self.opt_wm.step()
+            self.optimizer_steps += 1
+            self.windows += batch
+            self.global_windows += batch * self.world_size
+            metrics = diagnostics.world_model_metrics(
+                rollout,
+                sample["mask"],
+                self.cfg.wm_window,
+                loss,
+                grad_norm,
+            )
+            metrics.update(self._world_metrics(rollout, sample, cap_metrics))
+            return metrics
+
+    def world_model_diagnostics(self, horizons: tuple[int, ...] = (1, 8, 32)) -> dict[str, torch.Tensor]:
+        wanted = min(max(horizons), int(self.buffer.size))
+        if wanted < min(horizons):
+            return {}
+        sample = self.buffer.sample_windows(self.cfg.wm_batch_size, wanted)
+        return self._diagnose_sample(sample, wanted, horizons)
+
+    def _diagnose_sample(self, sample, wanted, horizons):
+        metrics = {}
+        std = torch.maximum(self._norm_std(self.wm.out_norm), self._floor)
+        with torch.no_grad():
+            state = self._as_state(sample["s"][:, 0])
+            context = self._initial_world_context(sample)
+            for step in range(wanted):
+                state, context = self._predict_world_step(state, sample, step, context)
+                target = self._as_state(sample["s1"][:, step])
+                error = self.wm.state_error(state, target)
+                metrics.update(
+                    diagnostics.horizon_errors(
+                        error,
+                        std,
+                        sample["mask"][:, step],
+                        self.layout,
+                        step + 1,
+                        horizons,
+                    )
+                )
+        return metrics
