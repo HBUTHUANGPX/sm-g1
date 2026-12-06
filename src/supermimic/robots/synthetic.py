@@ -7,8 +7,9 @@ All lengths/metres, angles/radians, world Z up and forward X. No private assets.
 import os
 from pathlib import Path
 
+import numpy as np
+
 from supermimic.contracts.robot import RobotSpec
-from supermimic.robots.registry import RobotPreset as RobotPreset
 
 JOINTS = ("br_joint", "fl_joint", "mast_joint", "fr_joint", "bl_joint")
 ACTIONS = ("fr_joint", "br_joint", "bl_joint", "fl_joint")
@@ -40,7 +41,6 @@ def configured_spec(cfg=None):
 
 
 def write_inputs(directory):
-    import numpy as np
 
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)

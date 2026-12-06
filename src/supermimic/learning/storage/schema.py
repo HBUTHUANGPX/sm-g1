@@ -9,8 +9,6 @@ clamping. Historical default dimensions remain for legacy callers.
 
 from __future__ import annotations
 
-from collections.abc import Mapping as Mapping
-
 import torch
 
 from supermimic.contracts.layouts import TaskLayout

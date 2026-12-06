@@ -11,7 +11,7 @@ from typing import Any
 import torch
 
 from supermimic.core.configuration import DEFAULT_MDP_CFG
-from supermimic.core.mdp import ACTION_LIMIT, clip_action, flatten_state, unflatten_state
+from supermimic.core.mdp import ACTION_LIMIT, clip_action, flatten_state, relative_root_orientation, unflatten_state
 from supermimic.core.rotations import mat_to_quat
 from supermimic.data.reference import (
     ReferenceBatch,
@@ -38,7 +38,6 @@ def policy_action(policy, history, goal, state, reference: ReferenceBatch, perce
     """Return raw actor output, supplying declared orientation feedback."""
     args = (history, goal) if perception is None else (history, goal, perception)
     if _declared_attribute(policy, "relative_orientation_dim", 0):
-        from supermimic.core.mdp import relative_root_orientation
 
         orientation = relative_root_orientation(state[1], reference.now.R)
         return policy(*args, relative_orientation=orientation)

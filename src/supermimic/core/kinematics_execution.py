@@ -1,6 +1,7 @@
 """Robot-independent depth-batched FK execution strategies."""
 
 import torch
+from torch.utils.checkpoint import checkpoint
 
 from supermimic.core.kinematics import URDFKinematics
 from supermimic.core.rotations import axis_angle_to_mat
@@ -208,7 +209,6 @@ class BoundedKinematics(LeanKinematics):
         self.chunk_size = chunk_size
 
     def forward(self, p, R, v, w, q, qd):
-        from torch.utils.checkpoint import checkpoint
 
         if q.shape[-1] != len(self.joint_names) or qd.shape != q.shape:
             raise ValueError(

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from supermimic.core.mdp import relative_root_orientation
+
 
 def bind_observation_noise(observations, noise):
     """Configure the same sensor amplitudes used in imagined observations."""
@@ -40,7 +42,6 @@ def projected_gravity(env):
 
 
 def ref_root_rot6d_in_root(env):
-    from supermimic.core.mdp import relative_root_orientation
 
     cmd = env.command_manager.get_term("motion")
     return relative_root_orientation(env.state()[1], cmd.reference_batch().now.R)

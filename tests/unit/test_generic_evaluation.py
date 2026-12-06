@@ -1,6 +1,6 @@
 import pytest
 
-from supermimic.cli.evaluate import validate_results
+from supermimic.evaluation.metrics import validate_results
 
 
 def test_generic_results_accept_catalog_size_not_forty():

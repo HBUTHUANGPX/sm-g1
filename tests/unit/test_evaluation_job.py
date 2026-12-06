@@ -78,7 +78,6 @@ def test_release_source_hash_checked(tmp_path):
 
 
 def test_job_status_and_unique_outputs(tmp_path, monkeypatch):
-    from supermimic.cli import evaluate as evaluator
 
     checkpoint = tmp_path / "model_6600.pt"
     checkpoint.write_bytes(b"checkpoint")
@@ -103,7 +102,7 @@ def test_job_status_and_unique_outputs(tmp_path, monkeypatch):
             (directory / "perclip.json").write_text(json.dumps(payload))
         return {"profiles": results}
 
-    monkeypatch.setattr(evaluator, "evaluate", fake_evaluate)
+    monkeypatch.setattr(job, "evaluate", fake_evaluate)
     first = job.run_job(config)
     second = job.run_job(config)
     assert json.loads((first / "status.json").read_text())["kinematics_execution"] == "batched"
@@ -114,7 +113,7 @@ def test_job_status_and_unique_outputs(tmp_path, monkeypatch):
     def fail(*args, **kwargs):
         raise RuntimeError("simulation failed")
 
-    monkeypatch.setattr(evaluator, "evaluate", fail)
+    monkeypatch.setattr(job, "evaluate", fail)
     with pytest.raises(RuntimeError, match="simulation failed"):
         job.run_job(config)
     statuses = [json.loads(p.read_text())["status"] for p in (tmp_path / "outputs").glob("*/status.json")]

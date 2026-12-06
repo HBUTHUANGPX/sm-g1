@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import operator
+from importlib import import_module
 
 import torch
 
@@ -13,20 +14,6 @@ EVAL_GROUND_FRICTION = 0.3
 EVAL_FRICTION = 1.0
 EVAL_CALIBRATION = 0.0
 EVAL_COM = (0.0, 0.0, 0.0)
-
-
-def _to_torch(value) -> torch.Tensor:
-    """Bridge a Warp array to a torch tensor for the one-time cache."""
-    import warp as wp
-
-    return wp.to_torch(value)
-
-
-def _from_torch(tensor: torch.Tensor, *, dtype):
-    """Bridge a CPU torch tensor to Warp for PhysX's CPU-only material API."""
-    import warp as wp
-
-    return wp.from_torch(tensor, dtype=dtype)
 
 
 class EpisodeRandomization:
@@ -72,15 +59,17 @@ class EpisodeRandomization:
         self.num_envs = xi.shape[0]
         self.device = xi.device
 
+        self._warp = import_module("warp")
         self._newton_manager = physics_manager
         if physics_manager is not None:
+            self._shape_properties = import_module("newton").ModelFlags.SHAPE_PROPERTIES
             model = physics_manager.get_model()
-            self._newton_mu = _to_torch(robot.root_view.get_attribute("shape_material_mu", model)[:, 0])
+            self._newton_mu = self._warp.to_torch(robot.root_view.get_attribute("shape_material_mu", model)[:, 0])
             # MuJoCo combines contact friction using max. Ground must not mask
             # the configured robot friction range.
-            shape_body = _to_torch(model.shape_body)
+            shape_body = self._warp.to_torch(model.shape_body)
             ground_mu = EVAL_GROUND_FRICTION if self.eval_mode else ranges.friction[0]
-            _to_torch(model.shape_material_mu)[shape_body < 0] = ground_mu
+            self._warp.to_torch(model.shape_material_mu)[shape_body < 0] = ground_mu
         else:
             self._ov_material_type = None
             if hasattr(robot.root_view, "get_material_properties"):
@@ -90,7 +79,7 @@ class EpisodeRandomization:
 
                 self._ov_material_type = tensor_types.SHAPE_FRICTION_AND_RESTITUTION
                 materials = robot.root_view.get_attribute(self._ov_material_type)
-            material_properties = _to_torch(materials)
+            material_properties = self._warp.to_torch(materials)
             if not isinstance(material_properties, torch.Tensor):
                 raise TypeError("Material properties must bridge to a torch.Tensor.")
             if (
@@ -148,20 +137,16 @@ class EpisodeRandomization:
     def _apply_material(self, env_ids: torch.Tensor) -> None:
         """Write selected friction rows through PhysX's CPU material bridge."""
         if self._newton_manager is not None:
-            from newton import ModelFlags
-
             self._newton_mu[env_ids] = self.xi[env_ids, :1]
-            self._newton_manager.add_model_change(ModelFlags.SHAPE_PROPERTIES)
+            self._newton_manager.add_model_change(self._shape_properties)
             return
-        import warp as wp
-
         cpu_ids = env_ids.detach().to(device="cpu", dtype=torch.int32)
         friction = self.xi[env_ids, 0].detach().to(device="cpu", dtype=torch.float32)
         selected_friction = friction[:, None]
         self._material_properties[cpu_ids.long(), :, 0] = selected_friction
         self._material_properties[cpu_ids.long(), :, 1] = selected_friction
-        values = _from_torch(self._material_properties.contiguous(), dtype=wp.float32)
-        indices = _from_torch(cpu_ids, dtype=wp.int32)
+        values = self._warp.from_torch(self._material_properties.contiguous(), dtype=self._warp.float32)
+        indices = self._warp.from_torch(cpu_ids, dtype=self._warp.int32)
         if self._ov_material_type is None:
             self.robot.root_view.set_material_properties(values, indices)
         else:

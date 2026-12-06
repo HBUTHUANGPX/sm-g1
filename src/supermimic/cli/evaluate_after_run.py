@@ -7,12 +7,13 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from supermimic.cli.evaluate import evaluate as evaluate_checkpoint
 from supermimic.cli.experiment import verify_source as verify_release
 from supermimic.cli.experiment import write_json
+from supermimic.learning.utils.checkpoint import Checkpointer
 
 
 def _load_checkpoint(path):
-    from supermimic.learning.utils.checkpoint import Checkpointer
 
     return Checkpointer.load(path, map_location="cpu")
 
@@ -99,7 +100,7 @@ def run_queue(
             checkpoint_iteration=target_iteration,
         )
         if evaluate is None:
-            from supermimic.cli.evaluate import evaluate
+            evaluate = evaluate_checkpoint
         inputs = {name: value for name, value in dict(motion_file=motion_file, robot_urdf=robot_urdf, robot_usd=robot_usd).items() if value is not None}
         if robot != "g1" or inputs:
             inputs["robot"] = robot

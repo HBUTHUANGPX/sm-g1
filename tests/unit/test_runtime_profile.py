@@ -199,13 +199,9 @@ def test_bounded_evaluation_publishes_partial_counts_on_failure(monkeypatch, tmp
 
     import torch
 
-    import supermimic.evaluation as evaluation_pkg
     from supermimic.cli import train as train_cli
     from supermimic.cli.profile import EvaluationWindow
-    from supermimic.contracts import execution as execution_contracts
     from supermimic.core.configuration import DEFAULT_MDP_CFG
-    from supermimic.envs import control_contract
-    from supermimic.evaluation import profiles as eval_profiles
 
     env = SimpleNamespace(ep_step=torch.tensor([0, 0]))
     managed = SimpleNamespace(verified_state_reads=0)
@@ -221,10 +217,10 @@ def test_bounded_evaluation_publishes_partial_counts_on_failure(monkeypatch, tmp
         managed.verified_state_reads = 12
         raise RuntimeError("boom after partial rollout")
 
-    monkeypatch.setattr(execution_contracts, "validate_robot_contract", lambda *a, **kw: None)
-    monkeypatch.setattr(control_contract, "control_signature", lambda *a, **kw: {})
-    monkeypatch.setattr(eval_profiles, "runtime_profile", lambda *a, **kw: {})
-    monkeypatch.setattr(evaluation_pkg, "evaluate_tracking", failing_rollout)
+    monkeypatch.setattr(train_cli, "validate_robot_contract", lambda *a, **kw: None)
+    monkeypatch.setattr(train_cli, "control_signature", lambda *a, **kw: {})
+    monkeypatch.setattr(train_cli, "runtime_profile", lambda *a, **kw: {})
+    monkeypatch.setattr(train_cli, "evaluate_tracking", failing_rollout)
 
     window = EvaluationWindow(16, lambda: None, lambda: None, {})
     with pytest.raises(RuntimeError, match="boom after partial rollout"):

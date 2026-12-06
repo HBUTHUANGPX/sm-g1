@@ -1,7 +1,10 @@
 """Convert an explicit robot MJCF to USD with the standalone Isaac Sim MJCF importer (no Kit)."""
+
 import argparse
 import os
 from pathlib import Path
+
+from supermimic.robots.registry import get_robot
 
 
 def parse_args(argv=None):
@@ -16,7 +19,6 @@ def parse_args(argv=None):
 
 
 def conversion_paths(args):
-    from supermimic.robots.registry import get_robot
 
     locations = get_robot(args.robot).resources(args.data_root) if not args.mjcf else {}
     source = Path(args.mjcf or locations["mjcf"])

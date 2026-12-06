@@ -6,6 +6,8 @@ import re
 import sys
 from pathlib import Path
 
+from supermimic.robots.registry import get_robot
+
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
@@ -22,7 +24,6 @@ def main(argv=None):
     args = parse_args(argv)
     import mujoco
 
-    from supermimic.robots.registry import get_robot
     preset = get_robot(args.robot)
     locations = preset.resources(args.data_root) if not (args.urdf and args.output) else {}
     src = str(args.urdf or locations["urdf"])

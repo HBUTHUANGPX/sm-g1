@@ -44,7 +44,12 @@ def test_nonprefix_action_partial_reset_and_simulator_binding(monkeypatch):
 def _make_randomizer(monkeypatch, layout, **kwargs):
     from supermimic.envs import randomization
 
-    monkeypatch.setattr(randomization, "_to_torch", lambda value: value)
+    warp = ModuleType("warp")
+    warp.to_torch = lambda value: value
+    monkeypatch.setitem(sys.modules, "warp", warp)
+    newton = ModuleType("newton")
+    newton.ModelFlags = SimpleNamespace(SHAPE_PROPERTIES=1)
+    monkeypatch.setitem(sys.modules, "newton", newton)
     ground_mu = torch.ones(3)
     model = SimpleNamespace(shape_body=torch.tensor([-1, 0, -1]), shape_material_mu=ground_mu)
     manager = SimpleNamespace(get_model=lambda: model, add_model_change=lambda flag: None)
@@ -56,9 +61,6 @@ def _make_randomizer(monkeypatch, layout, **kwargs):
     obj = randomization.EpisodeRandomization(
         robot, torch.zeros(3, layout.xi_dim), 0, physics_manager=manager, layout=layout, **kwargs
     )
-    newton = ModuleType("newton")
-    newton.ModelFlags = SimpleNamespace(SHAPE_PROPERTIES=1)
-    monkeypatch.setitem(sys.modules, "newton", newton)
     return obj, ground_mu
 
 

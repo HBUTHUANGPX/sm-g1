@@ -7,6 +7,9 @@ RobotSpec, or (native ArticulationCfg, action-order scales), respectively.
 from dataclasses import dataclass
 from importlib import import_module
 
+from supermimic.contracts.layouts import TrackingTaskSpec
+from supermimic.core.kinematics_execution import BatchedKinematics, BoundedKinematics, LeanKinematics, RobotKinematics
+
 
 def _resolve(path):
     module, name = path.split(":")
@@ -48,19 +51,12 @@ class RobotPreset:
         return _resolve(self.asset_factory)(cfg)
 
     def kinematics(self, urdf, device, *, cfg=None, execution="reference", chunk_size=4096):
-        from supermimic.core.kinematics_execution import (
-            BatchedKinematics,
-            BoundedKinematics,
-            LeanKinematics,
-            RobotKinematics,
-        )
 
         types = dict(
             reference=RobotKinematics, batched=BatchedKinematics, lean=LeanKinematics, bounded=BoundedKinematics
         )
         if execution not in types:
             raise ValueError(f"Unknown kinematics execution: {execution}")
-        from supermimic.contracts.layouts import TrackingTaskSpec
 
         spec, layout = TrackingTaskSpec(
             getattr(cfg, "goal_joint_names", None), getattr(cfg, "tracked_body_names", None)

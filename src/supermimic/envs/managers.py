@@ -5,6 +5,9 @@ from __future__ import annotations
 import torch
 from isaaclab.managers import RewardManager, TerminationManager
 
+from supermimic.core.configuration import DEFAULT_MDP_CFG
+from supermimic.core.recovery import sample_tracking_terminations
+
 
 class SuperMimicRewardManager(RewardManager):
     """Capture the physical transition before the base environment's autoreset."""
@@ -19,7 +22,6 @@ class SuperMimicTerminationManager(TerminationManager):
     """Keep native raw terms; only accepted tracking draws terminate an episode."""
 
     def __init__(self, cfg, env):
-        from supermimic.core.configuration import DEFAULT_MDP_CFG
 
         super().__init__(cfg, env)
         recovery_cfg = getattr(getattr(env, "mdp", None), "mdp_cfg", DEFAULT_MDP_CFG).recovery
@@ -29,9 +31,6 @@ class SuperMimicTerminationManager(TerminationManager):
         self.accepted_tracking = torch.zeros(self.num_envs, 4, device=self.device, dtype=torch.bool)
 
     def compute(self):
-        from supermimic.core.recovery import (
-            sample_tracking_terminations,
-        )
 
         self._truncated_buf.zero_()
         self._terminated_buf.zero_()

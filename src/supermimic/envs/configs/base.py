@@ -21,17 +21,13 @@ from isaaclab.utils.configclass import configclass
 from isaaclab.utils.noise import UniformNoiseCfg
 
 from supermimic.core.configuration import DEFAULT_MDP_CFG
-from supermimic.envs.actuators.delayed_pd import SuperMimicDelayedPDActuator as SuperMimicDelayedPDActuator
-from supermimic.envs.actuators.torque_speed_actuator import (
-    DelayedTorqueSpeedPDActuatorCfg as DelayedTorqueSpeedPDActuatorCfg,
-)
 from supermimic.envs.mdp.commands import SuperMimicMotionCommandCfg
 from supermimic.envs.simulation import GROUND_PLANE_USD, make_sim
 from supermimic.learning.modules.perception import (
     HEIGHT_SCAN_RESOLUTION,
     HEIGHT_SCAN_SIZE,
 )
-from supermimic.robots.rxp2.asset import make_robot_cfg as make_robot_cfg
+from supermimic.robots.registry import get_robot
 
 MDP_MODULE = "supermimic.envs.mdp"
 
@@ -255,7 +251,6 @@ class SuperMimicEnvCfg(ManagerBasedRLEnvCfg):
 
     def __post_init__(self):
         super().__post_init__()
-        from supermimic.robots.registry import get_robot
 
         preset = get_robot(self.robot_name)
         spec = preset.specification(self)

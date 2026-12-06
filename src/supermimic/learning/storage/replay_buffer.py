@@ -26,8 +26,6 @@ from supermimic.learning.storage.schema import (
     NoPMGDecisionSeeds,
     fields_for_layout,
 )
-from supermimic.learning.storage.schema import Fields as Fields
-from supermimic.learning.storage.schema import NoMixedReplayCandidates as NoMixedReplayCandidates
 
 
 class ReplayBuffer:

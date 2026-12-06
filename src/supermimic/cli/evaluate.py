@@ -10,25 +10,27 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 
-from supermimic.evaluation.metrics import validate_results as validate_results
+import torch
+import yaml
+
+from supermimic.contracts.execution import validate_robot_contract
+from supermimic.contracts.layouts import TrackingTaskSpec
+from supermimic.data.motion import MotionLib, MotionParser
+from supermimic.evaluation.metrics import validate_results
 from supermimic.evaluation.profiles import PROFILES, PROTOCOL_VERSION
+from supermimic.learning.networks.factory import build_policy
 from supermimic.learning.utils.checkpoint import Checkpointer
+from supermimic.robots.registry import get_robot
+from supermimic.runtime.configuration import checkpoint_runtime
 from supermimic.runtime.paths import training_command
+from supermimic.runtime.preparation import validate_prepared_inputs
 
 _PREFLIGHT_LOCK = threading.Lock()
 
 
 def preflight_inputs(saved, data_root, *, robot="g1", motion_file=None, robot_urdf=None, robot_usd=None):
     """Validate preset sources or normalized motion through one policy/contract gate."""
-    import torch
 
-    from supermimic.contracts.execution import validate_robot_contract
-    from supermimic.contracts.layouts import TrackingTaskSpec
-    from supermimic.data.motion import MotionLib
-    from supermimic.learning.networks.factory import build_policy
-    from supermimic.robots.registry import get_robot
-    from supermimic.runtime.configuration import checkpoint_runtime
-    from supermimic.runtime.preparation import validate_prepared_inputs
 
     saved = Checkpointer.load(saved)
     run = checkpoint_runtime(saved, "cpu")
@@ -66,9 +68,7 @@ def preflight_inputs(saved, data_root, *, robot="g1", motion_file=None, robot_ur
 
 def evaluation_input_manifest(data_root, *, robot="g1", motion_file=None, robot_urdf=None, robot_usd=None):
     """Identify the consumed catalog/assets independently of training provenance."""
-    import yaml
 
-    from supermimic.data.motion import MotionParser
 
     files = set()
 
@@ -94,7 +94,6 @@ def evaluation_input_manifest(data_root, *, robot="g1", motion_file=None, robot_
                 add(path)
         locations = {}
     else:
-        from supermimic.robots.registry import get_robot
         locations = get_robot(robot).resources(data_root)
         source_directory = locations.get("source_directory")
         if source_directory is not None:
@@ -148,7 +147,6 @@ def evaluate(
         raise ValueError("Unknown evaluation scheduling mode")
     if execution != "grouped":
         raise ValueError("Unknown evaluation execution mode")
-    import torch
 
     checkpoint, data_root, output = (Path(p).resolve() for p in (checkpoint, data_root, output))
     if profile not in (*PROFILES, "both"):

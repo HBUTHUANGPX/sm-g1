@@ -9,8 +9,12 @@ import pstats
 import time
 from pathlib import Path
 
+import torch
+
 from supermimic.cli import train as training_cli
+from supermimic.cli.evaluation_job import source_identity
 from supermimic.learning.utils.checkpoint import Checkpointer
+from supermimic.runtime.paths import project_root
 
 
 def portable_function(filename, line, name):
@@ -111,7 +115,6 @@ class TrainingHealth:
 
     @staticmethod
     def _record(table, name, value):
-        import torch
 
         value = torch.as_tensor(value).detach()
         if not torch.isfinite(value).all().item():
@@ -121,7 +124,6 @@ class TrainingHealth:
         row.update(calls=row["calls"] + 1, min=min(row["min"], lo), max=max(row["max"], hi))
 
     def __call__(self, event, owner, **payload):
-        import torch
 
         result = self.result
         if event == "imagined_history":
@@ -199,10 +201,7 @@ def audit(
         raise ValueError("State-cache validation requires evaluation")
     if verify_training_health and target != "training":
         raise ValueError("Training health checks require training target")
-    import torch
 
-    from supermimic.cli.evaluation_job import source_identity
-    from supermimic.runtime.paths import project_root
 
     source = source_identity(project_root())
     checkpoint = Path(checkpoint).resolve()

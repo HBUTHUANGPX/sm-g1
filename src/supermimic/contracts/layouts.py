@@ -1,10 +1,14 @@
 """Tensor layouts for the existing proprioceptive tracking representation.
 
 Widths depend on both morphology and task selections. Indices are canonical,
-not simulator or source-file order. No torch/simulator import is required.
+not simulator or source-file order. No simulator import is required.
 """
 
 from dataclasses import dataclass, replace
+
+import torch
+
+from supermimic.contracts.robot import named_indices
 
 # Ordered root state: position, 6D rotation, linear velocity, angular velocity.
 ROOT_POS_DIM = 3
@@ -142,7 +146,6 @@ class TrackingTaskSpec:
 
     def bind(self, robot):
 
-        from supermimic.contracts.robot import named_indices
 
         selected = (
             robot
@@ -163,6 +166,5 @@ def joint_selector(indices, device):
     indices = tuple(indices)
     if indices == tuple(range(len(indices))):
         return slice(0, len(indices))
-    import torch
 
     return torch.tensor(indices, dtype=torch.long, device=device)

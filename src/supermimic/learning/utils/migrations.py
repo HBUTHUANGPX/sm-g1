@@ -11,6 +11,8 @@ from dataclasses import asdict, dataclass, fields, replace
 from types import SimpleNamespace
 from typing import Any
 
+from supermimic.contracts.execution import robot_contract
+from supermimic.contracts.layouts import TaskLayout
 from supermimic.learning.config.runner import (
     RunnerCfg,
     config_group,
@@ -23,6 +25,7 @@ from supermimic.learning.modules.perception import (
     HEIGHT_SCAN_SIZE,
     height_scan_shape,
 )
+from supermimic.robots.registry import get_robot
 
 
 @dataclass
@@ -399,7 +402,6 @@ def _canonical_control(control):
     return result
 
 
-
 def settings_for_record(record, runner):
     settings = _historical_settings(record)
     settings.update(
@@ -436,9 +438,6 @@ def migrate_checkpoint_payload(payload):
     _HistoricalSettings(**{k: v for k, v in settings.items() if k in known}).validate()
     contract = payload.get("robot_contract")
     if contract is None:
-        from supermimic.contracts.execution import robot_contract
-        from supermimic.contracts.layouts import TaskLayout
-        from supermimic.robots.registry import get_robot
 
         name = record.get("robot_name")
         if name in ("g1", "rx_p2") and payload.get("format") == "supermimic-" + name.replace("_", "-") + "-v1":

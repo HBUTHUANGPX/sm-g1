@@ -5,9 +5,7 @@ from __future__ import annotations
 import torch
 import torch.distributed as dist
 
-from supermimic.learning.storage.schema import PERCEPTION_FIELDS as PERCEPTION_FIELDS
-from supermimic.learning.storage.schema import RECURRENT_FIELDS as RECURRENT_FIELDS
-from supermimic.learning.storage.schema import Fields as Fields
+from supermimic.data.sampling import bounded_probabilities
 from supermimic.learning.storage.schema import (
     NoMixedReplayCandidates,
     NoPMGDecisionSeeds,
@@ -104,9 +102,6 @@ def weighted_logical(
             f"no eligible {kind} candidates with supported bin probability mass",
         )
 
-        from supermimic.data.sampling import (
-            bounded_probabilities,
-        )
 
         # Solve once in bin space, not once per replay row or minibatch.
         # upper_i / n_i = 8/N bounds each eligible row after redistribution.
@@ -279,9 +274,6 @@ def mixed_logical(
         ls, lg = local[:-1].sum(), local[-1]
         tiny = torch.finfo(local.dtype).tiny
 
-        from supermimic.data.sampling import (
-            bounded_probabilities,
-        )
 
         if probabilities is None:
             supported_mass = local.new_ones(())

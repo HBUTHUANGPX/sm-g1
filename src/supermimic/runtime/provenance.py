@@ -4,11 +4,12 @@ import hashlib
 import json
 from pathlib import Path
 
+import numpy as np
+
 
 def input_provenance(motion, urdf, usd):
     """Content identity is evidence, separate from checkpoint compatibility."""
 
-    import numpy as np
 
     def digest(path):
         h = hashlib.sha256()

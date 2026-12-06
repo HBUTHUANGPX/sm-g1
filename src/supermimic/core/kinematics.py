@@ -8,8 +8,8 @@ from pathlib import Path
 
 import torch
 
+from supermimic.contracts.robot import RobotSpec
 from supermimic.core.rotations import axis_angle_to_mat
-from supermimic.core.rotations import quat_to_mat as quat_to_mat
 from supermimic.robots.rxp2.specification import (
     RXP2_JOINT_NAMES,
     RXP2_TRACKED_BODY_NAMES,
@@ -313,7 +313,6 @@ class RXP2Kinematics(URDFKinematics):
             spec.root_body_name,
             len(spec.action_indices),
         ):
-            from supermimic.contracts.robot import RobotSpec
 
             spec = RobotSpec(
                 spec.robot_id,

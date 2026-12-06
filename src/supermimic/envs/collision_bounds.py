@@ -30,7 +30,7 @@ def read_collision_bounds(usd_path, *, physics_variant=None):
 
 def _oriented_box_intersects_aabb(corners, boxes):
     """Separating-axis test for the packed broad-phase candidate pairs."""
-    half_edges = (corners[:, [4, 2, 1]] - corners[:, :1]) / 2
+    half_edges = (torch.cat((corners[:, 4:5], corners[:, 2:3], corners[:, 1:2]), dim=1) - corners[:, :1]) / 2
     axes = torch.nn.functional.normalize(half_edges, dim=-1)
     world_axes = torch.eye(3, device=corners.device, dtype=corners.dtype).expand(len(corners), -1, -1)
     cross_axes = torch.linalg.cross(axes[:, :, None], world_axes[:, None], dim=-1).flatten(1, 2)

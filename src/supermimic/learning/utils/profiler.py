@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import contextlib
 import time
-from pathlib import Path as Path
 from typing import Any, Iterator
 
 import torch

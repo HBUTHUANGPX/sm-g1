@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+import torch
+
+from supermimic.core.configuration import DEFAULT_MDP_CFG
+from supermimic.core.kinematics import URDFKinematics
+from supermimic.core.kinematics_execution import RobotKinematics
+
 PROFILES = ("strict", "full_clean")
 PROTOCOL_VERSION = 2
 
 
 def configure_evaluation(cfg, profile, *, longest_clip_steps):
-    from supermimic.core.configuration import DEFAULT_MDP_CFG
 
     if profile not in PROFILES or not cfg.eval_mode:
         raise ValueError("An evaluation profile requires eval_mode=True")
@@ -27,10 +32,7 @@ def configure_evaluation(cfg, profile, *, longest_clip_steps):
 
 def runtime_profile(env, profile):
     """Check realized managers and reset state, not merely requested CLI flags."""
-    import torch
 
-    from supermimic.core.kinematics import URDFKinematics
-    from supermimic.core.kinematics_execution import RobotKinematics
 
     method = getattr(env.mdp.kin.forward, "__func__", None)
     if method is RobotKinematics.forward_fast:

@@ -14,6 +14,7 @@ from supermimic.core.configuration import (
     MdpCfg,
     RewardCfg,
 )
+from supermimic.core.recovery import recovery_yaw_mat, soft_tracking_hazard, tracking_errors
 
 if TYPE_CHECKING:
     from supermimic.core.kinematics import URDFKinematics
@@ -34,7 +35,6 @@ def clip_action(action: torch.Tensor, limit: float = ACTION_LIMIT) -> torch.Tens
 def clip_inference_action(action: torch.Tensor, limit: float) -> torch.Tensor:
     """Bound finite commands and preserve failures for active-row validation."""
     return torch.where(torch.isfinite(action), clip_action(action, limit), action)
-
 
 
 def flatten_state(
@@ -292,7 +292,6 @@ class MDP:
     ) -> torch.Tensor:
         """Return differentiable termination probability for imagined rollouts."""
         if self.recovery_enabled:
-            from supermimic.core.recovery import soft_tracking_hazard
 
             if recovery_role is None or ep_step is None:
                 raise ValueError("Recovery termination requires recovery_role and pre-step ep_step")
@@ -319,13 +318,11 @@ class MDP:
 
     def _yaw(self, rotation):
         if self.recovery_enabled:
-            from supermimic.core.recovery import recovery_yaw_mat
 
             return recovery_yaw_mat(rotation)
         return yaw_mat(rotation)
 
     def tracking_errors(self, state, reference: ReferenceBatch, *, body_state=None):
-        from supermimic.core.recovery import tracking_errors
 
         bodies = self.kin.forward(*state) if body_state is None else body_state
         return tracking_errors(state, reference, bodies, body_indices=getattr(self.kin, "recovery_body_indices", None))

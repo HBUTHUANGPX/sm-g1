@@ -1,5 +1,7 @@
 """Fetch only the G1 LAFAN1 clips, robot description and training ground."""
+
 import argparse
+import hashlib
 import json
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
@@ -55,7 +57,6 @@ def build_jobs(files, data_root):
 
 def verify_sources(entries, data_root):
     """Verify existing G1 CSV bytes against the pinned remote tree, without download."""
-    import hashlib
     expected={Path(item["path"]).name:item for item in entries
               if item["path"].startswith("g1/") and item["path"].endswith(".csv")}
     actual={p.name:p for p in (Path(data_root)/"lafan1_g1").glob("*.csv")}

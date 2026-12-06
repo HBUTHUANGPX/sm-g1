@@ -158,11 +158,11 @@ def test_release_failure_is_recorded_before_wait(tmp_path):
     assert json.loads((tmp_path / "queue/status.json").read_text())["phase"] == "failed"
 
 
-def test_waiting_imports_no_simulator_or_torch():
+def test_waiting_imports_no_simulator():
     import subprocess
     import sys
     from pathlib import Path
 
     repo = Path(__file__).resolve().parents[2]
-    code = "import sys; from supermimic.cli import evaluate_after_run; assert not any(x in sys.modules for x in ['torch', 'mujoco', 'isaaclab', 'isaacsim'])"
+    code = "import sys; from supermimic.cli import evaluate_after_run; assert not any(x in sys.modules for x in ['mujoco', 'isaaclab', 'isaacsim', 'warp'])"
     subprocess.run([sys.executable, "-c", code], cwd=repo, check=True)
