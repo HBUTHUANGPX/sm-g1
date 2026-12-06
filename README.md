@@ -51,11 +51,3 @@ python .github/check_index_checkout.py
 ```
 
 [Architecture](docs/architecture.md), [repository layout](docs/repository-layout.md), [learning ownership](docs/learning-architecture.md) and [engineering acceptance](docs/engineering-acceptance.md) describe the current tree. Native tests live in `tests/gpu` and require the pinned runtime and explicit private resource variables. CPU CI does not establish native behavior or policy quality.
-
-The completed new server G1 6600 run and all-40 dual-protocol evaluation are [archived evidence](docs/archive/results/2026-12-03-g1-6600-final.md), distinct from the unavailable historical Windows checkpoint. No convergence, stable training speedup or hardware validation is claimed. Historical plans/results are under `docs/archive/`.
-
-## Attribution
-
-This is an unofficial reproduction of SuperMimic. Existing source licenses and notices ship in the package. The removed standalone implementation was adapted from [Chong Zhang's supermimic_vibed](https://github.com/zita-ch/supermimic_vibed) at `0525a23a2dcfa61f8543f98b84c075fe66d9d286`, under the [retained MIT license](licenses/supermimic_vibed-MIT.txt); it is available in Git history at `4727620`.
-
-Isaac Lab is a pinned upstream submodule under its own license. LAFAN1 and the Unitree description have separate terms in the [dataset card](https://huggingface.co/datasets/lvhaidong/LAFAN1_Retargeting_Dataset). Private company assets, datasets and checkpoints are not distributed here.

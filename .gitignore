@@ -36,13 +36,10 @@ __pycache__/
 
 !/docs/managerbased-g1.md
 
-# Public preparation tools and attribution; datasets remain local.
+# Public preparation tools; datasets remain local.
 !/tools/
 /tools/*
 !/tools/assets/
-!/licenses/
-/licenses/*
-!/licenses/supermimic_vibed-MIT.txt
 !/docs/repository-layout.md
 /data/
 

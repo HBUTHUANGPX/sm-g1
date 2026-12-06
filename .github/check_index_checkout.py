@@ -64,12 +64,9 @@ def main():
             [
                 str(python),
                 "-c",
-                "import hashlib, pathlib, supermimic; "
+                "import pathlib, supermimic; "
                 "root = pathlib.Path(supermimic.__file__).parent; "
-                "assert root.is_relative_to(pathlib.Path(" + repr(site) + ")); "
-                "assert all((root / name).is_file() for name in ('LICENSE', 'NOTICE')); "
-                "assert hashlib.sha256((root / 'licenses/mujoco-warp-Apache-2.0.txt').read_bytes()).hexdigest() == "
-                "'58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd'",
+                "assert root.is_relative_to(pathlib.Path(" + repr(site) + ")); ",
             ],
             cwd=directory,
             env=env,

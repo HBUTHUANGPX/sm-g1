@@ -12,13 +12,12 @@ The original ManagerBased path is the sole active training implementation.
 | tests/helpers/ | Shared test fixtures and independent benchmark/reference checks |
 | IsaacLab/ | Pinned v3.0.0 upstream submodule; project adaptations stay outside it |
 | .github/ | Source CI, tracked-publication hygiene and isolated staged-wheel gate |
-| licenses/ | Retained upstream attribution |
 | docs/ | Current architecture, operation, configuration, support and acceptance |
 | docs/archive/results/, archive/superpowers/ | Historical evidence and implementation plans |
 
 Data, environments, caches, logs, checkpoints, local JSON and private assets live in an authorized private persistent workspace outside the tracked tree. Existing ignored material is preserved.
 
-Publication is derived from the package discovery/resource declarations in `pyproject.toml` and tracked Git objects. `supermimic release` exports committed installable sources/resources plus SHA256 manifest, independent of uncommitted files. `.github/check_repository.py` permits reviewed repository roles (package, Python tests, docs/licenses/CI) while rejecting generated, sensitive, nonregular or oversized artifacts. The redundant manually enumerated publication list is removed.
+Publication is derived from the package discovery/resource declarations in `pyproject.toml` and tracked Git objects. `supermimic release` exports committed installable sources/resources plus SHA256 manifest, independent of uncommitted files. `.github/check_repository.py` permits reviewed repository roles (package, Python tests, docs/CI) while rejecting generated, sensitive, nonregular or oversized artifacts. The redundant manually enumerated publication list is removed.
 
 The index gate installs exactly staged package files into an isolated environment and runs hygiene, lint and CPU tests using approved dependencies. It rejects source/tests absent from the index. Native and real-checkpoint acceptance run separately on the four-4090 server.
 
