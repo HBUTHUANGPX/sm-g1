@@ -1,4 +1,4 @@
-"""Structured network settings layered over the legacy training ABI."""
+"""Network settings and checkpoint-compatible action-limit resolution."""
 
 import math
 from collections.abc import Mapping
@@ -23,7 +23,7 @@ class ActorCfg:
 
 
 def checkpoint_action_limit(snapshot: Mapping) -> float:
-    """Read the optional actor setting from current and legacy snapshots."""
+    """Resolve the actor action limit from supported snapshot layouts."""
     saved_actor = snapshot.get("learning", {}).get("actor", {})
     return ActorCfg(action_limit=saved_actor.get("action_limit", ACTION_LIMIT)).action_limit
 

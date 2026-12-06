@@ -108,7 +108,7 @@ class Checkpointer:
             "config": record,
             "provenance": self.provenance,
             "environment_stats": self.environment_stats() if self.config["motion_sharding"] == "none" else {},
-            # Keep the legacy rank-0 entry for existing checkpoint tooling.
+            # Store the rank-0 RNG entry consumed by checkpoint tooling.
             "rng": legacy_rng,
         }
         extension = mdp_extension(mdp)

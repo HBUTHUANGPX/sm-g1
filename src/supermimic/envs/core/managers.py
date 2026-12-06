@@ -1,4 +1,4 @@
-"""Original ManagerBased managers responsibilities."""
+"""Compute task rewards and termination groups in the managed transition lifecycle."""
 
 from __future__ import annotations
 

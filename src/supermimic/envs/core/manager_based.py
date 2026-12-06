@@ -1,4 +1,4 @@
-"""Original ManagerBased manager_based responsibilities."""
+"""Run the Isaac Lab lifecycle with tracking managers and native physics services."""
 
 from __future__ import annotations
 

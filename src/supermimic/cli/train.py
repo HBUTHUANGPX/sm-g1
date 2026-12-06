@@ -1,4 +1,4 @@
-"""Parse robot-neutral commands and invoke the original ManagerBased workflow."""
+"""Parse training/task options and dispatch the resolved runtime workflow."""
 import argparse
 import sys
 from pathlib import Path

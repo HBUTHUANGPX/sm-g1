@@ -2,8 +2,7 @@
 
 The supported path is the original ManagerBased environment, its managers,
 ReplayBuffer, SuperMimicAlgorithm and ModelBasedRunner. Each robot trains its own policy. Start with
-[the Linux cu128 environment](linux-cuda128.md) and the
-[verified fresh-install record](archive/results/2026-12-02-engineering.md).
+[the Linux cu128 environment](linux-cuda128.md).
 Use a private persistent workspace for all generated files.
 
 ## Public native example
@@ -31,7 +30,7 @@ supermimic train --config docs/examples/synthetic-task.json --mode train --init-
 Use new output directories. The training preset uses four environments, small
 networks, buffer32/warmup16 and two iterations. Warmup4 is insufficient for the
 existing world-model sampling window. This preset deliberately differs from the
-unchanged G1 production training configuration. `--goal-mode state_relative`
+G1 production training configuration. `--goal-mode state_relative`
 selects the other supported goal representation.
 
 To validate existing normalized data without claiming conversion:
@@ -152,7 +151,7 @@ unsupported explicit schema/coordinate conventions are rejected.
 
 The synthetic source is 50 Hz. The G1 adapter resamples its 30 Hz source to 50 Hz.
 Source sampling and conversion metadata are recorded separately. MotionLib
-retains original endpoints before padding to training bins of 25 transitions;
+retains original endpoints before padding to training bins (bin_frames defaults to 25 transitions);
 padding repeats the final pose and zeroes velocities. Evaluation excludes that
 padding. Preserve source hashes, converter version and frame conventions in a
 new adapter, not just output dimensions.
@@ -189,5 +188,4 @@ The native suite actually invokes the original ManagerBased environment and lear
 It checks two goal modes, preparation, native/analytic observations, action
 scatter and servo, bounded train/resume, both evaluation profiles and grouped recovery. G1-specific delay, collisions and state-relative checks remain
 in `tests/gpu`; generic validation does not remove them.
-See the [support matrix](supported-scope.md) and
-[actual results and limits](archive/results/2026-12-02-engineering.md).
+See the [support matrix](supported-scope.md); revision-specific results are indexed in [the archive](archive/README.md).

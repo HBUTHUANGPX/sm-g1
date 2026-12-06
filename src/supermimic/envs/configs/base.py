@@ -1,4 +1,4 @@
-"""Original ManagerBased configs/base responsibilities."""
+"""Compose scene, control and manager terms from the selected robot and task."""
 
 from __future__ import annotations
 

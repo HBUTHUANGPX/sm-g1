@@ -119,7 +119,7 @@ All jobs use checkpoint 6600, protocol version 2, all 40 original LAFAN1 clips, 
 
 The new parallel job is about **36% shorter** than the previous fixed-job measurement. Parallelism itself contributes only **6.4%** versus the new sequential job; both processes slow down while sharing the GPU. These are measured examples, not a universal throughput guarantee. Five-second device samples reached 2688 MiB in the observed sequential interval and 4930 MiB across parallel execution; sampling is not a precise allocation-peak measurement.
 
-Generated per-clip reports and exact measured metadata are linked from [the fixed-entry documentation](evaluation-job.md). Both complete reports validated before/after realized runtime settings, expected frame counts, complete clip sets, source hashes and checkpoint identity. No clip was shortened to improve the timing.
+Generated per-clip reports and exact measured metadata are linked from [the fixed-entry documentation](../evaluation-job.md). Both complete reports validated before/after realized runtime settings, expected frame counts, complete clip sets, source hashes and checkpoint identity. No clip was shortened to improve the timing.
 
 Native G1 CUDA checks covered batches 40 and 4096: maximum output discrepancies were 9.54e-7 and 1.43e-6; maximum input-gradient discrepancies were 2.86e-6 and 7.63e-6. The tests also cover MotionLib copying and double-precision loading. GPU snapshot validation checked 384 cached reads over 128 steps in **each** protocol against fresh canonical-state reads with zero absolute/relative tolerance. The complete jobs then exercised the normal cache without validation overhead.
 

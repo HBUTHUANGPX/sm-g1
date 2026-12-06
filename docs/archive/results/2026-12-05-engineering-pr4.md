@@ -85,4 +85,4 @@ No formal training or policy/physics research was added. RX-P2 matching real mot
 | Reuse native/real6600 evidence after a resource-only review fix | All 126 executed Python blobs match the validated tree; source/CUDA, installed-wheel and committed-release gates rerun. Any runtime edit would invalidate this reuse |
 | Keep policy quality, stable throughput and real RX-P2 motion acceptance outside this refactor | The review does not infer them from bounded compatibility checks; claiming them would exceed the evidence |
 
-Current support/limits are in [the final checklist](../../engineering-acceptance.md). Historical experiment evidence is distinguished from new final-tree checks; full_clean coverage is not tracking success.
+Current support/limits are in [the final checklist](../engineering-acceptance.md). Historical experiment evidence is distinguished from new final-tree checks; full_clean coverage is not tracking success.

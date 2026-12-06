@@ -235,7 +235,7 @@ class ReplayBuffer:
         )
 
     def sampling_scale(self, kind: str) -> torch.Tensor:
-        """Legacy rank target-mass metadata for the most recent weighted draw.
+        """Rank target-mass metadata for the most recent weighted draw.
 
         Losses must use the returned per-sample sampling_weight instead: the
         locally capped proposal need not be proportional to the global target.
@@ -411,7 +411,7 @@ class ReplayBuffer:
         The newest history element is the seed state. Going backward is clamped by
         both the current episode length and available ring age; a short episode
         therefore repeats its first state rather than reading a previous episode
-        or an overwritten slot. Legacy seeds leave at least ``horizon`` reference
+        or an overwritten slot. Uniform seeds leave at least ``horizon`` reference
         frames inside their clip. Weighted seeds only require ``f < clip_end``;
         the caller MUST mask imagination and critic targets at that clip end.
         Their [B] sampling_weight multiplies each actor return and critic MSE

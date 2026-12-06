@@ -6,7 +6,7 @@ G1 has 29 state/action joints, state width 73, proprioception 93, reference goal
 
 ## Inputs and preparation
 
-Install the pinned runtime and package using the [README](../README.md) and [Linux guide](linux-cuda128.md). Set DATA/WORKSPACE to private absolute persistent paths. Expected DATA:
+Install the pinned runtime and package using the [README](../../README.md) and [Linux guide](../linux-cuda128.md). Set DATA/WORKSPACE to private absolute persistent paths. Expected DATA:
 
 ```text
 lafan1_g1/*.csv
@@ -42,6 +42,6 @@ supermimic evaluate --robot g1 --checkpoint "$CHECKPOINT" --data-root "$DATA" --
 supermimic eval-job --robot g1 --config "$WORKSPACE/evaluation.local.json" --checkpoint "$CHECKPOINT"
 ```
 
-CPU preflight validates the saved policy, source catalog and files, without creating output or launching simulation. The fixed job evaluates all40 original trajectories under strict/full_clean, validates status and hashes, and writes per-clip/combined reports. See [job configuration](evaluation-job.md) and [protocols](evaluation-profiles.md).
+CPU preflight validates the saved policy, source catalog and files, without creating output or launching simulation. The fixed job evaluates all40 original trajectories under strict/full_clean, validates status and hashes, and writes per-clip/combined reports. See [job configuration](../evaluation-job.md) and [protocols](../evaluation-profiles.md).
 
-The completed new server6600 experiment is [historical evidence](archive/results/2026-12-03-g1-6600-final.md). Its policy-quality results must not be attributed to an unavailable older checkpoint or to this engineering refactor. Current delivery acceptance is in [the engineering checklist](engineering-acceptance.md); formal training, tuning, convergence and hardware validation are outside this task.
+The completed new server6600 experiment is [historical evidence](results/2026-12-03-g1-6600-final.md). Its policy-quality results must not be attributed to an unavailable older checkpoint or to this engineering refactor. Current delivery acceptance is in [the engineering checklist](engineering-acceptance.md); formal training, tuning, convergence and hardware validation are outside this task.
