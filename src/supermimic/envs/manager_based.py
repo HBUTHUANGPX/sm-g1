@@ -2,14 +2,11 @@
 
 from __future__ import annotations
 
-from pathlib import Path as Path
-
 import torch
 from isaaclab.envs import ManagerBasedRLEnv
 from isaaclab.managers import TerminationTermCfg
 
-from supermimic.assets import ASSET_DIR as ASSET_DIR
-from supermimic.core.kinematics import RXP2Kinematics as RXP2Kinematics
+from supermimic.contracts.layouts import TrackingTaskSpec
 from supermimic.core.mdp import (
     ACTION_LIMIT,
     MDP,
@@ -23,23 +20,11 @@ from supermimic.envs.actuators.delayed_pd import (
     DelayedPDActuator,
     SuperMimicDelayedPDActuator,
 )
-from supermimic.envs.adapter import SuperMimicTrainingEnv as SuperMimicTrainingEnv
-from supermimic.envs.configs.base import DECIMATION as DECIMATION
-from supermimic.envs.configs.base import ENV_SPACING as ENV_SPACING
-from supermimic.envs.configs.base import MAX_EPISODE_LENGTH_S as MAX_EPISODE_LENGTH_S
 from supermimic.envs.configs.base import (
     MDP_MODULE,
     SuperMimicEnvCfg,
     SuperMimicObservationsCfg,
 )
-from supermimic.envs.configs.base import PHYSICS_DT as PHYSICS_DT
-from supermimic.envs.configs.base import SuperMimicActionCfg as SuperMimicActionCfg
-from supermimic.envs.configs.base import SuperMimicCommandCfg as SuperMimicCommandCfg
-from supermimic.envs.configs.base import SuperMimicCurriculumCfg as SuperMimicCurriculumCfg
-from supermimic.envs.configs.base import SuperMimicEventCfg as SuperMimicEventCfg
-from supermimic.envs.configs.base import SuperMimicRewardCfg as SuperMimicRewardCfg
-from supermimic.envs.configs.base import SuperMimicSceneCfg as SuperMimicSceneCfg
-from supermimic.envs.configs.base import SuperMimicTerminationCfg as SuperMimicTerminationCfg
 from supermimic.envs.managers import (
     SuperMimicRewardManager,
     SuperMimicTerminationManager,
@@ -48,6 +33,8 @@ from supermimic.envs.mdp.commands import canonical_state
 from supermimic.envs.mdp.observations import bind_observation_noise
 from supermimic.envs.mdp.rewards import bind_reward_terms
 from supermimic.envs.randomization import EpisodeRandomization
+from supermimic.robots.registry import get_robot
+from supermimic.runtime.preparation import validate_mdp_contract
 
 
 class SuperMimicRLEnv(ManagerBasedRLEnv):
@@ -67,7 +54,6 @@ class SuperMimicRLEnv(ManagerBasedRLEnv):
         if motion is None and reference is not None:
             motion = reference.catalog
         if motion is None:
-            from supermimic.robots.registry import get_robot
 
             urdf = cfg.robot_urdf or command.urdf_path
             if not urdf:
@@ -85,14 +71,11 @@ class SuperMimicRLEnv(ManagerBasedRLEnv):
         if mdp is not None and (mdp.motion is not motion or mdp.reference is not reference):
             raise ValueError("Environment and MDP must share motion and reference")
         if mdp is not None:
-            from supermimic.runtime.preparation import validate_mdp_contract
 
             validate_mdp_contract(mdp, motion)
         self.motion = motion
         self.reference = reference
         spec = motion.kin.spec
-        from supermimic.contracts.layouts import TrackingTaskSpec
-        from supermimic.robots.registry import get_robot
 
         expected_spec, expected_layout = TrackingTaskSpec(cfg.goal_joint_names, cfg.tracked_body_names).bind(
             get_robot(cfg.robot_name).specification(cfg)
@@ -348,6 +331,7 @@ class SuperMimicRLEnv(ManagerBasedRLEnv):
 
 def __getattr__(name):
     if name in ("SuperMimicErpEnvCfg", "SuperMimicErpRLEnv"):
+
         from supermimic.envs import perception
 
         return getattr(perception, name)

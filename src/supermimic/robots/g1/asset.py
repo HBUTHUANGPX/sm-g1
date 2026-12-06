@@ -7,8 +7,7 @@ The environment and trainer stay in the original project.
 
 import xml.etree.ElementTree as ET
 
-from supermimic.robots.g1.kinematics import G1_JOINT_NAMES
-from supermimic.robots.g1.specification import configured_spec
+from supermimic.robots.g1.specification import G1_JOINT_NAMES, configured_spec
 
 
 def make_g1_robot_cfg(usd_path, urdf_path, *, actuator_type="implicit", min_delay=0, max_delay=0, self_collisions=True):

@@ -9,6 +9,7 @@ from typing import Any
 import torch
 from torch import nn
 
+from supermimic.contracts.layouts import joint_selector
 from supermimic.learning.algorithms.supermimic import SuperMimicAlgorithm
 from supermimic.learning.env.vec_env import PlannedReferenceEnv
 from supermimic.learning.modules.perception import (
@@ -79,6 +80,7 @@ class PerceptionSuperMimicAlgorithm(SuperMimicAlgorithm):
         **kwargs,
     ):
         super().__init__(*args, **kwargs)
+        self._action_selector = joint_selector(self.mdp.layout.action_indices, self.device)
         self.sensor_cfg = cfg = perception_cfg
         self.sensor_env = env = sensor_env
         self.pmg = pmg
@@ -215,10 +217,10 @@ class PerceptionSuperMimicAlgorithm(SuperMimicAlgorithm):
     def _reference_metrics(self, plan_ids, reference):
         if self.pmg is None:
             return
-        q = reference.now.q[:, list(self.mdp.layout.action_indices)]
+        q = reference.now.q[:, self._action_selector]
         excess = torch.maximum(
-            torch.relu(q - self.mdp.kin.q_hi[list(self.mdp.layout.action_indices)]),
-            torch.relu(self.mdp.kin.q_lo[list(self.mdp.layout.action_indices)] - q),
+            torch.relu(q - self.mdp.kin.q_hi[self._action_selector]),
+            torch.relu(self.mdp.kin.q_lo[self._action_selector] - q),
         )
         generated = plan_ids < 0
         self.logger.accumulate(

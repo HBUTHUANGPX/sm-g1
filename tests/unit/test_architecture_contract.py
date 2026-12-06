@@ -99,3 +99,43 @@ for name in MODULES:
     env = dict(os.environ)
     env.pop("PYTHONPATH", None)
     subprocess.run([sys.executable, "-c", code], cwd=tmp_path, env=env, check=True)
+
+
+def _hot_index_violations(source):
+    errors = []
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, ast.Subscript):
+            continue
+        indices = node.slice.elts if isinstance(node.slice, ast.Tuple) else (node.slice,)
+        if any(isinstance(i, ast.List) or (
+            isinstance(i, ast.Call) and isinstance(i.func, ast.Name) and i.func.id == "list"
+        ) for i in indices):
+            errors.append(node.lineno)
+    return errors
+
+
+def test_hot_index_guard_catches_direct_and_multiaxis_lists():
+    assert _hot_index_violations("x[list(ids)]; x[:, list(ids)]; x[..., [4, 2, 1]]") == [1, 1, 1]
+    assert _hot_index_violations("x[:, ids]; x[..., :3]; values = list(ids)") == []
+
+
+def test_hot_layers_use_cached_tensor_or_slice_indices():
+    roots = ("envs/mdp", "core", "tasks/tracking", "math", "learning/algorithms", "learning/modules")
+    errors = [
+        f"{path.relative_to(ROOT)}:{line}"
+        for name in roots
+        for path in (ROOT / "src/supermimic" / name).rglob("*.py")
+        for line in _hot_index_violations(path.read_text())
+    ]
+    assert not errors, errors
+
+
+def test_modules_do_not_reexport_identical_import_aliases():
+    errors = [
+        f"{path.relative_to(ROOT)}:{node.lineno}:{alias.name}"
+        for path in (ROOT / "src/supermimic").rglob("*.py")
+        for node in ast.walk(ast.parse(path.read_text()))
+        if isinstance(node, (ast.Import, ast.ImportFrom))
+        for alias in node.names if alias.name == alias.asname
+    ]
+    assert not errors, errors

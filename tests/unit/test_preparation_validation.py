@@ -17,7 +17,7 @@ def inputs(tmp_path, monkeypatch):
     usd.write_text('#usda 1.0\ndef Xform "Robot" {}\n')
     # Real FK and MotionLib; replace only preset lookup for this private fixture.
     monkeypatch.setattr(
-        "supermimic.robots.registry.get_robot",
+        "supermimic.runtime.preparation.get_robot",
         lambda name: SimpleNamespace(kinematics=lambda path, device, cfg=None: URDFKinematics(path, device, spec=spec)),
     )
     path = tmp_path / "motion.npz"

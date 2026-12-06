@@ -1,7 +1,8 @@
 import torch
 
 from supermimic.core.kinematics import RXP2Kinematics, URDFKinematics
-from supermimic.robots.g1.kinematics import G1_JOINT_NAMES, G1_TRACKED_BODY_NAMES, G1Kinematics
+from supermimic.robots.g1.kinematics import G1Kinematics
+from supermimic.robots.g1.specification import G1_JOINT_NAMES, G1_TRACKED_BODY_NAMES
 from supermimic.robots.registry import get_robot
 
 

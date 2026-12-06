@@ -12,8 +12,28 @@ from functools import partial
 from pathlib import Path
 
 import gymnasium as gym
+import torch
 
+from supermimic.contracts.execution import validate_robot_contract
+from supermimic.core.mdp import MDP, normalize_xi, unflatten_state
+from supermimic.core.mdp_serialization import checkpoint_mdp
+from supermimic.data.motion import MotionLib
+from supermimic.envs.adapter import SuperMimicTrainingEnv
+from supermimic.envs.control_contract import control_signature
+from supermimic.evaluation import evaluate_tracking, write_results
+from supermimic.evaluation.profiles import runtime_profile
+from supermimic.evaluation.reporting import write_clean_results
+from supermimic.evaluation.rollout import RolloutProgress
+from supermimic.learning.networks.factory import build_models
+from supermimic.learning.runners.model_based_runner import ModelBasedRunner
+from supermimic.learning.storage import ReplayBuffer
 from supermimic.learning.utils.checkpoint import Checkpointer
+from supermimic.learning.utils.logger import JsonlLogger
+from supermimic.robots.registry import get_robot
+from supermimic.runtime.configuration import resolve_run, task_config_values
+from supermimic.runtime.preparation import resolve_inputs, validate_prepared_inputs
+from supermimic.runtime.provenance import input_provenance
+from supermimic.runtime.training import training_components
 
 
 def parse_arguments(argv=None):
@@ -73,7 +93,6 @@ def parse_arguments(argv=None):
         "log_every",
     ):
         p.add_argument("--" + name.replace("_", "-"), type=int, default=None)
-    from supermimic.runtime.configuration import task_config_values
 
     values, learning = task_config_values(selected.config, p) if selected.config else ({}, {})
     p.set_defaults(**values)
@@ -97,9 +116,7 @@ def parse_arguments(argv=None):
 
 
 def build_tracking_mdp(run, kin, motion):
-    import torch
 
-    from supermimic.core.mdp import MDP
 
     return MDP(
         kin,
@@ -115,10 +132,7 @@ def main(
     evaluation_window=None, verify_state_cache=False, kinematics_override=None,
 ):
     args = parse_arguments(argv)
-    import torch
 
-    from supermimic.robots.registry import get_robot
-    from supermimic.runtime.preparation import resolve_inputs
 
     if not args.dry_run:
         args.log_dir.mkdir(parents=True, exist_ok=True)
@@ -127,7 +141,6 @@ def main(
     if args.mode == "prepare":
         run_prepare(args, paths, urdf, usd)
         return
-    from supermimic.runtime.configuration import resolve_run
 
     locations = dict(
         device="cuda:0", log_dir=str(args.log_dir), urdf=str(urdf), robot_usd=str(usd), motion_file=str(output)
@@ -145,17 +158,12 @@ def main(
     if execution.mode == "train" and not args.resume and (args.log_dir / "last.pt").exists():
         raise ValueError("Output already contains a checkpoint; use --resume or a new log directory")
     if args.dry_run:
-        from supermimic.runtime.preparation import validate_prepared_inputs
         result = validate_prepared_inputs(args, paths, urdf, usd)
         print(json.dumps(dict(preflight_passed=True, robot=cfg.robot_name, **result)))
         return
     from isaaclab.app import launch_simulation
 
-    from supermimic.data.motion import MotionLib
     from supermimic.envs.configs.tracking import TrackingEnvCfg
-    from supermimic.envs.manager_based import (
-        SuperMimicTrainingEnv,
-    )
 
     torch.manual_seed(runner.seed)
     kin = get_robot(cfg.robot_name).kinematics(
@@ -218,7 +226,6 @@ def main(
                 run_check(args, run.contract_settings(), env)
                 return
 
-            from supermimic.learning.networks.factory import build_models
 
             wm, policy, critic = build_models(runner, layout=mdp.layout)
             if execution.mode == "evaluate":
@@ -232,15 +239,13 @@ def main(
 
 
 def run_prepare(args, paths, urdf, usd):
-    from supermimic.runtime.preparation import validate_prepared_inputs
 
     print(json.dumps(validate_prepared_inputs(args, paths, urdf, usd)))
 
 
 def run_check(args, cfg, env):
-
     from supermimic.envs.diagnostics import check_environment, check_recovery_environment
-    from supermimic.robots.registry import get_robot
+
 
     result = (
         check_recovery_environment(env, **get_robot(cfg.robot_name).validation_options())
@@ -252,12 +257,9 @@ def run_check(args, cfg, env):
 
 def run_evaluate(args, run, managed, env, motion, mdp, policy, kin, ck, *, window=None):
     cfg = run.contract_settings()
-    from supermimic.contracts.execution import validate_robot_contract
 
     if not args.resume:
         raise ValueError("Evaluation requires --resume")
-    from supermimic.core.mdp_serialization import checkpoint_mdp
-    from supermimic.envs.control_contract import control_signature
 
     if checkpoint_mdp(ck) != mdp.mdp_cfg:
         raise ValueError("Evaluation mdp configuration differs from checkpoint")
@@ -272,18 +274,8 @@ def run_evaluate(args, run, managed, env, motion, mdp, policy, kin, ck, *, windo
     managed.action_limit = policy.action_limit
     policy.load_state_dict(ck["policy"])
     policy.eval()
-    from supermimic.evaluation import (
-        evaluate_tracking,
-        write_results,
-    )
-    from supermimic.evaluation.profiles import (
-        runtime_profile,
-    )
 
     audit = runtime_profile(managed, run.execution.evaluation_profile)
-    from supermimic.evaluation.rollout import (
-        RolloutProgress,
-    )
 
     try:
         with window if window is not None else nullcontext():
@@ -309,13 +301,8 @@ def run_evaluate(args, run, managed, env, motion, mdp, policy, kin, ck, *, windo
         return
     audit["after_rollout"] = runtime_profile(managed, run.execution.evaluation_profile)
     (args.log_dir / "runtime_profile.json").write_text(json.dumps(audit, indent=2), encoding="utf-8")
-    if run.execution.evaluation_profile == "full_clean":
-        from supermimic.evaluation.reporting import (
-            write_clean_results,
-        )
-
-        write_results = write_clean_results
-    write_results(
+    writer = write_clean_results if run.execution.evaluation_profile == "full_clean" else write_results
+    writer(
         args.log_dir,
         records,
         metadata={
@@ -340,15 +327,8 @@ def run_evaluate(args, run, managed, env, motion, mdp, policy, kin, ck, *, windo
 
 def run_train(args, run, env, motion, mdp, wm, policy, critic, urdf, usd, *, checkpoint=None, weights_checkpoint=None, observers=(), diagnostic_observer=None):
 
-    import torch
-
-    from supermimic.core.mdp import normalize_xi, unflatten_state
 
     cfg = run.runner
-    from supermimic.learning.runners.model_based_runner import ModelBasedRunner
-    from supermimic.learning.storage import ReplayBuffer
-    from supermimic.learning.utils.logger import JsonlLogger
-    from supermimic.runtime.training import training_components
 
     replay = ReplayBuffer(
         cfg.replay,
@@ -357,7 +337,6 @@ def run_train(args, run, env, motion, mdp, wm, policy, critic, urdf, usd, *, che
         layout=mdp.layout,
         recovery_enabled=cfg.algorithm.recovery_enabled,
     )
-    from supermimic.runtime.provenance import input_provenance
 
     inputs_identity = input_provenance(motion, urdf, usd)
     components = training_components(

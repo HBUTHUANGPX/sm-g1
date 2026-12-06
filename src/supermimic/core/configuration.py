@@ -11,6 +11,8 @@ from dataclasses import dataclass, field
 from math import isfinite
 from typing import TYPE_CHECKING
 
+import torch
+
 if TYPE_CHECKING:
     import torch
 
@@ -36,7 +38,6 @@ class ObsNoiseCfg:
     relative_orientation: float = 0.05
 
     def vector(self, layout: "TaskLayout", *, device=None, dtype=None) -> "torch.Tensor":
-        import torch
 
         values = (
             [self.joint_pos] * layout.num_joints
@@ -60,7 +61,6 @@ class DomainRandRangesCfg:
     )
 
     def normalize(self, xi: "torch.Tensor", layout: "TaskLayout") -> "torch.Tensor":
-        import torch
 
         lo, hi = self.friction
         if hi <= lo:

@@ -17,6 +17,7 @@ import numpy as np
 import torch
 
 from supermimic.core.rotations import quat_slerp, quat_to_mat, so3_log
+from supermimic.data.motion import MotionLib
 
 
 def _cache_contract(spec):
@@ -109,7 +110,6 @@ def ensure_clip(source, destination, *, spec):
                 and cache["joint_pos"].ndim == 2
                 and cache["joint_pos"].shape[0] >= 2
             ):
-                from supermimic.data.motion import MotionLib
 
                 MotionLib._validate_fields(cache, str(destination), robot_name=spec.robot_id)
                 return digest

@@ -1,5 +1,6 @@
 """Evaluation-only specialization of the ManagerBased tracking environment."""
 
+import torch
 from isaaclab.managers import TerminationManager
 from isaaclab.utils.configclass import configclass
 
@@ -29,7 +30,6 @@ class TrackingEvaluationEnv(SuperMimicRLEnv):
         # reuse it outside step: explicit resets must see the newly written pose.
         if self._stepping and self._post_state is not None:
             if self.cfg.verify_state_cache:
-                import torch
 
                 for cached, fresh in zip(self._post_state, super().state(), strict=True):
                     torch.testing.assert_close(cached, fresh, rtol=0, atol=0)

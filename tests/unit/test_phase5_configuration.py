@@ -140,9 +140,8 @@ def test_production_custom_run_and_checkpoint_reassembly(tmp_path, monkeypatch):
     goal = torch.randn(2, policy.goal_dim)
     history = torch.randn(2, policy.hist, policy.obs_dim)
     assert torch.equal(networks[1](history, goal), policy(history, goal))
-    from supermimic import evaluation
+    from supermimic.cli import train as train_cli
     from supermimic.cli.train import run_evaluate
-    from supermimic.evaluation import profiles
 
     observed = []
 
@@ -151,9 +150,9 @@ def test_production_custom_run_and_checkpoint_reassembly(tmp_path, monkeypatch):
         assert env.action_limit == evaluated.action_limit == 0.75
         return []
 
-    monkeypatch.setattr(evaluation, "evaluate_tracking", rollout)
-    monkeypatch.setattr(evaluation, "write_results", lambda *args, **kwargs: None)
-    monkeypatch.setattr(profiles, "runtime_profile", lambda *args: {})
+    monkeypatch.setattr(train_cli, "evaluate_tracking", rollout)
+    monkeypatch.setattr(train_cli, "write_results", lambda *args, **kwargs: None)
+    monkeypatch.setattr(train_cli, "runtime_profile", lambda *args: {})
     run_evaluate(args, rebuilt, env, env, mdp.motion, mdp, policy, mdp.kin, snapshot)
     assert len(observed) == 1 and torch.equal(networks[1](history, goal), observed[0])
     args = parse_arguments(

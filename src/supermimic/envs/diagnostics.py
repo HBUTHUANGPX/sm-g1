@@ -3,7 +3,10 @@
 import torch
 
 from supermimic.core.mdp import flatten_state, unflatten_state
+from supermimic.core.recovery import PROTECTION_STEPS
 from supermimic.core.rotations import quat_to_mat
+from supermimic.envs.managers import SuperMimicTerminationManager
+from supermimic.envs.mdp import observations as native_obs
 
 
 @torch.no_grad()
@@ -20,13 +23,12 @@ def check_environment(env):
     kin = managed.mdp.kin
     robot = managed.scene["robot"]
     bp, bR, _, _ = kin.forward(*env.state())
-    body_ids = [robot.body_names.index(n) for n in kin.tracked_body_names]
+    body_ids = torch.tensor([robot.body_names.index(n) for n in kin.tracked_body_names], device=env.device)
     poses = robot.data.body_link_pose_w.torch[:, body_ids]
-    sim_R = quat_to_mat(poses[..., [6, 3, 4, 5]])
+    sim_R = quat_to_mat(torch.cat((poses[..., 6:7], poses[..., 3:6]), dim=-1))
     pos_error = (bp - (poses[..., :3] - managed.scene.env_origins[:, None])).norm(dim=-1).max().item()
     rot_error = (bR - sim_R).abs().max().item()
     assert pos_error < 1e-3 and rot_error < 1e-3, (pos_error, rot_error)
-    from supermimic.envs.mdp import observations as native_obs
 
     clean = torch.cat(
         [
@@ -164,9 +166,7 @@ def check_environment(env):
 @torch.no_grad()
 def check_recovery_environment(env, *, require_self_contacts=False, expected_armature=None):
     """Exercise real reset geometry, delayed physics and the original hazard manager."""
-    from supermimic.core.recovery import PROTECTION_STEPS
     from supermimic.envs.actuators.delayed_pd import DelayedPDActuator
-    from supermimic.envs.manager_based import SuperMimicTerminationManager
 
     assert env.N >= 32, "Recovery check needs at least 32 environments"
     managed = env.env

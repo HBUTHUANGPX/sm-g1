@@ -3,10 +3,12 @@
 from pathlib import Path
 from xml.etree.ElementTree import ParseError
 
+from supermimic.data.motion import MotionLib
+from supermimic.robots.registry import get_robot
+
 
 def resolve_inputs(args):
 
-    from supermimic.robots.registry import get_robot
 
     if args.motion_file:
         if not args.robot_urdf or not args.robot_usd:
@@ -39,8 +41,6 @@ def validate_prepared_inputs(args, paths, urdf, usd):
     responsibility. Explicit normalized input is never called a conversion.
     """
 
-    from supermimic.data.motion import MotionLib
-    from supermimic.robots.registry import get_robot
 
     for value in (urdf, usd):
         path = Path(value)

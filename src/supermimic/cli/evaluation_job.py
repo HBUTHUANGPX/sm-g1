@@ -10,6 +10,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
+from supermimic.cli.evaluate import evaluate
+from supermimic.evaluation.reporting import write_report
 from supermimic.runtime.paths import project_root
 
 
@@ -86,8 +88,6 @@ def run_job(
     scheduling="parallel",
     kinematics_execution="batched",
 ):
-    from supermimic.cli.evaluate import evaluate
-    from supermimic.evaluation.reporting import write_report
 
     config_path = Path(config).expanduser().resolve()
     settings = json.loads(config_path.read_text())

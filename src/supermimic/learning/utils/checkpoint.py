@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 import os
 import random
+from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -36,7 +37,6 @@ class Checkpointer:
     @staticmethod
     def load(source, *, map_location="cpu"):
         """Read and normalize a path or in-memory archive exactly once."""
-        from collections.abc import Mapping
 
         if isinstance(source, CheckpointPayload):
             return source

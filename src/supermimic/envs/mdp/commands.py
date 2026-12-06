@@ -15,6 +15,8 @@ from isaaclab.managers import CommandTerm, CommandTermCfg
 from isaaclab.utils.configclass import configclass
 
 from supermimic.core.configuration import DEFAULT_MDP_CFG
+from supermimic.core.recovery import RecoveryPlacement
+from supermimic.core.rotations import axis_angle_to_mat, mat_to_quat, quat_to_mat, so3_exp, yaw_mat
 from supermimic.data.sampling import MasterySampler
 
 # Reset perturbations, mirroring the previous ``TrackingSim`` draws so a
@@ -67,6 +69,8 @@ class SuperMimicMotionCommand(CommandTerm):
             if not torch.isclose(actual, actual.new_tensor(value), atol=1e-6, rtol=0):
                 raise ValueError(f"Asset fixed servo default differs from robot specification: {name}")
         self.mdp.default_q = self.default_q
+        self._fixed_idx = torch.tensor(self.fixed_indices, dtype=torch.long, device=self.device)
+        self._fixed_default_q = self.default_q[self._fixed_idx]
         # Reset events own randomization; the command only reads that same context.
         self.xi = env.xi
         self.randomization = env.randomization
@@ -76,7 +80,6 @@ class SuperMimicMotionCommand(CommandTerm):
         self.recovery_enabled = bool(cfg.recovery_enabled)
         self.recovery_role = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
         if self.recovery_enabled and self.reset_noise:
-            from supermimic.core.recovery import RecoveryPlacement
 
             self._recovery_placement = RecoveryPlacement(
                 self.mdp.kin,
@@ -187,7 +190,6 @@ class SuperMimicMotionCommand(CommandTerm):
             self._reference_phases[env_ids] = offsets
 
     def _write_reset_state(self, frames: torch.Tensor, env_ids: torch.Tensor) -> None:
-        from supermimic.core.rotations import mat_to_quat, so3_exp
 
         plan_ids, offsets = self.static_reference.locate(frames)
         reference = self.static_reference.sample(plan_ids, offsets).now
@@ -233,7 +235,6 @@ class SuperMimicMotionCommand(CommandTerm):
         self.recovery_role[env_ids] = False
         if self.recovery_enabled and self.reset_noise:
             recovery_cfg = self.mdp.mdp_cfg.recovery
-            from supermimic.core.rotations import axis_angle_to_mat, yaw_mat
 
             role = torch.rand(count, device=device) < recovery_cfg.reset_probability
             self.recovery_role[env_ids] = role
@@ -253,10 +254,10 @@ class SuperMimicMotionCommand(CommandTerm):
         joint_pos = torch.maximum(torch.minimum(joint_pos, self.mdp.kin.q_hi), self.mdp.kin.q_lo)
         # Fixed servos are explicit morphology, not a suffix of policy joints.
         if self.fixed_indices:
-            joint_pos[:, self.fixed_indices] = self.default_q[list(self.fixed_indices)]
-            joint_vel[:, self.fixed_indices] = 0.0
+            joint_pos[:, self._fixed_idx] = self._fixed_default_q
+            joint_vel[:, self._fixed_idx] = 0.0
             calibration = self.xi[env_ids, self.layout.calibration].clone()
-            calibration[:, self.fixed_indices] = 0.0
+            calibration[:, self._fixed_idx] = 0.0
             self.xi[env_ids, self.layout.calibration] = calibration
 
         if self.recovery_enabled and self.reset_noise:
@@ -435,7 +436,6 @@ class SuperMimicMotionCommandCfg(CommandTermCfg):
 
 def canonical_state(env) -> tuple[torch.Tensor, ...]:
     """Return ``(p, R, v, w, q, qd)`` in the motion frame, matching ``TrackingSim``."""
-    from supermimic.core.rotations import quat_to_mat
 
     command = env.command_manager.get_term("motion")
     robot = command.robot

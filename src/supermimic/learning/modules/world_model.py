@@ -9,6 +9,7 @@ from torch import nn
 
 from supermimic.contracts.layouts import TaskLayout
 from supermimic.core.configuration import DEFAULT_MDP_CFG
+from supermimic.core.mdp import invariant_features
 from supermimic.core.recovery import recovery_yaw_mat
 from supermimic.core.rotations import (
     mat_to_6d,
@@ -83,7 +84,6 @@ class WorldModel(nn.Module):
         xi_n: torch.Tensor,
         latent: torch.Tensor | None = None,
     ) -> torch.Tensor:
-        from supermimic.core.mdp import invariant_features
 
         features = torch.cat(
             (invariant_features(S, heading=self._heading(S[1])), a, a_prev, xi_n),

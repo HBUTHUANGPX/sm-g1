@@ -8,6 +8,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+import torch
+
 if TYPE_CHECKING:
     import torch
 
@@ -213,7 +215,6 @@ def lookup_torque_limit(
     measured speed range. Selecting the upper speed bin makes the approximation
     conservative and avoids per-step interpolation and range masking.
     """
-    import torch
 
     if not torch.isfinite(joint_velocity_rad_s).all():
         bad = ~torch.isfinite(joint_velocity_rad_s)
@@ -234,7 +235,6 @@ def clip_effort_by_torque_speed(
     speed_to_lookup_index: float,
 ) -> torch.Tensor:
     """Clamp positive and negative effort by the speed-dependent limit."""
-    import torch
 
     dynamic_limit = lookup_torque_limit(
         joint_velocity_rad_s,
@@ -257,7 +257,6 @@ class TorqueSpeedLimiter:
         dtype: torch.dtype,
         device: torch.device | str,
     ) -> None:
-        import torch
 
         self._validate(speed_step_rpm, torque_limits_nm)
         self._limits_with_sentinel_nm = torch.tensor(
@@ -301,7 +300,6 @@ class TorqueSpeedLimiter:
         joint_velocity_rad_s: torch.Tensor,
     ) -> torch.Tensor:
         """Clamp effort symmetrically to the measured torque-speed envelope."""
-        import torch
 
         dynamic_limit = lookup_torque_limit(
             joint_velocity_rad_s,

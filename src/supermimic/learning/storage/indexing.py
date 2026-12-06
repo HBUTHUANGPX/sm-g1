@@ -4,12 +4,6 @@ from __future__ import annotations
 
 import torch
 
-from supermimic.learning.storage.schema import PERCEPTION_FIELDS as PERCEPTION_FIELDS
-from supermimic.learning.storage.schema import RECURRENT_FIELDS as RECURRENT_FIELDS
-from supermimic.learning.storage.schema import Fields as Fields
-from supermimic.learning.storage.schema import NoMixedReplayCandidates as NoMixedReplayCandidates
-from supermimic.learning.storage.schema import NoPMGDecisionSeeds as NoPMGDecisionSeeds
-
 
 def rows_for_ages(ages: torch.Tensor, *, T, ptr, size) -> torch.Tensor:
     if size == 0:

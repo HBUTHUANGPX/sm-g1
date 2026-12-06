@@ -52,7 +52,7 @@ def test_delayed_pd_matches_native_and_reset_writes_do_not_advance(lag):
 
 def test_g1_factory_selects_delayed_pd_without_tn(tmp_path):
     from supermimic.robots.g1.asset import make_g1_robot_cfg
-    from supermimic.robots.g1.kinematics import G1_JOINT_NAMES
+    from supermimic.robots.g1.specification import G1_JOINT_NAMES
 
     urdf = tmp_path / "robot.urdf"
     urdf.write_text(

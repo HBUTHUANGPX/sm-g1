@@ -13,7 +13,6 @@ from supermimic.data.reference import ReferenceBatch
 from supermimic.learning.algorithms import diagnostics, returns
 from supermimic.learning.algorithms import rollout as rollout_math
 from supermimic.learning.algorithms.returns import ImaginationStart, ImaginedTrajectory
-from supermimic.learning.algorithms.returns import ImaginedReturns as ImaginedReturns
 from supermimic.learning.config import SuperMimicAlgCfg
 from supermimic.learning.env.vec_env import ModelBasedVecEnv
 from supermimic.learning.utils.restore import check_module, check_optimizer, counter

@@ -23,6 +23,8 @@ class ResidualJointPositionAction(ActionTerm):
             else torch.tensor(indices, device=self.device)
         )
         self._fixed = tuple(i for i in range(self.layout.num_joints) if i not in indices)
+        self._fixed_idx = torch.tensor(self._fixed, dtype=torch.long, device=self.device)
+        self._fixed_default_q = self._command.default_q[self._fixed_idx]
         self._raw_actions = torch.zeros(self.num_envs, cfg.action_dim, device=self.device)
         self._targets = self._command.default_q.expand(self.num_envs, -1).clone()
 
@@ -46,7 +48,7 @@ class ResidualJointPositionAction(ActionTerm):
         else:
             self._targets[:, self._active] = self._targets[:, self._active] + self._env.action_scale * actions
         if self._fixed:
-            self._targets[:, self._fixed] = self._command.default_q[list(self._fixed)]
+            self._targets[:, self._fixed_idx] = self._fixed_default_q
 
     def apply_actions(self):
         # Also write the neck target each substep; an initial pose alone does
@@ -63,5 +65,5 @@ class ResidualJointPositionAction(ActionTerm):
         self._targets[ids] = self._command.default_q + self._env.xi[ids, self.layout.calibration]
         if self._fixed:
             rows = self._targets[ids].clone()
-            rows[:, self._fixed] = self._command.default_q[list(self._fixed)]
+            rows[:, self._fixed_idx] = self._fixed_default_q
             self._targets[ids] = rows

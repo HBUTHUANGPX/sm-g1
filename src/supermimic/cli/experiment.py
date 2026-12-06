@@ -6,8 +6,15 @@ import json
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
+import torch
+
+from supermimic.data.motion import MotionLib
+from supermimic.learning.utils.checkpoint import Checkpointer
+from supermimic.robots.registry import get_robot
 from supermimic.runtime.paths import project_root, training_command
+from supermimic.runtime.preparation import validate_prepared_inputs
 
 PROJECT_ROOT = None
 
@@ -32,9 +39,7 @@ def write_json(path, value):
 
 def resume_metadata(checkpoint, num_envs, target_iteration, robot="g1"):
     """Validate a recovery continuation and bind its input artifact by digest."""
-    import torch
 
-    from supermimic.learning.utils.checkpoint import Checkpointer
 
     saved = Checkpointer.load(checkpoint, map_location="cpu")
     cfg = saved.get("config", {})
@@ -67,18 +72,13 @@ def resume_metadata(checkpoint, num_envs, target_iteration, robot="g1"):
 
 
 def run_experiment(data_root, run_dir, num_envs, iterations, source_revision, resume=None, robot="g1", motion_file=None, robot_urdf=None, robot_usd=None):
-    import torch
 
     data_root, run_dir = Path(data_root).resolve(), Path(run_dir).resolve()
-    from supermimic.robots.registry import get_robot
     preset = get_robot(robot)
     if motion_file is None and preset.catalog_factory:
         names = set(preset.catalog(data_root, preset.specification()))
     elif motion_file is not None:
-        from types import SimpleNamespace
 
-        from supermimic.data.motion import MotionLib
-        from supermimic.runtime.preparation import validate_prepared_inputs
 
         validate_prepared_inputs(SimpleNamespace(robot=robot, motion_file=motion_file), [motion_file], robot_urdf, robot_usd)
         motion = MotionLib.from_yaml(motion_file, preset.kinematics(robot_urdf, "cpu"), "cpu")
@@ -165,7 +165,6 @@ def run_experiment(data_root, run_dir, num_envs, iterations, source_revision, re
             with (run_dir / f"{phase}.log").open("w", encoding="utf-8") as log:
                 subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=True)
             if phase == "training":
-                from supermimic.learning.utils.checkpoint import Checkpointer
 
                 saved = Checkpointer.load(checkpoint, map_location="cpu")
                 if saved["iteration"] != iterations or saved["format"] != "supermimic-" + robot.replace("_", "-") + "-v1":

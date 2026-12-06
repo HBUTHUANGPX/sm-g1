@@ -13,9 +13,9 @@ NAMES = ["download_lafan1", "urdf_to_mjcf", "mjcf_to_usd"]
 
 
 @pytest.mark.parametrize("name", NAMES)
-def test_help_without_site_packages(name, tmp_path):
+def test_installed_module_help_without_simulator(name, tmp_path):
     result = subprocess.run(
-        [sys.executable, "-S", str(TOOLS / f"{name}.py"), "--help"], cwd=tmp_path, capture_output=True, text=True
+        [sys.executable, "-m", f"supermimic.assets.{name}", "--help"], cwd=tmp_path, capture_output=True, text=True
     )
     assert result.returncode == 0, result.stderr
     assert "--data-root" in result.stdout
