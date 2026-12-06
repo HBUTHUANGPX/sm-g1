@@ -2,6 +2,13 @@
 
 The installed `supermimic` package preserves the original ManagerBased lifecycle, learning mathematics, network state-dict keys, initialization/RNG order and recovery behavior. Each robot supplies ordered metadata, assets, optional source adaptation and a task preset. One environment, algorithm, runner, replay owner and evaluator serve these presets.
 
+The package registers one Gymnasium task, `SuperMimic-Tracking-v0`. After
+launching the simulator, callers pass a resolved `cfg`, or `robot` and a
+`recipe` dictionary of environment configuration fields. Robot identity
+conflicts fail before environment construction. Evaluation uses the same
+entry with its evaluation configuration. The CLI owns launch/close and passes
+its resolved configuration through this registration.
+
 | Location under src/supermimic | Owner |
 |---|---|
 | contracts/robot.py, layouts.py, execution.py | Ordered identity, state/action/goal/body selections, shapes and execution compatibility |

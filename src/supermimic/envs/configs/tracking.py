@@ -32,3 +32,31 @@ class TrackingEnvCfg(SuperMimicEnvCfg):
             self.scene.env_spacing = 0.0
         else:
             raise ValueError(f"Unknown backend: {self.backend}")
+
+
+def make_tracking_env(*, cfg=None, robot=None, recipe=None, env_cfg_entry_point=None, **kwargs):
+    """Build the original environment from an explicit config or config recipe.
+
+    Gym's config entry point is metadata. Simulator launch and resource ownership
+    remain with the caller, exactly as with direct ManagerBased construction.
+    """
+    from supermimic.envs.evaluation import TrackingEvaluationEnv, TrackingEvaluationEnvCfg
+    from supermimic.envs.manager_based import SuperMimicRLEnv
+
+    if cfg is not None:
+        if recipe is not None:
+            raise ValueError("Pass either cfg or recipe, not both")
+        if robot is not None and cfg.robot_name != robot:
+            raise ValueError("Robot argument differs from configured robot")
+    else:
+        values = dict(recipe or {})
+        if robot is not None:
+            if "robot_name" in values and values["robot_name"] != robot:
+                raise ValueError("Robot argument differs from recipe")
+            values["robot_name"] = robot
+        cfg_type = TrackingEvaluationEnvCfg if values.get("eval_mode", False) else TrackingEnvCfg
+        cfg = cfg_type(**values)
+    if cfg.eval_mode and not isinstance(cfg, TrackingEvaluationEnvCfg):
+        raise ValueError("Evaluation requires TrackingEvaluationEnvCfg or an eval_mode recipe")
+    env_type = TrackingEvaluationEnv if cfg.eval_mode else SuperMimicRLEnv
+    return env_type(cfg=cfg, **kwargs)

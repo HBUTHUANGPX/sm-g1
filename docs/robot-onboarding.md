@@ -191,8 +191,3 @@ scatter and servo, bounded train/resume, both evaluation profiles and grouped re
 in `tests/gpu`; generic validation does not remove them.
 See the [support matrix](supported-scope.md) and
 [actual results and limits](archive/results/2026-12-02-engineering.md).
-
-For historical RX-P2 inputs and historical home-machine checkpoint receipt requirements, see the
-[remaining acceptance audit](archive/results/2026-12-03-acceptance-followup.md).
-
-The completed new server6600 checkpoint is used for current compatibility acceptance; it is not the unavailable historical home-machine checkpoint. See [current acceptance](engineering-acceptance.md).

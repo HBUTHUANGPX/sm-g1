@@ -35,13 +35,16 @@ def test_installed_cli_help_without_simulator():
         assert "usage:" in result.stdout
 
 
-def test_registered_g1_tasks_use_canonical_manager_environment():
+def test_single_tracking_registration_is_robot_neutral():
     import gymnasium
 
-    for task in ("SuperMimic-Flat-G1-v0", "SuperMimic-Recovery-G1-v0"):
-        spec = gymnasium.spec(task)
-        assert spec.entry_point.endswith("envs.manager_based:SuperMimicRLEnv")
-        assert "robots.g1.asset:" in spec.kwargs["env_cfg_entry_point"]
+    importlib.import_module(PREFIX)
+
+    registered = {name for name in gymnasium.registry if name.startswith("SuperMimic-")}
+    assert registered == {"SuperMimic-Tracking-v0"}
+    spec = gymnasium.spec("SuperMimic-Tracking-v0")
+    assert spec.entry_point == "supermimic.envs.configs.tracking:make_tracking_env"
+    assert "robots." not in spec.kwargs["env_cfg_entry_point"]
 
 
 def test_optional_rollout_archive_keeps_original_module_location():
@@ -55,13 +58,6 @@ def test_incomplete_erp_environment_is_not_advertised():
     import gymnasium
 
     assert "SuperMimic-ERP-RXP2-v0" not in gymnasium.registry
-    for task in (
-        "SuperMimic-Flat-G1-v0",
-        "SuperMimic-Recovery-G1-v0",
-        "SuperMimic-Evaluation-G1-v0",
-        "SuperMimic-Flat-RXP2-v0",
-    ):
-        assert task in gymnasium.registry
 
 
 def test_retired_tracking_sim_is_not_a_public_environment():

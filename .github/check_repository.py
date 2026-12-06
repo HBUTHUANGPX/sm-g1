@@ -26,7 +26,7 @@ for name, (mode, oid) in entries.items():
         continue
     if path.parts[0] == "supermimic_g1":
         raise SystemExit(f"Historical implementation must remain in Git history: {name}")
-    documented = path.parts[0] in {"docs", ".github", "licenses"}
+    documented = path.parts[0] in {"docs", ".github"}
     test_source = path.parts[0] == "tests" and path.suffix == ".py"
     if name not in root_files and name not in package and not documented and not test_source:
         raise SystemExit(f"Unreviewed publication path: {name}")

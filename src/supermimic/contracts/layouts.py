@@ -6,6 +6,29 @@ not simulator or source-file order. No torch/simulator import is required.
 
 from dataclasses import dataclass, replace
 
+# Ordered root state: position, 6D rotation, linear velocity, angular velocity.
+ROOT_POS_DIM = 3
+ROOT_ROT6D_DIM = 6
+ROOT_LIN_VEL_DIM = 3
+ROOT_ANG_VEL_DIM = 3
+ROOT_STATE_DIM = ROOT_POS_DIM + ROOT_ROT6D_DIM + ROOT_LIN_VEL_DIM + ROOT_ANG_VEL_DIM
+ROOT_HEIGHT_DIM = 1
+INVARIANT_ROOT_DIM = ROOT_HEIGHT_DIM + ROOT_ROT6D_DIM + ROOT_LIN_VEL_DIM + ROOT_ANG_VEL_DIM
+JOINT_STATE_DIM = 2  # Position and velocity per state/goal joint.
+PROPRIO_ROOT_DIM = ROOT_ANG_VEL_DIM + ROOT_POS_DIM  # Angular velocity and gravity direction.
+XI_FRICTION_DIM = 1
+XI_COM_DIM = 3
+XI_ROOT_DIM = XI_FRICTION_DIM + XI_COM_DIM  # Friction, then per-joint calibration, then COM.
+BODY_POS_DIM = 3
+ROOT_TRACKING_ERROR_DIM = ROOT_POS_DIM + ROOT_ROT6D_DIM
+
+WM_ROOT_POS_FLOOR = 3e-3
+WM_ROOT_ROT6D_FLOOR = 5e-3
+WM_ROOT_LIN_VEL_FLOOR = 2e-2
+WM_ROOT_ANG_VEL_FLOOR = 5e-2
+WM_JOINT_POS_FLOOR = 3e-3
+WM_JOINT_VEL_FLOOR = 5e-2
+
 
 @dataclass(frozen=True)
 class TaskLayout:
@@ -36,19 +59,19 @@ class TaskLayout:
 
     @property
     def state_dim(self):
-        return 15 + 2 * self.num_joints
+        return ROOT_STATE_DIM + JOINT_STATE_DIM * self.num_joints
 
     @property
     def invariant_dim(self):
-        return 13 + 2 * self.num_joints
+        return INVARIANT_ROOT_DIM + JOINT_STATE_DIM * self.num_joints
 
     @property
     def obs_dim(self):
-        return 6 + 2 * self.num_joints + self.action_dim
+        return PROPRIO_ROOT_DIM + JOINT_STATE_DIM * self.num_joints + self.action_dim
 
     @property
     def xi_dim(self):
-        return 4 + self.num_joints
+        return XI_ROOT_DIM + self.num_joints
 
     @property
     def goal_dim(self):
@@ -57,37 +80,37 @@ class TaskLayout:
     def goal_width(self, mode):
         if mode not in ("reference", "state_relative"):
             raise ValueError(f"Unknown goal mode: {mode}")
-        return (15 if mode == "reference" else 6) + 2 * len(self.goal_indices)
+        return (ROOT_STATE_DIM if mode == "reference" else ROOT_ROT6D_DIM) + JOINT_STATE_DIM * len(self.goal_indices)
 
     @property
     def critic_dim(self):
-        return self.invariant_dim + self.num_joints + 3 * self.num_bodies + 9 + self.xi_dim
+        return self.invariant_dim + self.num_joints + BODY_POS_DIM * self.num_bodies + ROOT_TRACKING_ERROR_DIM + self.xi_dim
 
     @property
     def joint_pos(self):
-        return slice(15, 15 + self.num_joints)
+        return slice(ROOT_STATE_DIM, ROOT_STATE_DIM + self.num_joints)
 
     @property
     def joint_vel(self):
-        return slice(15 + self.num_joints, self.state_dim)
+        return slice(ROOT_STATE_DIM + self.num_joints, self.state_dim)
 
     @property
     def calibration(self):
-        return slice(1, 1 + self.num_joints)
+        return slice(XI_FRICTION_DIM, XI_FRICTION_DIM + self.num_joints)
 
     @property
     def com(self):
-        return slice(1 + self.num_joints, self.xi_dim)
+        return slice(XI_FRICTION_DIM + self.num_joints, self.xi_dim)
 
     @property
     def wm_error_floor(self):
         return (
-            (3e-3,) * 3
-            + (5e-3,) * 6
-            + (2e-2,) * 3
-            + (5e-2,) * 3
-            + (3e-3,) * self.num_joints
-            + (5e-2,) * self.num_joints
+            (WM_ROOT_POS_FLOOR,) * ROOT_POS_DIM
+            + (WM_ROOT_ROT6D_FLOOR,) * ROOT_ROT6D_DIM
+            + (WM_ROOT_LIN_VEL_FLOOR,) * ROOT_LIN_VEL_DIM
+            + (WM_ROOT_ANG_VEL_FLOOR,) * ROOT_ANG_VEL_DIM
+            + (WM_JOINT_POS_FLOOR,) * self.num_joints
+            + (WM_JOINT_VEL_FLOOR,) * self.num_joints
         )
 
     def signature(self):
