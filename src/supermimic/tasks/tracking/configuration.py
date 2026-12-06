@@ -49,7 +49,7 @@ class ObsNoiseCfg:
         return torch.tensor(values, device=device, dtype=dtype or torch.float32)
 
 
-@dataclass(frozen=True)
+@dataclass
 class ResetNoiseCfg:
     pos_xy: float = 0.05
     pos_z: float = 0.01
