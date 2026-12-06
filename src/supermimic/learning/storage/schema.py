@@ -4,7 +4,7 @@ The storage layout is ``[time, env]``. In-place insertion avoids host transfers,
 and sampling indexes the current logical age range so slots overwritten by the
 ring are never presented as future states. The ring traversal follows the
 reviewed MIT reference, with task-layout dimensions and stricter overwrite
-clamping. Historical default dimensions remain for legacy callers.
+clamping. The supplied task layout defines physical and policy observation widths.
 """
 
 from __future__ import annotations
@@ -50,7 +50,7 @@ def fields_for_layout(layout: TaskLayout) -> Fields:
 #
 # Both endpoints are explicit: automatic reset can replace the next row's
 # observation, even though the terminal physical transition is still valid.
-# At the default 189 cells, legacy perception fields occupy 7534 B/transition.
+# At the default 189 cells, optional perception fields occupy 7534 B/transition.
 # Recurrent replay includes an extra held capture: 11683 B with physical fields, or
 # 44.57 GiB at 4096 envs x 1000 steps. Budget model/physics memory separately;
 # reduce buffer_steps or num_envs rather than moving replay to CPU.

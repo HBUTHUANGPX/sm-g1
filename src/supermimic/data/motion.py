@@ -434,10 +434,7 @@ class MotionLib:
         return features.reshape(f.shape + (self.layout.goal_dim * K,))
 
     def goal_state_relative(self, f: torch.Tensor, K: int, R_actual: torch.Tensor) -> torch.Tensor:
-        """Legacy control arm: 60-D goal anchored on the robot's own rotation.
-
-        Kept only so the ablation can isolate the reference-only change. It must
-        not be used for production training.
+        """Build selected joint goals and orientation feedback in the actual root frame.
         """
         future = self.future_frames(f, K)
         relative_rotation = R_actual.transpose(-1, -2).unsqueeze(-3) @ self.root_R[future]

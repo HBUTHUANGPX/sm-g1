@@ -14,7 +14,7 @@ from supermimic.tasks.tracking.mdp import (
 )
 
 __all__ = [
-    # legacy re-exports (no isaaclab dependency)
+    # Analytic task exports (no isaaclab dependency)
     "RewardCfg",
     "MDP",
     "flatten_state",

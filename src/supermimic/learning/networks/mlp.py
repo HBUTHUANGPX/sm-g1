@@ -1,7 +1,7 @@
 """Pure feed-forward network building blocks.
 
-The layer ordering matches the historical ``_mlp`` helper exactly so moving
-model ownership does not alter parameter names, initialization, or checkpoints.
+Sequential layer registration fixes parameter names and initialization order
+for reproducible construction and checkpoint loading.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ def activation_type(name: str) -> type[nn.Module]:
 
 
 class MLP(nn.Sequential):
-    """Configurable sequential MLP with the legacy layer layout."""
+    """Configurable sequential MLP with stable layer registration."""
 
     def __init__(
         self,

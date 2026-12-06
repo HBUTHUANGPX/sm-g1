@@ -1,6 +1,6 @@
 """SuperMimic reference playback and mastery-weighted bin sampling.
 
-Static playback keeps :class:`~..motion.MotionLib` global frame indices for
+Static playback keeps :class:`supermimic.data.motion.MotionLib` global frame indices for
 sampler and replay bookkeeping. Reference values come from structured samples
 of the provider shared by the environment and analytic MDP.
 
@@ -298,7 +298,7 @@ class SuperMimicMotionCommand(CommandTerm):
             env_ids=env_ids32,
         )
         # The pinned link setter computes COM velocity but submits the link buffer
-        # to PhysX. Resubmit its converted COM buffer, as TrackingSim does.
+        # to PhysX. Resubmit its converted COM buffer.
         self.robot.write_root_com_velocity_to_sim_index(
             root_velocity=self.robot.data.root_com_vel_w.torch[env_ids].clone(),
             env_ids=env_ids32,
@@ -428,7 +428,7 @@ class SuperMimicMotionCommandCfg(CommandTermCfg):
 
 
 def canonical_state(env) -> tuple[torch.Tensor, ...]:
-    """Return ``(p, R, v, w, q, qd)`` in the motion frame, matching ``TrackingSim``."""
+    """Return ``(p, R, v, w, q, qd)`` in the motion frame."""
 
     command = env.command_manager.get_term("motion")
     robot = command.robot

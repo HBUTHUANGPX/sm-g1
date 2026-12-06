@@ -27,7 +27,7 @@ supermimic train --robot g1 --mode prepare --data-root "$DATA" --log-dir "$WORKS
 supermimic train --robot g1 --backend newton --mode check --recovery --num-envs 64 --clip-limit 1 --data-root "$DATA" --log-dir "$WORKSPACE/check"
 ```
 
-Preparation downloads only the pinned LAFAN1/robot inputs. Explicit normalized motion paths are validated and report zero converted clips; invalid or empty data fails. See [G1 operation](docs/managerbased-g1.md), [robot onboarding](docs/robot-onboarding.md) and [support limits](docs/supported-scope.md).
+Preparation downloads only the pinned LAFAN1/robot inputs. Explicit normalized motion paths are validated and report zero converted clips; invalid or empty data fails. See [robot onboarding](docs/robot-onboarding.md) and [support limits](docs/supported-scope.md).
 
 ## Run and evaluate
 
@@ -41,7 +41,7 @@ supermimic profile --robot g1 --checkpoint "$CHECKPOINT" --data-root "$DATA" --o
 
 The [evaluation job](docs/evaluation-job.md) selects a specific or latest numeric checkpoint, runs both protocols, and validates status, hashes and every original trajectory. G1 retains all 40 clips; other presets use their catalog count. Strict completion uses tracking termination. Full-clean endpoint coverage is not tracking success. A bounded profiler run is never a completed full evaluation.
 
-Actuators execute in groups while retaining independent joint delays and reset/RNG behavior. FK/recomputation modes remain available. Historical checkpoints do not silently acquire new Newton physics. Old script/import wrappers are retired; use `supermimic` or `python -m supermimic`.
+Actuators execute in groups while retaining independent joint delays and reset/RNG behavior. FK/recomputation modes remain available. Checkpoint restoration preserves the saved Newton physics. Use `supermimic` or `python -m supermimic`.
 
 ## Verify and read
 
@@ -52,6 +52,6 @@ python .github/check_repository.py
 python .github/check_index_checkout.py
 ```
 
-[Architecture](docs/architecture.md), [repository layout](docs/repository-layout.md), [learning ownership](docs/learning-architecture.md) and [engineering acceptance](docs/engineering-acceptance.md) describe the current tree. Native tests live in `tests/gpu` and require the pinned runtime and explicit private resource variables. CPU CI does not establish native behavior or policy quality.
+[Architecture](docs/architecture.md), [repository layout](docs/repository-layout.md), [learning ownership](docs/learning-architecture.md) describe the current tree. Native tests live in `tests/gpu` and require the pinned runtime and explicit private resource variables. CPU CI does not establish native behavior or policy quality.
 
-The installed package separates generic geometry (math/), tracking mathematics (tasks/tracking/), robot presets and native environment packages. Thin CLI commands invoke shared runtime workflows; profile and release keep their command names with implementations in cli/dev/. See [architecture](docs/architecture.md) for ownership and [acceptance](docs/engineering-acceptance.md) for current gates.
+The installed package separates generic geometry (math/), tracking mathematics (tasks/tracking/), robot presets and native environment packages. Thin CLI commands invoke shared runtime workflows; profile and release keep their command names with implementations in cli/dev/. See [architecture](docs/architecture.md) for ownership and [the archive](docs/archive/README.md) for revision-specific acceptance.

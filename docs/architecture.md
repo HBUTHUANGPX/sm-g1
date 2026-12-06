@@ -1,6 +1,6 @@
 # ManagerBased multi-robot architecture
 
-The installed `supermimic` package preserves the original ManagerBased lifecycle, learning mathematics, network state-dict keys, initialization/RNG order and recovery behavior. Each robot supplies ordered metadata, assets, optional source adaptation and a task preset. One environment, algorithm, runner, replay owner and evaluator serve these presets.
+The installed `supermimic` package composes the Isaac Lab ManagerBased lifecycle, tracking mathematics and model-based learning. Each robot supplies ordered metadata, assets, optional source adaptation and a task preset. One environment, algorithm, runner, replay owner and evaluator serve these presets.
 
 The package registers one Gymnasium task, `SuperMimic-Tracking-v0`. After
 launching the simulator, callers pass a resolved `cfg`, or `robot` and a
@@ -43,7 +43,7 @@ The profiler uses these explicit boundaries and the same Trainer. Ten iterations
 
 RobotSpec/TaskLayout bind state, action, goal and body order once; native steps use cached indices and batched tensors. Equal dimensions with different names/order are incompatible. Fixed servo targets are active controls, not passive joints. State joints, source joints and simulator traversal order need not match.
 
-`Checkpointer.load` is the single historical migration ingress. `learning/utils/migrations.py` converts old controller names/configuration/RNG layouts into a normalized archive with typed RunnerCfg/settings. Training and evaluation reuse that archive. Retired script/config/trainer aliases are not a second runtime API.
+`Checkpointer.load` is the single historical migration ingress. `learning/utils/migrations.py` converts old controller names/configuration/RNG layouts into a normalized archive with typed RunnerCfg/settings. Training and evaluation reuse that archive.
 
 Resume restores model/normalizer/optimizer/counters/RNG and refills replay; it does not reproduce saved simulator/replay state bit for bit. Weight initialization starts fresh training state. Robot/task/model/control semantics are compatibility constraints. Asset/data/converter/code digests record provenance; every byte change is not automatically incompatible. Missing historical Newton velocity-limit settings restore false. See [onboarding](robot-onboarding.md) and [velocity policy](newton-velocity-limits.md).
 
@@ -57,4 +57,10 @@ runtime/workflows.py owns ManagerBased composition and train/check/prepare/evalu
 
 Source gates compare complete fixed-seed numerical, gradient, optimizer and RNG behavior against frozen Git revision `d2ce05cc5ed74855d44fc376650bab6a19636b73`. That revision must remain available locally. Real native gates additionally cover delay, selective reset, FK/observations, non-prefix actions, fixed servo, both goals and bounded train/resume/evaluation.
 
-See [current acceptance](engineering-acceptance.md) and [supported scope](supported-scope.md). Archived experiments validate their recorded revisions only. The retired standalone/non-ManagerBased paths remain Git history, not alternative active backends.
+See [supported scope](supported-scope.md). Revision-specific evidence belongs in [the archive](archive/README.md).
+
+## Parameter ownership
+
+Tracking timing, observation noise, recovery and evaluation physics live in tasks/tracking/configuration.py. ResetNoiseCfg is attached to the motion command configuration; native config resolution copies it per instance. SimulationCfg derives dt from DEFAULT_TIMING_CFG. The explicit ground asset path is scene.ground.spawn.usd_path, with the environment ground_usd override applied during composition. Scalar asset-path fields must not be added to InteractiveSceneCfg because its collector treats extra fields as assets.
+
+MotionLib accepts bin_frames, fk_chunk_frames and goal_joint_vel_scale; references and mastery sampling consume the catalog settings. StandingPushCfg owns standing/push protocol thresholds. learning/config/perception.py owns optional sensor geometry and conditioning configuration. These owners separate settings from tensor operators without adding a second configuration framework.

@@ -1,4 +1,4 @@
-"""Original ManagerBased adapter responsibilities."""
+"""Expose managed observations and pre-autoreset transitions to the learner."""
 
 from __future__ import annotations
 

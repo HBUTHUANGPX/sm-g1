@@ -1,4 +1,4 @@
-"""Construct models in historical world-model, policy, critic RNG order."""
+"""Construct models in fixed world-model, policy, critic initialization order."""
 
 from supermimic.learning.config.runner import RunnerCfg, validate_learning
 from supermimic.learning.modules.critic import Critic

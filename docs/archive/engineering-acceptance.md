@@ -17,7 +17,7 @@ PR4's independent review corrected two stale release imports after the cli/dev m
 
 ## Final executable-tree verification
 
-Source/CUDA and the first isolated-wheel gate validated the candidate tree subsequently committed as 6f787daf84459ca3945c2aba872eb81d9ee864ec. Native, preflight and restore then ran on that clean commit. The isolated-wheel gate was rerun after the acceptance-document update (480 passed, 5 expected CUDA skips); subsequent edits only clarify prose and source locations. All acceptance-document changes leave src/, tests/ and .github/ unchanged. The PR's final CI validates its final head; merge verification compares the entire merged tree to the accepted PR head. Historical e3021d5 evidence is retained in [the earlier PR4 report](archive/results/2026-12-05-engineering-pr4.md), not counted as V3 test evidence.
+Source/CUDA and the first isolated-wheel gate validated the candidate tree subsequently committed as 6f787daf84459ca3945c2aba872eb81d9ee864ec. Native, preflight and restore then ran on that clean commit. The isolated-wheel gate was rerun after the acceptance-document update (480 passed, 5 expected CUDA skips); subsequent edits only clarify prose and source locations. All acceptance-document changes leave src/, tests/ and .github/ unchanged. The PR's final CI validates its final head; merge verification compares the entire merged tree to the accepted PR head. Historical e3021d5 evidence is retained in [the earlier PR4 report](results/2026-12-05-engineering-pr4.md), not counted as V3 test evidence.
 
 Source/CUDA completed with 485 passed and zero skips. The isolated wheel's five skips are intentional CPU-only exclusions: two CUDA actuator cases and three opt-in fixed-runtime training parity cases. They execute in the CUDA suite. Native GPU completed with 27 passed and zero skips, exceeding the issue's original 24-test baseline with generic Gym recipe, evaluation-config rejection and public-base-configuration coverage. Native coverage retains G1 delay/partial reset, both goals and synthetic preparation/control/FK/train/resume/evaluation.
 
@@ -47,7 +47,7 @@ Runtime: Python 3.12.16, Torch 2.11.0+cu128, Newton 1.6.1, Warp 1.17.0, mujoco-w
 - runtime/workflows.py owns preparation and ManagerBased execution lifetimes. runtime/evaluation.py shares single evaluation, job and queue orchestration; runtime/experiments.py owns pinned experiments. Thin CLI modules only parse/route; profile and release live in cli/dev/.
 - Checkpointer.load remains the sole legacy migration ingress. Historical and current grouped controller identities normalize there. Resume restores training state and refills replay; weights initialization starts new optimizers/counters. Removed Python module aliases are not an arbitrary-pickle compatibility promise.
 
-See [architecture](architecture.md), [repository layout](repository-layout.md), [robot onboarding](robot-onboarding.md) and [supported scope](supported-scope.md).
+See [architecture](../architecture.md), [repository layout](../repository-layout.md), [robot onboarding](../robot-onboarding.md) and [supported scope](../supported-scope.md).
 
 ## Reproduce
 
@@ -63,7 +63,7 @@ supermimic evaluate --robot g1 --checkpoint "$CHECKPOINT" --data-root "$DATA" --
 supermimic profile --robot g1 --checkpoint "$CHECKPOINT" --data-root "$DATA" --output "$WORKSPACE/new-health" --iterations 2 --warmup-iterations 0 --no-cprofile --verify-training-health
 ```
 
-Stage the intended tree before the index gate; it builds an isolated wheel from that index with approved CPU dependencies. Profile iterations are additional (6600 to 6602); train --iterations is an absolute target. The index gate does not claim a cold-network rebuild of the entire simulator; see [runtime reproduction](archive/results/2026-12-02-engineering.md) and [cu128 pins](linux-cuda128.md).
+Stage the intended tree before the index gate; it builds an isolated wheel from that index with approved CPU dependencies. Profile iterations are additional (6600 to 6602); train --iterations is an absolute target. The index gate does not claim a cold-network rebuild of the entire simulator; see [runtime reproduction](results/2026-12-02-engineering.md) and [cu128 pins](../linux-cuda128.md).
 
 ## Limits and stop condition
 

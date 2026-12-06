@@ -1,4 +1,4 @@
-"""Robot-neutral entry point using the original ManagerBased environment and ModelBasedRunner.
+"""Prepare inputs, compose ManagerBased execution and own resource lifetimes.
 
 This file only prepares inputs, composes existing components and invokes them.
 It contains no substitute simulator loop or learning algorithm.
