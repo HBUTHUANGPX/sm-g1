@@ -6,7 +6,7 @@ import numpy as np
 from isaaclab_newton.physics.mjwarp_manager import NewtonMJWarpManager
 from newton.solvers import SolverMuJoCo
 
-from supermimic.envs.newton_velocity import VelocityLimitedMuJoCo
+from supermimic.envs.physics.newton_velocity import VelocityLimitedMuJoCo
 
 
 def root_limits_from_stage(model):

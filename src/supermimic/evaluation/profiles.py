@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import torch
 
-from supermimic.core.configuration import DEFAULT_MDP_CFG
-from supermimic.core.kinematics import URDFKinematics
-from supermimic.core.kinematics_execution import RobotKinematics
+from supermimic.math.kinematics import URDFKinematics
+from supermimic.math.kinematics_execution import RobotKinematics
+from supermimic.tasks.tracking.configuration import DEFAULT_MDP_CFG
 
 PROFILES = ("strict", "full_clean")
 PROTOCOL_VERSION = 2

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from supermimic.core.configuration import DEFAULT_MDP_CFG
+from supermimic.tasks.tracking.configuration import DEFAULT_MDP_CFG
 
 
 def height_termination(env, command_name="motion", threshold=DEFAULT_MDP_CFG.reward.term_height):

@@ -8,10 +8,10 @@ import torch
 from torch import nn
 
 from supermimic.contracts.layouts import TaskLayout
-from supermimic.core.mdp import RELATIVE_ORIENTATION_DIM, clip_inference_action, relative_root_orientation
 from supermimic.learning.config.networks import ActorCfg
 from supermimic.learning.networks.mlp import MLP, activation_type
 from supermimic.learning.networks.normalization import RunningNorm
+from supermimic.tasks.tracking.mdp import RELATIVE_ORIENTATION_DIM, clip_inference_action, relative_root_orientation
 
 
 class Policy(nn.Module):

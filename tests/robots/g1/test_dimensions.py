@@ -3,10 +3,10 @@ from types import SimpleNamespace
 import torch
 
 from supermimic.contracts.layouts import TaskLayout
-from supermimic.core.mdp import MDP
 from supermimic.data.reference import ReferenceBatch, ReferenceExpiry, ReferenceState
 from supermimic.learning import Policy, WorldModel
 from supermimic.learning.storage import ReplayBuffer
+from supermimic.tasks.tracking.mdp import MDP
 
 
 def test_g1_network_and_replay_widths_preserve_rxp2_defaults():
@@ -60,7 +60,7 @@ def test_observation_noise_uses_robot_device_not_global_default_device():
 
 
 def test_checkpoint_provenance_uses_robot_dimensions():
-    from supermimic.core.recovery import recovery_provenance
+    from supermimic.tasks.tracking.recovery import recovery_provenance
 
     old = recovery_provenance(False, layout=TaskLayout(29, tuple(range(27)), 14))
     assert old["action_dim"] == 27 and old["actor_observation_dim"] == 91

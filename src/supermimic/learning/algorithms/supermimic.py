@@ -8,7 +8,6 @@ from typing import Any
 import torch
 from torch import nn
 
-from supermimic.core.mdp import clip_action, relative_root_orientation
 from supermimic.data.reference import ReferenceBatch
 from supermimic.learning.algorithms import diagnostics, returns
 from supermimic.learning.algorithms import rollout as rollout_math
@@ -16,6 +15,7 @@ from supermimic.learning.algorithms.returns import ImaginationStart, ImaginedTra
 from supermimic.learning.config import SuperMimicAlgCfg
 from supermimic.learning.env.vec_env import ModelBasedVecEnv
 from supermimic.learning.utils.restore import check_module, check_optimizer, counter
+from supermimic.tasks.tracking.mdp import clip_action, relative_root_orientation
 
 
 def _as_modules(modules: nn.Module | tuple[nn.Module, ...]) -> tuple[nn.Module, ...]:

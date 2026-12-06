@@ -117,7 +117,7 @@ def recovery_env_cfg(**overrides):
 
 
 def evaluation_env_cfg(**overrides):
-    from supermimic.envs.evaluation import TrackingEvaluationEnvCfg
+    from supermimic.envs.core.evaluation import TrackingEvaluationEnvCfg
 
     spec = configured_spec(None)
     return TrackingEvaluationEnvCfg(**{

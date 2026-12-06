@@ -3,7 +3,7 @@
 import pytest
 from pxr import Usd, UsdGeom, UsdPhysics
 
-from supermimic.envs.collision_bounds import read_collision_bounds
+from supermimic.envs.physics.collision_bounds import read_collision_bounds
 
 
 def test_instance_proxy_collision_is_included(tmp_path):

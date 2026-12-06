@@ -6,7 +6,7 @@ import math
 import re
 from typing import TYPE_CHECKING
 
-from supermimic.core.kinematics import RXP2_JOINT_NAMES
+from supermimic.robots.rxp2.specification import RXP2_JOINT_NAMES
 
 if TYPE_CHECKING:
     from isaaclab.assets import ArticulationCfg

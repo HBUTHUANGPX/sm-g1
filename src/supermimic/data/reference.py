@@ -7,7 +7,7 @@ from typing import Any
 
 import torch
 
-from supermimic.core.rotations import mat_to_6d, yaw_mat
+from supermimic.math.rotations import mat_to_6d, yaw_mat
 
 GOAL_JOINT_VEL_SCALE = 0.1
 

@@ -10,7 +10,7 @@ from supermimic.runtime import preparation as configuration
 
 
 def inputs(tmp_path, monkeypatch):
-    from supermimic.core.kinematics import URDFKinematics
+    from supermimic.math.kinematics import URDFKinematics
 
     urdf, spec = fixture(tmp_path)
     usd = tmp_path / "tiny.usda"

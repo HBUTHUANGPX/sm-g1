@@ -1,7 +1,7 @@
 """G1 asset locations and the fixed forty-clip source preset."""
 from pathlib import Path
 
-from supermimic.data.retarget.lafan1 import catalog_steps, convert_clip, ensure_clip
+from supermimic.data.converters.lafan1 import catalog_steps, convert_clip, ensure_clip
 from supermimic.robots.g1.specification import robot_spec
 
 

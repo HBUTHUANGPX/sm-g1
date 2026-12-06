@@ -9,7 +9,7 @@ def validate(urdf, device="cuda:0", *, training=False):
     import torch
     from isaaclab.utils.types import ArticulationActions
 
-    from supermimic.envs.grouped_actuators import group_delayed_pd_actuators
+    from supermimic.envs.actuators.grouped_actuators import group_delayed_pd_actuators
     from supermimic.robots.g1.asset import make_g1_robot_cfg
 
     comparisons = 0

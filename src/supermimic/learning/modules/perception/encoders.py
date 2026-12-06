@@ -39,7 +39,7 @@ from torch import nn
 from torch.nn import functional as F
 from torch.utils.checkpoint import checkpoint
 
-from supermimic.core.rotations import mat_to_6d
+from supermimic.math.rotations import mat_to_6d
 
 # Calibrated stereo ERP ray pattern (erp_cfg.ErpRayPatternCfg.image_shape).
 DEPTH_SHAPE = (40, 40)

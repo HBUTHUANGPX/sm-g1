@@ -18,7 +18,7 @@ import warp as wp
 from mujoco_warp._src import forward
 from newton.solvers import SolverMuJoCo
 
-from supermimic.envs.newton_advance import advance
+from supermimic.envs.physics.newton_advance import advance
 
 POLICY_VERSION = 1
 # Exact integration ABI used by the pinned runtime; audit before updating.

@@ -2,7 +2,7 @@ import pytest
 import torch
 
 from supermimic.envs.actuators.actuator_delay_buffer import ActuatorDelayBuffer
-from supermimic.envs.joint_delay import (
+from supermimic.envs.actuators.joint_delay import (
     JointDelayBuffer,
     sample_joint_delays,
 )

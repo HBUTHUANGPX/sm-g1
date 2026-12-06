@@ -6,10 +6,10 @@ import math
 
 import torch
 
-from supermimic.core.configuration import DEFAULT_MDP_CFG
-from supermimic.core.mdp import unflatten_state
 from supermimic.data.reference import ReferenceBatch
 from supermimic.evaluation.profiles import PROFILES
+from supermimic.tasks.tracking.configuration import DEFAULT_MDP_CFG
+from supermimic.tasks.tracking.mdp import unflatten_state
 
 
 def _max_step_reward() -> float:

@@ -8,8 +8,6 @@ import torch
 from torch import nn
 
 from supermimic.contracts.layouts import TaskLayout
-from supermimic.core.recovery import recovery_yaw_mat
-from supermimic.core.rotations import yaw_mat
 from supermimic.learning.modules.critic import Critic
 from supermimic.learning.modules.perception.encoders import (
     DEPTH_CLIP_M,
@@ -22,6 +20,8 @@ from supermimic.learning.modules.policy import Policy
 from supermimic.learning.modules.world_model import WorldModel
 from supermimic.learning.networks.mlp import MLP
 from supermimic.learning.networks.normalization import RunningNorm
+from supermimic.math.rotations import yaw_mat
+from supermimic.tasks.tracking.recovery import recovery_yaw_mat
 
 
 class DepthPolicy(Policy):

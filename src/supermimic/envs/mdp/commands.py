@@ -14,10 +14,11 @@ import torch
 from isaaclab.managers import CommandTerm, CommandTermCfg
 from isaaclab.utils.configclass import configclass
 
-from supermimic.core.configuration import DEFAULT_MDP_CFG
-from supermimic.core.recovery import RecoveryPlacement
-from supermimic.core.rotations import axis_angle_to_mat, mat_to_quat, quat_to_mat, so3_exp, yaw_mat
 from supermimic.data.sampling import MasterySampler
+from supermimic.envs.physics.collision_bounds import read_collision_bounds, terrain_clearance_lift
+from supermimic.math.rotations import axis_angle_to_mat, mat_to_quat, quat_to_mat, so3_exp, yaw_mat
+from supermimic.tasks.tracking.configuration import DEFAULT_MDP_CFG
+from supermimic.tasks.tracking.recovery import RecoveryPlacement
 
 # Reset perturbations, mirroring the previous ``TrackingSim`` draws so a
 # checkpoint trained on either path sees the same start distribution.
@@ -86,6 +87,7 @@ class SuperMimicMotionCommand(CommandTerm):
                 self.robot.cfg.spawn.usd_path,
                 physics_variant="mujoco" if getattr(env.cfg, "backend", None) == "newton" else None,
                 recovery_cfg=self.mdp.mdp_cfg.recovery,
+                read_collision_bounds=read_collision_bounds, terrain_clearance_lift=terrain_clearance_lift,
             )
             self._recovery_roll_axis = self.default_q.new_tensor((1.0, 0.0, 0.0))
             self._recovery_pitch_axis = self.default_q.new_tensor((0.0, 1.0, 0.0))

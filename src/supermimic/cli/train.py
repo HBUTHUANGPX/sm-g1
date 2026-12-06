@@ -15,11 +15,9 @@ import gymnasium as gym
 import torch
 
 from supermimic.contracts.execution import validate_robot_contract
-from supermimic.core.mdp import MDP, normalize_xi, unflatten_state
-from supermimic.core.mdp_serialization import checkpoint_mdp
 from supermimic.data.motion import MotionLib
-from supermimic.envs.adapter import SuperMimicTrainingEnv
-from supermimic.envs.control_contract import control_signature
+from supermimic.envs.core.adapter import SuperMimicTrainingEnv
+from supermimic.envs.inspection.control_contract import control_signature
 from supermimic.evaluation import evaluate_tracking, write_results
 from supermimic.evaluation.profiles import runtime_profile
 from supermimic.evaluation.reporting import write_clean_results
@@ -34,6 +32,8 @@ from supermimic.runtime.configuration import resolve_run, task_config_values
 from supermimic.runtime.preparation import resolve_inputs, validate_prepared_inputs
 from supermimic.runtime.provenance import input_provenance
 from supermimic.runtime.training import training_components
+from supermimic.tasks.tracking.mdp import MDP, normalize_xi, unflatten_state
+from supermimic.tasks.tracking.mdp_serialization import checkpoint_mdp
 
 
 def parse_arguments(argv=None):
@@ -183,7 +183,7 @@ def main(
     mdp = build_tracking_mdp(run, kin, motion)
     env_cfg_type = TrackingEnvCfg
     if execution.mode == "evaluate":
-        from supermimic.envs.evaluation import TrackingEvaluationEnvCfg
+        from supermimic.envs.core.evaluation import TrackingEvaluationEnvCfg
 
         env_cfg_type = TrackingEvaluationEnvCfg
     env_cfg = env_cfg_type(
@@ -244,7 +244,7 @@ def run_prepare(args, paths, urdf, usd):
 
 
 def run_check(args, cfg, env):
-    from supermimic.envs.diagnostics import check_environment, check_recovery_environment
+    from supermimic.envs.inspection.diagnostics import check_environment, check_recovery_environment
 
 
     result = (

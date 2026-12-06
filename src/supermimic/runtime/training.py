@@ -5,14 +5,14 @@ from __future__ import annotations
 import torch
 
 from supermimic.contracts.execution import robot_contract, validate_robot_contract
-from supermimic.core.recovery import recovery_provenance
-from supermimic.envs.control_contract import control_signature
+from supermimic.envs.inspection.control_contract import control_signature
 from supermimic.learning.algorithms.supermimic import SuperMimicAlgorithm
 from supermimic.learning.config.runner import validate_learning
 from supermimic.learning.utils.checkpoint import Checkpointer
 from supermimic.learning.utils.logger import TrainingLogger
 from supermimic.learning.utils.profiler import Profiler
 from supermimic.runtime.safety import PeriodicCudaCache
+from supermimic.tasks.tracking.recovery import recovery_provenance
 
 
 def training_components(

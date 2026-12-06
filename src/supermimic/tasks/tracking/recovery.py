@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import torch
 
-from supermimic.core.configuration import (
+from supermimic.tasks.tracking.configuration import (
     DEFAULT_MDP_CFG,
     DEFAULT_TIMING_CFG,
     RecoveryCfg,
@@ -203,8 +203,8 @@ def tracking_errors(state, reference, body_state, *, body_indices=None):
 class RecoveryPlacement:
     """Load headed collision boxes once; place the actual perturbed FK pose."""
 
-    def __init__(self, kin, usd_path, *, physics_variant=None, recovery_cfg=None):
-        from supermimic.envs.collision_bounds import read_collision_bounds
+    def __init__(self, kin, usd_path, *, read_collision_bounds, terrain_clearance_lift, physics_variant=None, recovery_cfg=None):
+        self._terrain_clearance_lift = terrain_clearance_lift
 
         bounds = (
             read_collision_bounds(usd_path)
@@ -230,7 +230,6 @@ class RecoveryPlacement:
         ).squeeze(-1)
 
     def place(self, p, rotation, q, *, obstacles=None, floor_z=None):
-        from supermimic.envs.collision_bounds import terrain_clearance_lift
 
         corners = self.corners(p, rotation, q)
         floor = p.new_zeros(p.shape[:-1]) if floor_z is None else floor_z
@@ -242,7 +241,7 @@ class RecoveryPlacement:
         placed = p + shift
         if obstacles is not None:
             placed = placed.clone()
-            placed[..., 2] += terrain_clearance_lift(
+            placed[..., 2] += self._terrain_clearance_lift(
                 corners + shift[:, None, None],
                 obstacles,
                 floor,

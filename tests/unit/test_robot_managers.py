@@ -42,7 +42,7 @@ def test_nonprefix_action_partial_reset_and_simulator_binding(monkeypatch):
 
 
 def _make_randomizer(monkeypatch, layout, **kwargs):
-    from supermimic.envs import randomization
+    from supermimic.envs.physics import randomization
 
     warp = ModuleType("warp")
     warp.to_torch = lambda value: value
@@ -90,7 +90,7 @@ def test_randomization_uses_layout_and_preserves_draw_order(monkeypatch):
 
 
 def test_custom_randomization_ranges_and_ground_friction(monkeypatch):
-    from supermimic.core.configuration import DomainRandRangesCfg
+    from supermimic.tasks.tracking.configuration import DomainRandRangesCfg
 
     layout = TaskLayout(5, tuple(range(5)), 2)
     ranges = DomainRandRangesCfg(
@@ -115,7 +115,7 @@ def test_custom_randomization_ranges_and_ground_friction(monkeypatch):
 
 
 def test_evaluation_keeps_legacy_ground_and_fixed_robot_friction(monkeypatch):
-    from supermimic.core.configuration import DomainRandRangesCfg
+    from supermimic.tasks.tracking.configuration import DomainRandRangesCfg
 
     layout = TaskLayout(5, tuple(range(5)), 2)
     ids = torch.tensor([2, 0])
@@ -138,9 +138,9 @@ def test_evaluation_keeps_legacy_ground_and_fixed_robot_friction(monkeypatch):
 def test_manager_constructs_randomizer_with_mdp_ranges():
     import ast
 
-    from supermimic.envs import randomization
+    from supermimic.envs.physics import randomization
 
-    path = Path(randomization.__file__).with_name("manager_based.py")
+    path = Path(randomization.__file__).parents[1] / "core/manager_based.py"
     tree = ast.parse(path.read_text())
     manager = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "SuperMimicRLEnv")
     loader = next(n for n in manager.body if isinstance(n, ast.FunctionDef) and n.name == "load_managers")
@@ -177,10 +177,10 @@ def test_scene_ground_uses_training_floor_and_preserves_evaluation_material():
     import ast
     from copy import deepcopy
 
-    from supermimic.core.configuration import DEFAULT_MDP_CFG, DomainRandRangesCfg
-    from supermimic.envs import randomization
+    from supermimic.envs.physics import randomization
+    from supermimic.tasks.tracking.configuration import DEFAULT_MDP_CFG, DomainRandRangesCfg
 
-    envs = Path(randomization.__file__).parent
+    envs = Path(randomization.__file__).parents[1]
     source = envs / "configs/base.py"
     tree = ast.parse(source.read_text())
     scene = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "SuperMimicSceneCfg")

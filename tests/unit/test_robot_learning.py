@@ -4,9 +4,9 @@ import pytest
 import torch
 
 from supermimic.contracts.layouts import TaskLayout
-from supermimic.core.mdp import MDP, flatten_state, normalize_xi, unflatten_state
 from supermimic.learning import Policy, WorldModel
 from supermimic.learning.storage import ReplayBuffer
+from supermimic.tasks.tracking.mdp import MDP, flatten_state, normalize_xi, unflatten_state
 
 
 def test_small_robot_learning_forward_backward_and_replay():
@@ -148,9 +148,9 @@ def test_world_model_tail_state_error_is_in_diagnostics():
 def test_configured_tracking_terms_match_manager_and_recovery_widths():
     from dataclasses import replace
 
-    from supermimic.core.configuration import DEFAULT_MDP_CFG
     from supermimic.data.reference import ReferenceState
     from supermimic.envs.mdp import observations, rewards
+    from supermimic.tasks.tracking.configuration import DEFAULT_MDP_CFG
 
     layout = TaskLayout(5, (3, 0), 1)
     p = torch.zeros(2, 3)
@@ -232,7 +232,7 @@ def test_configured_tracking_terms_match_manager_and_recovery_widths():
     ],
 )
 def test_invalid_reward_parameter_is_rejected_at_construction(field, value):
-    from supermimic.core.configuration import RewardCfg
+    from supermimic.tasks.tracking.configuration import RewardCfg
 
     with pytest.raises(ValueError, match=field):
         RewardCfg(**{field: value})
@@ -241,7 +241,7 @@ def test_invalid_reward_parameter_is_rejected_at_construction(field, value):
 def test_reward_ceiling_allows_disabled_terms_and_rejects_invalid_totals():
     from dataclasses import replace
 
-    from supermimic.core.configuration import DEFAULT_MDP_CFG, RewardCfg
+    from supermimic.tasks.tracking.configuration import DEFAULT_MDP_CFG, RewardCfg
 
     single = RewardCfg(
         w_body_pos=0,

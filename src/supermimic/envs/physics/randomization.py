@@ -8,7 +8,7 @@ from importlib import import_module
 import torch
 
 from supermimic.contracts.layouts import TaskLayout
-from supermimic.core.configuration import DEFAULT_MDP_CFG, DomainRandRangesCfg
+from supermimic.tasks.tracking.configuration import DEFAULT_MDP_CFG, DomainRandRangesCfg
 
 EVAL_GROUND_FRICTION = 0.3
 EVAL_FRICTION = 1.0

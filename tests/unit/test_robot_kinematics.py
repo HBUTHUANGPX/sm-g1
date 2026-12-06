@@ -2,8 +2,8 @@ import pytest
 import torch
 
 from supermimic.contracts.robot import RobotSpec
-from supermimic.core.kinematics import URDFKinematics
-from supermimic.core.kinematics_execution import BoundedKinematics, LeanKinematics
+from supermimic.math.kinematics import URDFKinematics
+from supermimic.math.kinematics_execution import BoundedKinematics, LeanKinematics
 
 
 def fixture(tmp_path):
@@ -77,7 +77,7 @@ def test_reversed_joint_limits_rejected(tmp_path):
 def test_continuous_joint_without_position_limits_has_finite_reward(tmp_path):
     from types import SimpleNamespace
 
-    from supermimic.core.mdp import MDP
+    from supermimic.tasks.tracking.mdp import MDP
 
     path, spec = fixture(tmp_path)
     path.write_text(

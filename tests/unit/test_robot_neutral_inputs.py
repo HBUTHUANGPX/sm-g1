@@ -9,7 +9,7 @@ from supermimic.contracts.robot import RobotSpec
 
 
 def test_lafan_source_adapter_uses_declared_morphology(tmp_path):
-    from supermimic.data.retarget.lafan1 import convert_clip
+    from supermimic.data.converters.lafan1 import convert_clip
     spec = RobotSpec('fixture_three', ('c', 'a', 'b'), ('b', 'c'), 'base', ('base',))
     raw = np.zeros((4, 10))
     raw[:, 6] = 1
@@ -25,7 +25,7 @@ def test_lafan_source_adapter_uses_declared_morphology(tmp_path):
 
 
 def test_synthetic_training_preflight_never_launches_simulator(tmp_path):
-    from supermimic.robots.synthetic import write_inputs
+    from supermimic.robots.synthetic.data import write_inputs
     paths, urdf, _ = write_inputs(tmp_path)
     usd = tmp_path / 'fixture.usda'
     usd.write_text('#usda 1.0\n')
@@ -41,7 +41,7 @@ def test_synthetic_training_preflight_never_launches_simulator(tmp_path):
 def test_synthetic_prepared_defaults_support_read_only_dry_run(tmp_path):
     from types import SimpleNamespace
 
-    from supermimic.robots.synthetic import write_inputs
+    from supermimic.robots.synthetic.data import write_inputs
     from supermimic.runtime.preparation import resolve_inputs
     paths, urdf, _ = write_inputs(tmp_path / "synthetic")
     usd = urdf.parent / "usd/synthetic_five/synthetic_five.usda"

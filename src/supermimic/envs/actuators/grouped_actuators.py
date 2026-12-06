@@ -3,7 +3,7 @@
 from isaaclab.actuators import IdealPDActuator
 
 from supermimic.envs.actuators.delayed_pd import DelayedPDActuator
-from supermimic.envs.joint_delay import JointDelayBuffer, sample_joint_delays
+from supermimic.envs.actuators.joint_delay import JointDelayBuffer, sample_joint_delays
 
 
 class GroupedDelayedPD(DelayedPDActuator):

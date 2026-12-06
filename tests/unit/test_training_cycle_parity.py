@@ -141,7 +141,7 @@ def make_trainer(
     def module(name):
         return import_module(PREFIX + name)
 
-    paths, urdf, _ = module("robots.synthetic").write_inputs(tmp_path)
+    paths, urdf, _ = module("robots.synthetic" if historical else "robots.synthetic.data").write_inputs(tmp_path)
     preset = module("robots.registry").get_robot(robot)
     if robot in ("g1", "rx_p2"):
         spec = preset.specification()
@@ -159,7 +159,7 @@ def make_trainer(
             np.savez_compressed(path, **values)
     kin = preset.kinematics(urdf, device)
     motion = module("data.motion").MotionLib(paths, kin, device)
-    core = module("core.mdp")
+    core = module("core.mdp" if historical else "tasks.tracking.mdp")
     if historical:
         config_type = module("learning.config").TrainingConfig
     else:
@@ -394,7 +394,7 @@ def test_trainer_uses_explicit_algorithm_composition_without_god_protocols():
 def test_custom_reward_scale_reaches_collection_and_bootstrap(tmp_path):
     from dataclasses import replace
 
-    from supermimic.core.configuration import DEFAULT_MDP_CFG
+    from supermimic.tasks.tracking.configuration import DEFAULT_MDP_CFG
 
     reward = replace(DEFAULT_MDP_CFG.reward, w_body_pos=6.0)
     mdp_cfg = replace(DEFAULT_MDP_CFG, reward=reward)
@@ -419,8 +419,8 @@ def test_custom_reward_scale_reaches_collection_and_bootstrap(tmp_path):
 def test_compatibility_checkpoint_preserves_live_reward_thresholds(tmp_path):
     from dataclasses import replace
 
-    from supermimic.core.configuration import DEFAULT_MDP_CFG
     from supermimic.runtime.configuration import checkpoint_runtime
+    from supermimic.tasks.tracking.configuration import DEFAULT_MDP_CFG
 
     reward = replace(DEFAULT_MDP_CFG.reward, term_height=0.3, term_tilt=0.6)
     mdp = replace(DEFAULT_MDP_CFG, reward=reward)

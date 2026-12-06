@@ -20,23 +20,19 @@ from isaaclab.scene import InteractiveSceneCfg
 from isaaclab.utils.configclass import configclass
 from isaaclab.utils.noise import UniformNoiseCfg
 
-from supermimic.core.configuration import DEFAULT_MDP_CFG
+from supermimic.envs.core.simulation import GROUND_PLANE_USD, make_sim
 from supermimic.envs.mdp.commands import SuperMimicMotionCommandCfg
-from supermimic.envs.simulation import GROUND_PLANE_USD, make_sim
 from supermimic.learning.modules.perception import (
     HEIGHT_SCAN_RESOLUTION,
     HEIGHT_SCAN_SIZE,
 )
 from supermimic.robots.registry import get_robot
+from supermimic.tasks.tracking.configuration import DEFAULT_MDP_CFG
 
 MDP_MODULE = "supermimic.envs.mdp"
 
-PHYSICS_DT = DEFAULT_MDP_CFG.timing.physics_dt
-DECIMATION = DEFAULT_MDP_CFG.timing.decimation
 
-ENV_SPACING = 2.5
 
-MAX_EPISODE_LENGTH_S = 10.0
 
 
 def _uniform_noise(width):
@@ -178,7 +174,7 @@ class SuperMimicCurriculumCfg:
 @configclass
 class SuperMimicSceneCfg(InteractiveSceneCfg):
     num_envs: int = 4096
-    env_spacing: float = ENV_SPACING
+    env_spacing: float = 2.5
     replicate_physics: bool = True
     terrain = None
     ground = AssetBaseCfg(
@@ -213,7 +209,7 @@ class SuperMimicSceneCfg(InteractiveSceneCfg):
 @configclass
 class SuperMimicEnvCfg(ManagerBasedRLEnvCfg):
     sim = make_sim("cuda:0")
-    decimation: int = DECIMATION
+    decimation: int = DEFAULT_MDP_CFG.timing.decimation
     scene: SuperMimicSceneCfg = SuperMimicSceneCfg()
     observations: SuperMimicObservationsCfg = SuperMimicObservationsCfg()
     actions: SuperMimicActionCfg = SuperMimicActionCfg()
@@ -222,8 +218,9 @@ class SuperMimicEnvCfg(ManagerBasedRLEnvCfg):
     terminations: SuperMimicTerminationCfg = SuperMimicTerminationCfg()
     events: SuperMimicEventCfg = SuperMimicEventCfg()
     curriculum: SuperMimicCurriculumCfg = SuperMimicCurriculumCfg()
-    episode_length_s: float = MAX_EPISODE_LENGTH_S
-    actuator_type: str = "delayed_torque_speed"
+    episode_length_s: float = 10.0
+    self_collisions: bool = True
+    actuator_type: str | None = None
     min_delay: int = 0
     max_delay: int = 4
     neck_yaw: float = 0.0
@@ -237,7 +234,7 @@ class SuperMimicEnvCfg(ManagerBasedRLEnvCfg):
     height_scan_frame: str = "yaw"
     height_scan_size: tuple[float, float] = HEIGHT_SCAN_SIZE
     height_scan_resolution: float = HEIGHT_SCAN_RESOLUTION
-    robot_name: str = "rx_p2"
+    robot_name: str = "synthetic"
     goal_joint_names: tuple[str, ...] | None = None
     tracked_body_names: tuple[str, ...] | None = None
     action_dim: int | None = None
@@ -253,6 +250,8 @@ class SuperMimicEnvCfg(ManagerBasedRLEnvCfg):
         super().__post_init__()
 
         preset = get_robot(self.robot_name)
+        if self.actuator_type is None:
+            self.actuator_type = preset.default_actuator_type
         spec = preset.specification(self)
         if self.torso_body_name is None:
             self.torso_body_name = spec.recovery_anchor or spec.root_body_name

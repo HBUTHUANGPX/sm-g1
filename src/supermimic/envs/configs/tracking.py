@@ -8,7 +8,6 @@ from supermimic.envs.configs.base import SuperMimicEnvCfg
 @configclass
 class TrackingEnvCfg(SuperMimicEnvCfg):
     backend: str = "ovphysx"
-    self_collisions: bool = True
     newton_velocity_limits: bool = True
 
     def __post_init__(self):
@@ -24,7 +23,7 @@ class TrackingEnvCfg(SuperMimicEnvCfg):
                 njmax=500, nconmax=128, cone="pyramidal", integrator="implicitfast", use_mujoco_contacts=True
             )
             if self.newton_velocity_limits:
-                solver.class_type = "supermimic.envs.newton_velocity_manager:NewtonVelocityLimitedMJWarpManager"
+                solver.class_type = "supermimic.envs.physics.newton_velocity_manager:NewtonVelocityLimitedMJWarpManager"
             self.sim.physics = NewtonCfg(solver_cfg=solver, num_substeps=1)
             # Custom delay buffers execute in Lab on every physics tick.
             self.sim.use_newton_actuators = self.actuator_type == "implicit"
@@ -40,8 +39,8 @@ def make_tracking_env(*, cfg=None, robot=None, recipe=None, env_cfg_entry_point=
     Gym's config entry point is metadata. Simulator launch and resource ownership
     remain with the caller, exactly as with direct ManagerBased construction.
     """
-    from supermimic.envs.evaluation import TrackingEvaluationEnv, TrackingEvaluationEnvCfg
-    from supermimic.envs.manager_based import SuperMimicRLEnv
+    from supermimic.envs.core.evaluation import TrackingEvaluationEnv, TrackingEvaluationEnvCfg
+    from supermimic.envs.core.manager_based import SuperMimicRLEnv
 
     if cfg is not None:
         if recipe is not None:

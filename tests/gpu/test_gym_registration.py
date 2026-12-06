@@ -16,7 +16,7 @@ pytestmark = pytest.mark.skipif(not DATA, reason="Set SUPERMIMIC_NATIVE_DATA_ROO
 def recipe():
     data = Path(DATA).resolve()
     return dict(
-        backend="newton", actuator_type="delayed_pd", robot_name="synthetic",
+        backend="newton", robot_name="synthetic",
         robot_urdf=str(data / "synthetic/synthetic_five.urdf"),
         robot_usd=str(data / "synthetic/usd/synthetic_five/synthetic_five.usda"),
         ground_usd=str(data / "ground/default_ground_plane.usda"),
@@ -29,7 +29,7 @@ def test_registered_recipe_runs_original_manager_without_robot_specific_defaults
 
     from supermimic.data.motion import MotionLib
     from supermimic.envs.configs.tracking import TrackingEnvCfg
-    from supermimic.envs.manager_based import SuperMimicRLEnv
+    from supermimic.envs.core.manager_based import SuperMimicRLEnv
 
     values = recipe()
     launch_cfg = TrackingEnvCfg(**values)
@@ -42,6 +42,7 @@ def test_registered_recipe_runs_original_manager_without_robot_specific_defaults
         try:
             assert isinstance(env.unwrapped, SuperMimicRLEnv)
             assert env.unwrapped.cfg.torso_body_name == "root"
+            assert env.unwrapped.cfg.actuator_type == "delayed_pd"
             env.reset()
             obs, reward, terminated, truncated, _ = env.step(torch.zeros(2, 4, device="cuda:0"))
             assert all(torch.isfinite(value).all() for value in obs.values())
@@ -57,3 +58,13 @@ def test_evaluation_config_requirement_fails_before_native_construction():
     cfg = TrackingEnvCfg(**recipe(), eval_mode=True)
     with pytest.raises(ValueError, match="TrackingEvaluationEnvCfg"):
         make_tracking_env(cfg=cfg)
+
+
+def test_public_base_config_constructs_without_private_robot_defaults():
+    from supermimic.envs.configs.base import SuperMimicEnvCfg
+
+    cfg = SuperMimicEnvCfg(robot_usd="fixture.usda")
+    assert cfg.robot_name == "synthetic"
+    assert cfg.actuator_type == "delayed_pd"
+    assert cfg.self_collisions is True
+    assert cfg.action_dim == 4

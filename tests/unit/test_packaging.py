@@ -49,7 +49,7 @@ def test_grouped_and_historical_aliases_preserve_same_pd_identity():
         "mimic_baseline.tasks.supermimic.envs.actuators.G1DelayedPDActuator",
         "mimic_baseline.tasks.supermimic.envs.grouped_actuators.GroupedDelayedPD",
         "supermimic.envs.actuators.delayed_pd.G1DelayedPDActuator",
-        "supermimic.envs.grouped_actuators.GroupedDelayedPD",
+        "supermimic.envs.actuators.grouped_actuators.GroupedDelayedPD",
     ):
         assert _controller_identity(name) == stable
     assert _controller_identity("custom.vendor.OtherPD") == "custom.vendor.OtherPD"

@@ -8,17 +8,17 @@ import torch
 from torch import nn
 
 from supermimic.contracts.layouts import TaskLayout
-from supermimic.core.configuration import DEFAULT_MDP_CFG
-from supermimic.core.mdp import invariant_features
-from supermimic.core.recovery import recovery_yaw_mat
-from supermimic.core.rotations import (
+from supermimic.learning.config.networks import WorldModelCfg
+from supermimic.learning.networks.mlp import MLP, activation_type
+from supermimic.learning.networks.normalization import RunningNorm
+from supermimic.math.rotations import (
     mat_to_6d,
     rot6d_to_mat,
     yaw_mat,
 )
-from supermimic.learning.config.networks import WorldModelCfg
-from supermimic.learning.networks.mlp import MLP, activation_type
-from supermimic.learning.networks.normalization import RunningNorm
+from supermimic.tasks.tracking.configuration import DEFAULT_MDP_CFG
+from supermimic.tasks.tracking.mdp import invariant_features
+from supermimic.tasks.tracking.recovery import recovery_yaw_mat
 
 # 6-D encoding of the identity rotation in ``mat_to_6d`` order, which flattens
 # the first two matrix columns row-major: [R00, R01, R10, R11, R20, R21].

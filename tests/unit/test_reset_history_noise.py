@@ -7,9 +7,9 @@ import pytest
 import torch
 
 from supermimic.contracts.layouts import TaskLayout
-from supermimic.core.configuration import DEFAULT_MDP_CFG
-from supermimic.core.mdp import MDP
 from supermimic.learning.algorithms import SuperMimicAlgorithm
+from supermimic.tasks.tracking.configuration import DEFAULT_MDP_CFG
+from supermimic.tasks.tracking.mdp import MDP
 
 
 class HistoryCaptured(Exception):

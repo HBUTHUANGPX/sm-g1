@@ -16,8 +16,8 @@ from zipfile import BadZipFile
 import numpy as np
 import torch
 
-from supermimic.core.rotations import quat_slerp, quat_to_mat, so3_log
 from supermimic.data.motion import MotionLib
+from supermimic.math.rotations import quat_slerp, quat_to_mat, so3_log
 
 
 def _cache_contract(spec):

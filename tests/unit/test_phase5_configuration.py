@@ -227,7 +227,7 @@ def test_normalized_preflight_uses_saved_actor(tmp_path):
 
     from supermimic.cli.evaluate import preflight_inputs
     from supermimic.learning.networks.factory import build_policy
-    from supermimic.robots.synthetic import write_inputs
+    from supermimic.robots.synthetic.data import write_inputs
     from tests.helpers.checkpoint_fixtures import saved_learning
 
     fixture, _ = make_trainer(tmp_path)
@@ -556,8 +556,8 @@ def test_mdp_preflight_and_weights_only_configuration(tmp_path):
     from test_training_cycle_parity import make_trainer
 
     from supermimic.cli.train import parse_arguments
-    from supermimic.core.mdp_serialization import checkpoint_mdp
     from supermimic.runtime.configuration import resolve_run
+    from supermimic.tasks.tracking.mdp_serialization import checkpoint_mdp
 
     runner, _ = make_trainer(tmp_path)
     saved = runner.checkpointer.checkpoint(7, 0)
@@ -624,8 +624,8 @@ def test_mdp_float32_and_step_boundaries(tmp_path, monkeypatch):
     from test_training_cycle_parity import make_trainer
 
     from supermimic.cli.train import parse_arguments
-    from supermimic.core.configuration import DEFAULT_MDP_CFG
-    from supermimic.core.mdp_serialization import checkpoint_mdp
+    from supermimic.tasks.tracking.configuration import DEFAULT_MDP_CFG
+    from supermimic.tasks.tracking.mdp_serialization import checkpoint_mdp
 
     dt = DEFAULT_MDP_CFG.timing.control_dt
     max_steps = torch.iinfo(torch.int32).max

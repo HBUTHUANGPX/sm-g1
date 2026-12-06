@@ -5,7 +5,7 @@ from isaaclab.managers import TerminationManager
 from isaaclab.utils.configclass import configclass
 
 from supermimic.envs.configs.tracking import TrackingEnvCfg
-from supermimic.envs.manager_based import SuperMimicRLEnv
+from supermimic.envs.core.manager_based import SuperMimicRLEnv
 from supermimic.evaluation.profiles import configure_evaluation
 
 

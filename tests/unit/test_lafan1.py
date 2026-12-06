@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 import torch
 
-from supermimic.data.retarget.lafan1 import convert_clip
+from supermimic.data.converters.lafan1 import convert_clip
 from supermimic.robots.registry import get_robot
 
 
@@ -51,7 +51,7 @@ def test_original_motion_library_loads_g1_without_neck_padding(tmp_path):
 def test_changed_source_rebuilds_cache_and_invalid_source_preserves_old_file(tmp_path):
     import pytest
 
-    from supermimic.data.retarget.lafan1 import ensure_clip
+    from supermimic.data.converters.lafan1 import ensure_clip
 
     source = tmp_path / "walk.csv"
     target = tmp_path / "walk.npz"
@@ -74,7 +74,7 @@ def test_changed_source_rebuilds_cache_and_invalid_source_preserves_old_file(tmp
 
 @pytest.mark.parametrize("corruption", ["zip", "missing_array"])
 def test_corrupt_cache_is_rebuilt(tmp_path, corruption):
-    from supermimic.data.retarget.lafan1 import ensure_clip
+    from supermimic.data.converters.lafan1 import ensure_clip
 
     source = tmp_path / "walk.csv"
     target = source.with_suffix(".npz")
@@ -96,7 +96,7 @@ def test_corrupt_cache_is_rebuilt(tmp_path, corruption):
 
 @pytest.mark.parametrize("corruption", ["quaternion_order", "body_names", "scalar", "one_frame"])
 def test_inconsistent_converted_cache_is_rebuilt(tmp_path, corruption):
-    from supermimic.data.retarget.lafan1 import ensure_clip
+    from supermimic.data.converters.lafan1 import ensure_clip
 
     source = tmp_path / "walk.csv"
     target = source.with_suffix(".npz")

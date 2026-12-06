@@ -22,10 +22,10 @@ def grouped_module(monkeypatch):
     actuators = ModuleType(package + ".actuators")
     actuators.DelayedPDActuator = type("DelayedPDActuator", (), {"checkpoint_identity": "delayed-pd"})
     monkeypatch.setitem(sys.modules, "supermimic.envs.actuators.delayed_pd", actuators)
-    path = Path(__file__).parents[2] / "src/supermimic/envs/grouped_actuators.py"
+    path = Path(__file__).parents[2] / "src/supermimic/envs/actuators/grouped_actuators.py"
     assert path.exists(), "Shared training actuator implementation is missing"
     # Real delay implementation is independent of the simulation runtime.
-    from supermimic.envs import joint_delay
+    from supermimic.envs.actuators import joint_delay
 
     monkeypatch.setitem(sys.modules, "_grouped_contract.envs.joint_delay", joint_delay)
     spec = importlib.util.spec_from_file_location(package + ".grouped_actuators", path)
@@ -98,7 +98,7 @@ def test_shared_manager_batches_actuators_before_native_scene_construction():
     # The supported direct ManagerBased entry must not rely on CLI opt-in.
     import ast
 
-    source = Path(__file__).parents[2] / "src/supermimic/envs/manager_based.py"
+    source = Path(__file__).parents[2] / "src/supermimic/envs/core/manager_based.py"
     tree = ast.parse(source.read_text())
     cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "SuperMimicRLEnv")
     init = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == "__init__")

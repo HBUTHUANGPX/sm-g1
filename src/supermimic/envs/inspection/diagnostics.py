@@ -2,11 +2,11 @@
 
 import torch
 
-from supermimic.core.mdp import flatten_state, unflatten_state
-from supermimic.core.recovery import PROTECTION_STEPS
-from supermimic.core.rotations import quat_to_mat
-from supermimic.envs.managers import SuperMimicTerminationManager
+from supermimic.envs.core.managers import SuperMimicTerminationManager
 from supermimic.envs.mdp import observations as native_obs
+from supermimic.math.rotations import quat_to_mat
+from supermimic.tasks.tracking.mdp import flatten_state, unflatten_state
+from supermimic.tasks.tracking.recovery import PROTECTION_STEPS
 
 
 @torch.no_grad()

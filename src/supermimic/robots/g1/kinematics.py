@@ -1,6 +1,6 @@
 """G1 presets of the shared URDF forward-kinematics implementations."""
 
-from supermimic.core.kinematics_execution import (
+from supermimic.math.kinematics_execution import (
     BatchedKinematics,
     BoundedKinematics,
     LeanKinematics,
