@@ -44,12 +44,13 @@ def test_production_custom_run_and_checkpoint_reassembly(tmp_path, monkeypatch):
     import torch
     from test_training_cycle_parity import make_trainer
 
-    from supermimic.cli.train import parse_arguments, run_train
+    from supermimic.cli.train import parse_arguments
     from supermimic.learning.networks.factory import build_models
     from supermimic.learning.runners.model_based_runner import (
         ModelBasedRunner,
     )
     from supermimic.runtime.configuration import resolve_run
+    from supermimic.runtime.workflows import run_train
 
     fixture, _ = make_trainer(tmp_path)
     env, mdp = fixture.algorithm.env, fixture.algorithm.mdp
@@ -83,7 +84,7 @@ def test_production_custom_run_and_checkpoint_reassembly(tmp_path, monkeypatch):
     path.write_text(json.dumps(payload))
     args = parse_arguments(["--config", str(path), "--num-envs", "2", "--iterations", "1"])
     run = resolve_run(args, locations)
-    from supermimic.cli.train import build_tracking_mdp
+    from supermimic.runtime.workflows import build_tracking_mdp
 
     mdp = build_tracking_mdp(run, mdp.kin, mdp.motion)
     networks = build_models(run.runner, layout=mdp.layout)
@@ -140,8 +141,8 @@ def test_production_custom_run_and_checkpoint_reassembly(tmp_path, monkeypatch):
     goal = torch.randn(2, policy.goal_dim)
     history = torch.randn(2, policy.hist, policy.obs_dim)
     assert torch.equal(networks[1](history, goal), policy(history, goal))
-    from supermimic.cli import train as train_cli
-    from supermimic.cli.train import run_evaluate
+    from supermimic.runtime import workflows as train_cli
+    from supermimic.runtime.workflows import run_evaluate
 
     observed = []
 
@@ -201,9 +202,9 @@ def test_fixed_preflight_restores_saved_policy_and_rejects_unknown_version(tmp_p
     import torch
     from test_evaluation_cli import fixture
 
-    from supermimic.cli.evaluate import preflight_inputs
     from supermimic.contracts.layouts import TaskLayout
     from supermimic.learning.networks.factory import build_policy
+    from supermimic.runtime.evaluation import preflight_inputs
     from tests.helpers.checkpoint_fixtures import saved_learning
 
     checkpoint, data, _ = fixture(tmp_path)
@@ -225,9 +226,9 @@ def test_fixed_preflight_restores_saved_policy_and_rejects_unknown_version(tmp_p
 def test_normalized_preflight_uses_saved_actor(tmp_path):
     from test_training_cycle_parity import make_trainer
 
-    from supermimic.cli.evaluate import preflight_inputs
     from supermimic.learning.networks.factory import build_policy
     from supermimic.robots.synthetic.data import write_inputs
+    from supermimic.runtime.evaluation import preflight_inputs
     from tests.helpers.checkpoint_fixtures import saved_learning
 
     fixture, _ = make_trainer(tmp_path)

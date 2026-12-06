@@ -25,7 +25,8 @@ SuperMimicAlgorithm owns the models, optimizers, observation history and update 
 | envs/control_contract | Native controller snapshot outside the hot path |
 | runtime/preparation, provenance | Input validation and source evidence, respectively |
 | runtime/configuration | Resolve JSON and explicit CLI options, task/data/execution settings and RunnerCfg |
-| cli/train | parse_arguments, run_prepare/check/train/evaluate, resource ownership |
+| cli/train | Argument parsing and runtime invocation |
+| runtime/workflows | run_prepare/check/train/evaluate and resource ownership |
 
 Supported application execution is proprioceptive ManagerBased training, recovery, restore, weight initialization and fixed trajectory evaluation. Historical recurrent/perception model mathematics and PMG/mixed replay helpers remain for compatibility and mathematical tests, not native deployment: camera, motion_sharding and rollout_archive implementations are absent. Unsupported selectable CLI combinations and perception checkpoint restoration fail before simulation starts. Historical flat configuration is decoded only by migrations.py into CheckpointPayload with typed RunnerCfg/settings. Production model/optimizer assembly reads those objects; the old Trainer forwarding constructor is removed.
 

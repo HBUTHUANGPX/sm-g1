@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from supermimic.cli import evaluate_after_run as queue
+from supermimic.runtime import evaluation as queue
 
 
 def test_waits_until_complete_then_verifies_and_evaluates(tmp_path):
@@ -44,7 +44,7 @@ def test_waits_until_complete_then_verifies_and_evaluates(tmp_path):
         sleep=sleep,
         verify_source=lambda rev: calls.append(("verify", rev)),
         load_checkpoint=lambda p: {"iteration": 20000, "format": "supermimic-g1-v1"},
-        evaluate=evaluate,
+        evaluator=evaluate,
     )
     assert result["phase"] == "complete"
     assert [c[0] for c in calls].count("sleep") == 2
@@ -89,7 +89,7 @@ def test_rejects_invalid_completed_run(tmp_path, change, match):
             tmp_path / "data",
             tmp_path / "queue",
             verify_source=lambda rev: None,
-            evaluate=lambda *a, **k: pytest.fail("evaluation must not start"),
+            evaluator=lambda *a, **k: pytest.fail("evaluation must not start"),
         )
     assert json.loads((tmp_path / "queue/status.json").read_text())["phase"] == "failed"
 
@@ -107,7 +107,7 @@ def test_timeout_without_importing_evaluation(tmp_path):
             timeout=1,
             clock=lambda: next(ticks),
             verify_source=lambda rev: None,
-            evaluate=lambda *a, **k: pytest.fail("evaluation must not start"),
+            evaluator=lambda *a, **k: pytest.fail("evaluation must not start"),
         )
 
 
@@ -136,7 +136,7 @@ def test_rejects_checkpoint_payload_iteration(tmp_path):
             tmp_path / "queue",
             verify_source=lambda rev: None,
             load_checkpoint=lambda p: {"iteration": 19999},
-            evaluate=lambda *a, **k: pytest.fail("evaluation must not start"),
+            evaluator=lambda *a, **k: pytest.fail("evaluation must not start"),
         )
 
 
@@ -164,5 +164,5 @@ def test_waiting_imports_no_simulator():
     from pathlib import Path
 
     repo = Path(__file__).resolve().parents[2]
-    code = "import sys; from supermimic.cli import evaluate_after_run; assert not any(x in sys.modules for x in ['mujoco', 'isaaclab', 'isaacsim', 'warp'])"
+    code = "import sys; from supermimic.runtime import evaluation; assert not any(x in sys.modules for x in ['mujoco', 'isaaclab', 'isaacsim', 'warp'])"
     subprocess.run([sys.executable, "-c", code], cwd=repo, check=True)

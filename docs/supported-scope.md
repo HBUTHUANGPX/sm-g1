@@ -40,9 +40,9 @@ No missing private implementation is imported into the public repository.
 
 ## Module ownership
 
-Independent joint delay primitives live in `envs/joint_delay.py`, shared by
+Independent joint delay primitives live in `envs/actuators/joint_delay.py`, shared by
 training and evaluation. The previous `evaluation.joint_delay` forwarding location is retired. Native actuator batching remains in
-`envs/grouped_actuators.py`; the evaluation wrapper retains its evaluation guard.
+`envs/actuators/grouped_actuators.py`; the evaluation wrapper retains its evaluation guard.
 
 ## TrackingSim retirement
 
@@ -57,7 +57,7 @@ the old module map and script wrappers are retired.
 
 ## Canonical Python imports
 
-Use `supermimic.envs.manager_based`, `supermimic.envs.configs.tracking`,
+Use `supermimic.envs.core.manager_based`, `supermimic.envs.configs.tracking`,
 `supermimic.learning.runners`, `supermimic.robots` and the other owning packages.
 Checkpoint loading uses `Checkpointer.load`; historical plain-data formats and
 controller identities are migrated once in `learning/utils/migrations.py`.

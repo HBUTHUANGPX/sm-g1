@@ -12,8 +12,8 @@ from pathlib import Path
 import torch
 
 from supermimic.cli import train as training_cli
-from supermimic.cli.evaluation_job import source_identity
 from supermimic.learning.utils.checkpoint import Checkpointer
+from supermimic.runtime.evaluation import source_identity
 from supermimic.runtime.paths import project_root
 
 

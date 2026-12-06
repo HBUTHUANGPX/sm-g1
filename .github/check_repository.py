@@ -4,7 +4,7 @@ import subprocess
 import tomllib
 from pathlib import Path
 
-from supermimic.cli.release import package_paths, validate_publication_file
+from supermimic.cli.dev.release import package_paths, validate_publication_file
 
 metadata = tomllib.loads(subprocess.check_output(["git", "show", ":pyproject.toml"]).decode())
 entries = {}

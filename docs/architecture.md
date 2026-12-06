@@ -5,29 +5,31 @@ The installed `supermimic` package preserves the original ManagerBased lifecycle
 The package registers one Gymnasium task, `SuperMimic-Tracking-v0`. After
 launching the simulator, callers pass a resolved `cfg`, or `robot` and a
 `recipe` dictionary of environment configuration fields. Robot identity
-conflicts fail before environment construction. Evaluation uses the same
-entry with its evaluation configuration. The CLI owns launch/close and passes
+conflicts fail before environment construction. The base environment defaults to the public synthetic preset. An omitted controller is resolved by the selected RobotPreset; explicit controller settings remain unchanged. Evaluation uses the same
+entry with its evaluation configuration. The runtime workflow owns launch/close and passes
 its resolved configuration through this registration.
 
 | Location under src/supermimic | Owner |
 |---|---|
 | contracts/robot.py, layouts.py, execution.py | Ordered identity, state/action/goal/body selections, shapes and execution compatibility |
-| core/ | Simulator-free rotations, FK, analytic MDP and recovery mathematics |
+| math/ | Simulator-free rotations and generic FK |
+| tasks/tracking/ | Tracking configuration, analytic MDP and recovery mathematics |
 | data/motion.py | MotionParser catalog/metadata parsing and MotionLib tensor loading/padding |
-| data/reference.py, sampling.py, retarget/ | Reference providers, sampling and explicit source-format conversion |
-| robots/registry.py, g1/, rxp2/, synthetic.py | Lazy preset factories, morphology, assets, source catalogs and robot assertions |
-| envs/configs/, mdp/, managers.py | Task composition, original native terms and transition/termination managers |
-| envs/manager_based.py, adapter.py | Original environment lifecycle and pre-autoreset learning transitions |
-| envs/actuators/, grouped_actuators.py, joint_delay.py | PD/curve calculation, grouped execution and independent delay storage |
-| envs/control_contract.py, diagnostics.py | Effective native control snapshot and installed check workflow |
+| data/reference.py, sampling.py, converters/ | Reference providers, sampling and explicit source-format conversion |
+| robots/preset.py, registry.py, g1/, rxp2/, synthetic/ | Lazy preset factories, morphology, assets, source catalogs and robot assertions |
+| envs/configs/, mdp/, core/managers.py | Task composition, original native terms and transition/termination managers |
+| envs/core/manager_based.py, adapter.py | Original environment lifecycle and pre-autoreset learning transitions |
+| envs/actuators/ | PD/curve calculation, grouped execution and independent delay storage |
+| envs/inspection/ | Effective native control snapshot and installed check workflow |
+| envs/physics/ | Native solver advance, velocity caps, randomization and collision geometry |
 | learning/ | One ModelBasedRunner, SuperMimicAlgorithm, model/optimizer owners, ReplayBuffer and services |
 | evaluation/profiles.py, rollout.py | Protocol definitions and one vectorized full-trajectory rollout |
 | evaluation/metrics.py, reporting.py | Ordered reductions, protocol validation, JSON/CSV/Markdown reports |
 | runtime/ | Resolve typed configuration, prepare inputs, assemble execution and retain provenance |
-| cli/ | Installed command routing and application/resource composition |
+| cli/ | Argument parsing and command routing; profile/release in cli/dev/ |
 | assets/ | Parameterized download and URDF/MJCF/USD conversion |
 
-Dependencies flow from CLI through runtime composition to environment, learning and data, then to contracts/core. Core math, data parsing, networks and CPU CLI preflight do not import the simulator. Native assets/environment modules load Isaac Lab when needed. Production code never imports tests. Operational diagnostics stay installed because `train --mode check` consumes them; test/benchmark fixtures live in `tests/helpers`.
+Dependencies flow from CLI through runtime composition to environment, learning and data, then to contracts, math and tracking tasks. Task mathematics receive native collision services through explicit injection. Generic math, data parsing, networks and CPU CLI preflight do not import the simulator. Native assets/environment modules load Isaac Lab when needed. Production code never imports tests. Operational diagnostics stay installed because `train --mode check` consumes them; test/benchmark fixtures live in `tests/helpers`.
 
 ModelBasedRunner owns iteration and fractional collection progress. SuperMimicAlgorithm owns models, optimizers, history and update counters. ReplayBuffer owns one ring and its sampler caches. Helpers operate on those owners rather than creating parallel storage or training implementations. See [learning ownership](learning-architecture.md).
 
@@ -44,6 +46,10 @@ RobotSpec/TaskLayout bind state, action, goal and body order once; native steps 
 `Checkpointer.load` is the single historical migration ingress. `learning/utils/migrations.py` converts old controller names/configuration/RNG layouts into a normalized archive with typed RunnerCfg/settings. Training and evaluation reuse that archive. Retired script/config/trainer aliases are not a second runtime API.
 
 Resume restores model/normalizer/optimizer/counters/RNG and refills replay; it does not reproduce saved simulator/replay state bit for bit. Weight initialization starts fresh training state. Robot/task/model/control semantics are compatibility constraints. Asset/data/converter/code digests record provenance; every byte change is not automatically incompatible. Missing historical Newton velocity-limit settings restore false. See [onboarding](robot-onboarding.md) and [velocity policy](newton-velocity-limits.md).
+
+## Runtime services
+
+runtime/workflows.py owns ManagerBased composition and train/check/prepare/evaluate resource lifetimes. runtime/evaluation.py owns shared preflight, complete-trajectory evaluation, reproducible jobs and post-run queues; runtime/experiments.py owns pinned experiment orchestration and release verification. Runtime services do not import CLI modules.
 
 ## Evaluation and evidence
 

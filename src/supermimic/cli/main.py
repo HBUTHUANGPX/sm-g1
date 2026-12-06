@@ -4,9 +4,10 @@ import sys
 from importlib import import_module
 
 COMMANDS = {
-    "train": "train", "evaluate": "evaluate", "eval-job": "evaluation_job",
-    "eval-after-run": "evaluate_after_run", "experiment": "experiment",
-    "profile": "profile", "release": "release", "assets": "assets",
+    "train": ("train", "main"), "evaluate": ("evaluate", "main"),
+    "eval-job": ("evaluate", "job_main"), "eval-after-run": ("evaluate", "after_run_main"),
+    "experiment": ("experiment", "main"), "assets": ("assets", "main"),
+    "profile": ("dev.profile", "main"), "release": ("dev.release", "main"),
 }
 
 
@@ -16,4 +17,5 @@ def main(argv=None):
     for name in COMMANDS:
         commands.add_parser(name, add_help=False, help=f"{name} workflow")
     selected, arguments = parser.parse_known_args(sys.argv[1:] if argv is None else argv)
-    return import_module("supermimic.cli." + COMMANDS[selected.command]).main(arguments)
+    module, entrypoint = COMMANDS[selected.command]
+    return getattr(import_module("supermimic.cli." + module), entrypoint)(arguments)

@@ -81,7 +81,7 @@ def test_reference_and_grouped_controller_signature_are_equivalent():
 
 
 def test_evaluation_input_identity_tracks_actual_normalized_bytes(tmp_path):
-    from supermimic.cli.evaluate import evaluation_input_manifest
+    from supermimic.runtime.evaluation import evaluation_input_manifest
 
     root = tmp_path / "data"
     root.mkdir()
@@ -129,7 +129,7 @@ def test_evaluation_rejects_same_length_input_change_during_child(tmp_path, monk
 
     from test_evaluation_cli import fixture
 
-    from supermimic.cli import evaluate as cli
+    from supermimic.runtime import evaluation as cli
 
     checkpoint, data, out = fixture(tmp_path)
 

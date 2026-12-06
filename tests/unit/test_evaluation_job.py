@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from supermimic.cli import evaluation_job as job
 from supermimic.evaluation.reporting import build_report
+from supermimic.runtime import evaluation as job
 
 ROOT = Path(__file__).resolve().parents[2]
 

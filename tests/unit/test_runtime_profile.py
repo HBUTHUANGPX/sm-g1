@@ -3,7 +3,7 @@ import sys
 
 import pytest
 
-from supermimic.cli.profile import audit, portable_function
+from supermimic.cli.dev.profile import audit, portable_function
 
 
 def test_profile_rejects_unbounded_training_before_creating_outputs(tmp_path):
@@ -33,7 +33,7 @@ def test_profile_cli_help_without_simulator():
 def test_state_cache_validation_is_evaluation_only(tmp_path):
     import pytest
 
-    from supermimic.cli.profile import audit
+    from supermimic.cli.dev.profile import audit
 
     with pytest.raises(ValueError, match="requires evaluation"):
         audit(tmp_path / "missing.pt", tmp_path, tmp_path / "out", target="training", verify_state_cache=True)
@@ -50,7 +50,7 @@ def test_profile_rejects_invalid_measurement_window(tmp_path, warmup):
 def test_training_window_observes_runner_without_replacing_methods():
     from types import SimpleNamespace
 
-    from supermimic.cli.profile import TrainingWindow
+    from supermimic.cli.dev.profile import TrainingWindow
     from supermimic.learning.runners.model_based_runner import ModelBasedRunner
 
     events, timing, now = [], {}, [0.0]
@@ -108,7 +108,7 @@ def test_profile_observers_preserve_real_training_values_gradients_and_rng(tmp_p
     from test_learning_contracts import assert_nested_equal
     from test_training_cycle_parity import make_trainer
 
-    from supermimic.cli.profile import TrainingHealth, TrainingWindow
+    from supermimic.cli.dev.profile import TrainingHealth, TrainingWindow
 
     snapshots = []
     for enabled in (False, True):
@@ -155,7 +155,7 @@ def test_profile_rejects_invalid_execution_before_creating_outputs(tmp_path, kwa
 def test_allocator_snapshot_records_backend_without_inferring_fragmentation(monkeypatch):
     from types import SimpleNamespace
 
-    from supermimic.cli.profile import allocator_snapshot
+    from supermimic.cli.dev.profile import allocator_snapshot
 
     monkeypatch.setenv("PYTORCH_ALLOC_CONF", "backend:cudaMallocAsync")
     monkeypatch.setenv("PYTORCH_CUDA_ALLOC_CONF", "unreviewed:value")
@@ -178,7 +178,7 @@ def test_allocator_snapshot_records_backend_without_inferring_fragmentation(monk
 def test_training_health_observer_rejects_invalid_values(bad):
     import torch
 
-    from supermimic.cli.profile import TrainingHealth
+    from supermimic.cli.dev.profile import TrainingHealth
 
     result = {}
     observer = TrainingHealth(result)
@@ -199,8 +199,8 @@ def test_bounded_evaluation_publishes_partial_counts_on_failure(monkeypatch, tmp
 
     import torch
 
-    from supermimic.cli import train as train_cli
-    from supermimic.cli.profile import EvaluationWindow
+    from supermimic.cli.dev.profile import EvaluationWindow
+    from supermimic.runtime import workflows as train_cli
     from supermimic.tasks.tracking.configuration import DEFAULT_MDP_CFG
 
     env = SimpleNamespace(ep_step=torch.tensor([0, 0]))

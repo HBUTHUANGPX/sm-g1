@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from test_evaluation_cli import fixture
 
-from supermimic.cli import evaluate as cli
+from supermimic.runtime import evaluation as cli
 
 
 def clean_rows():

@@ -67,20 +67,20 @@ A separate attempt used depth-batched FK at the same full training shape: 2560 e
 
 This attempt is a failed performance validation at the required training shape. The repeated reference-FK run also showed almost the same device-memory occupancy and subsequently completed slowly. Consequently, the memory/performance issue cannot be attributed specifically to batched FK. These observations are consistent with memory pressure but do not prove host-memory spill, an out-of-memory exception or a particular allocator mechanism. No completed timing or peak-Torch-allocation result is available for it. Batched FK must not become the training default on the strength of a smaller CPU or forward-only benchmark. Actor FK handles 131072 imagined states and participates in backward; verification must include peak memory and the complete actor update.
 
-## Remaining audit targets
+## Historical audit topics with current source locations
 
-Source paths below are relative to `mimic_baseline/source/mimic_baseline/mimic_baseline/tasks/supermimic/`.
+The measurements above belong to their recorded historical revisions. The table maps those audit topics to current paths relative to `src/supermimic/`; it is not an active optimization plan. Grouped actuators are now the only production path, with delay/RNG coverage in the current acceptance gates.
 
 | Priority | Target and source | Safe next verification |
 | --- | --- | --- |
-| High | Actuator grouping: `robots/g1/asset.py`, `envs/evaluation_actuators.py` | Check delay draws and RNG order, reset histories, joint ordering, gains, limits and full-training outputs before enabling outside a benchmark. |
-| High | Actor memory and FK: `learning/policy_update.py`, `core/kinematics.py`, `robots/g1/kinematics.py` | Measure full forward/backward peak memory. Require pose, velocity and gradient parity. Recovery already shares FK across reward, hazard and critic inputs. |
-| High | Gradient-clipping synchronization: `learning/trainer.py::_clip_gradient_norm` | Device timeline around norm, finite check and backward; preserve error detection and global clipping budget. |
+| High | Actuator grouping: `robots/g1/asset.py`, `envs/actuators/grouped_actuators.py` | Retain delay/RNG order, partial-reset histories, joint ordering, gains and limits regression coverage for the production grouped path. |
+| High | Actor memory and FK: `learning/algorithms/supermimic.py`, `math/kinematics.py`, `robots/g1/kinematics.py` | Measure full forward/backward peak memory. Require pose, velocity and gradient parity. Recovery already shares FK across reward, hazard and critic inputs. |
+| High | Gradient-clipping synchronization: `learning/algorithms/supermimic.py::_clip_gradient_norm` | Device timeline around norm, finite check and backward; preserve error detection and global clipping budget. |
 | Medium | Reset compaction: `envs/mdp/commands.py::record_step` | Identify which of the 36 nonzero calls can reuse existing reset IDs without changing ordering, reset populations or RNG. |
-| Medium | Replay sampling: `learning/replay.py::_weighted_logical` | Separate cache hits and invalidations. The full candidate CDF is already cached across repeated minibatches; preserve sampled indices, weights and floating-point CDF behavior. |
-| Medium | Logging diagnostics: `learning/trainer.py::_log`, `learning/world_model_update.py::world_model_diagnostics` | Label the additional 2048-window, up-to-32-step diagnostic rollout separately. It samples replay and consumes RNG, so changing log cadence is not an exact-parity optimization. |
-| Lower until measured | State/reference reuse: `envs/mdp/commands.py::canonical_state`, `envs/manager_based.py`, `learning/collection.py` | Cache only within a verified simulation-state epoch, invalidating on step/reset. Preserve transition ownership. Existing post-state/FK caches must not be duplicated. |
-| Lower until measured | Checkpoint I/O and cache release: `learning/checkpoint.py`, `runtime/safety.py` | Measure separately; retain checkpoint cadence and memory settings. The latest-checkpoint alias already avoids duplicate serialization. |
+| Medium | Replay sampling: `learning/storage/sampling.py::weighted_logical` | Separate cache hits and invalidations. The full candidate CDF is already cached across repeated minibatches; preserve sampled indices, weights and floating-point CDF behavior. |
+| Medium | Logging diagnostics: `learning/utils/logger.py`, `learning/algorithms/supermimic.py::world_model_diagnostics` | Label the additional 2048-window, up-to-32-step diagnostic rollout separately. It samples replay and consumes RNG, so changing log cadence is not an exact-parity optimization. |
+| Lower until measured | State/reference reuse: `envs/mdp/commands.py::canonical_state`, `envs/core/manager_based.py`, `learning/algorithms/supermimic.py` | Cache only within a verified simulation-state epoch, invalidating on step/reset. Preserve transition ownership. Existing post-state/FK caches must not be duplicated. |
+| Lower until measured | Checkpoint I/O and cache release: `learning/utils/checkpoint.py`, `runtime/safety.py` | Measure separately; retain checkpoint cadence and memory settings. The latest-checkpoint alias already avoids duplicate serialization. |
 
 Do not reduce batch sizes, horizon, replay capacity, model updates, collision checks, recovery resets or protection/termination logic as an undocumented performance fix. Many other nonzero sites belong to perception or generated-motion branches and are inactive in this run.
 
