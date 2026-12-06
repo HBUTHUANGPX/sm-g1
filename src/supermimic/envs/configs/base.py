@@ -19,15 +19,12 @@ from isaaclab.managers import (
 from isaaclab.scene import InteractiveSceneCfg
 from isaaclab.utils.configclass import configclass
 from isaaclab.utils.noise import UniformNoiseCfg
+from isaaclab_physx.physics import PhysxCfg
 
-from supermimic.envs.core.simulation import GROUND_PLANE_USD, make_sim
 from supermimic.envs.mdp.commands import SuperMimicMotionCommandCfg
-from supermimic.learning.modules.perception import (
-    HEIGHT_SCAN_RESOLUTION,
-    HEIGHT_SCAN_SIZE,
-)
+from supermimic.learning.config.perception import DEFAULT_SENSOR_CFG
 from supermimic.robots.registry import get_robot
-from supermimic.tasks.tracking.configuration import DEFAULT_MDP_CFG
+from supermimic.tasks.tracking.configuration import DEFAULT_MDP_CFG, DEFAULT_TIMING_CFG
 
 MDP_MODULE = "supermimic.envs.mdp"
 
@@ -180,7 +177,6 @@ class SuperMimicSceneCfg(InteractiveSceneCfg):
     ground = AssetBaseCfg(
         prim_path="/World/ground",
         spawn=sim_utils.GroundPlaneCfg(
-            usd_path=GROUND_PLANE_USD,
             physics_material=sim_utils.PhysxRigidBodyMaterialCfg(
                 static_friction=DEFAULT_MDP_CFG.domain_randomization.friction[0],
                 dynamic_friction=DEFAULT_MDP_CFG.domain_randomization.friction[0],
@@ -200,15 +196,15 @@ class SuperMimicSceneCfg(InteractiveSceneCfg):
     )
 
     def bind_ground_friction(self, ranges, *, eval_mode):
-        if not eval_mode:
-            material = self.ground.spawn.physics_material
-            material.static_friction = ranges.friction[0]
-            material.dynamic_friction = ranges.friction[0]
+        material = self.ground.spawn.physics_material
+        friction = ranges.evaluation.ground_friction if eval_mode else ranges.friction[0]
+        material.static_friction = friction
+        material.dynamic_friction = friction
 
 
 @configclass
 class SuperMimicEnvCfg(ManagerBasedRLEnvCfg):
-    sim = make_sim("cuda:0")
+    sim = sim_utils.SimulationCfg(dt=DEFAULT_TIMING_CFG.physics_dt, device="cuda:0", physics=PhysxCfg())
     decimation: int = DEFAULT_MDP_CFG.timing.decimation
     scene: SuperMimicSceneCfg = SuperMimicSceneCfg()
     observations: SuperMimicObservationsCfg = SuperMimicObservationsCfg()
@@ -232,8 +228,8 @@ class SuperMimicEnvCfg(ManagerBasedRLEnvCfg):
     raycast_backend: Literal["warp", "ovrtx"] = "warp"
     height_raycast_backend: Literal["warp", "ovrtx"] | None = None
     height_scan_frame: str = "yaw"
-    height_scan_size: tuple[float, float] = HEIGHT_SCAN_SIZE
-    height_scan_resolution: float = HEIGHT_SCAN_RESOLUTION
+    height_scan_size: tuple[float, float] = DEFAULT_SENSOR_CFG.height_scan_size
+    height_scan_resolution: float = DEFAULT_SENSOR_CFG.height_scan_resolution
     robot_name: str = "synthetic"
     goal_joint_names: tuple[str, ...] | None = None
     tracked_body_names: tuple[str, ...] | None = None

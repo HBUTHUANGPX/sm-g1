@@ -44,7 +44,7 @@ def test_experiment_gate_and_complete_clip_set(tmp_path, monkeypatch, failure, r
         "files": {"train.py": hashlib.sha256(tracked.read_bytes()).hexdigest()},
     }
     (source / "release-manifest.json").write_text(json.dumps(manifest))
-    monkeypatch.setattr(runner, "PROJECT_ROOT", source)
+    monkeypatch.setattr(runner, "project_root", lambda: source)
     resume_args = {}
     if resume:
         checkpoint = tmp_path / "model_1.pt"
@@ -130,7 +130,7 @@ def test_source_revision_mismatch_is_rejected(tmp_path, monkeypatch):
     (tmp_path / "release-manifest.json").write_text(
         json.dumps({"source_revision": "1" * 40, "files": {"file": "digest"}})
     )
-    monkeypatch.setattr(runner, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(runner, "project_root", lambda: tmp_path)
     with pytest.raises(ValueError, match="revision mismatch"):
         runner.verify_source("0" * 40)
 

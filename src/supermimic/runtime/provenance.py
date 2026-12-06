@@ -6,6 +6,8 @@ from pathlib import Path
 
 import numpy as np
 
+from supermimic.tasks.tracking.configuration import DEFAULT_TIMING_CFG
+
 
 def input_provenance(motion, urdf, usd):
     """Content identity is evidence, separate from checkpoint compatibility."""
@@ -27,7 +29,7 @@ def input_provenance(motion, urdf, usd):
                 "normalized_fps": 50,
                 "original_frames": int(motion.original_clip_len[i]),
                 "training_frames": int(motion.clip_len[i]),
-                "original_endpoint_seconds": (int(motion.original_clip_len[i]) - 1) * 0.02,
+                "original_endpoint_seconds": (int(motion.original_clip_len[i]) - 1) * DEFAULT_TIMING_CFG.control_dt,
                 "joint_names": data["joint_names"].tolist(),
                 "body_names": data["body_names"].tolist(),
                 "quaternion_order": str(data["quaternion_order"])

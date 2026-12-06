@@ -15,11 +15,9 @@ from supermimic.robots.registry import get_robot
 from supermimic.runtime.paths import project_root, training_command
 from supermimic.runtime.preparation import validate_prepared_inputs
 
-PROJECT_ROOT = None
-
 
 def verify_source(source_revision):
-    source_root = PROJECT_ROOT or project_root()
+    source_root = project_root()
     manifest = json.loads((source_root / "release-manifest.json").read_text(encoding="utf-8"))
     if manifest["source_revision"] != source_revision or not manifest["files"]:
         raise ValueError("Deployment manifest revision mismatch")

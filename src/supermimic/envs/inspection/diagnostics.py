@@ -5,8 +5,8 @@ import torch
 from supermimic.envs.core.managers import SuperMimicTerminationManager
 from supermimic.envs.mdp import observations as native_obs
 from supermimic.math.rotations import quat_to_mat
+from supermimic.tasks.tracking.configuration import DEFAULT_TIMING_CFG
 from supermimic.tasks.tracking.mdp import flatten_state, unflatten_state
-from supermimic.tasks.tracking.recovery import PROTECTION_STEPS
 
 
 @torch.no_grad()
@@ -86,7 +86,7 @@ def check_environment(env):
         tr = env.step(torch.zeros(env.N, managed.mdp.layout.action_dim, device=env.device))
         if manager is not None:
             actual_control_dt = manager._sim_time - time_before
-            assert abs(actual_control_dt - 0.02) < 1e-8, actual_control_dt
+            assert abs(actual_control_dt - DEFAULT_TIMING_CFG.control_dt) < 1e-8, actual_control_dt
         assert torch.isfinite(tr["s1"]).all()
         ref = env.reference.sample(tr["ref_id"], tr["ref_phase"] + 1, bodies=True)
         analytic = managed.mdp.reward(unflatten_state(tr["s1"], layout=managed.mdp.layout), ref, tr["a"], tr["a_prev"])
@@ -226,7 +226,7 @@ def check_recovery_environment(env, *, require_self_contacts=False, expected_arm
             )
             cfg.params = {}
         managed.recovery_role.fill_(True)
-        managed.episode_length_buf.fill_(PROTECTION_STEPS)
+        managed.episode_length_buf.fill_(managed.mdp.mdp_cfg.recovery.protection_steps(managed.mdp.mdp_cfg.timing))
         assert not manager.compute().any(), "Protected pre-step age 199 terminated"
         for cfg in manager._term_cfgs:
             if cfg.time_out:
@@ -234,13 +234,13 @@ def check_recovery_environment(env, *, require_self_contacts=False, expected_arm
                 cfg.func = lambda e: torch.ones(e.num_envs, device=e.device, dtype=torch.bool)
                 assert manager.compute().all(), "Protection masked a truncation"
                 cfg.func = func
-        managed.episode_length_buf.fill_(PROTECTION_STEPS + 1)
+        managed.episode_length_buf.fill_(managed.mdp.mdp_cfg.recovery.protection_steps(managed.mdp.mdp_cfg.timing) + 1)
         accepted = torch.zeros(4, device=env.device)
         for _ in range(200):
             manager.compute()
             accepted += manager.accepted_tracking.sum(0)
         rates = accepted / (200 * env.N)
-        torch.testing.assert_close(rates, rates.new_tensor([0.02 / 3, 0.02 / 3, 0.04, 0.04]), atol=0.006, rtol=0)
+        torch.testing.assert_close(rates, rates.new_tensor([DEFAULT_TIMING_CFG.control_dt / 3, DEFAULT_TIMING_CFG.control_dt / 3, 0.04, 0.04]), atol=0.006, rtol=0)
         managed.cfg.eval_mode = True
         managed.episode_length_buf.fill_(1)
         assert manager.compute().all(), "Evaluation must use raw deterministic failures"
@@ -290,7 +290,7 @@ def check_recovery_environment(env, *, require_self_contacts=False, expected_arm
         assert self_contacts > 0, "No robot-to-robot contact observed"
     elapsed = manager_newton._sim_time - start_time if manager_newton is not None else None
     if elapsed is not None:
-        assert abs(elapsed - 205 * 0.02) < 1e-6, elapsed
+        assert abs(elapsed - 205 * DEFAULT_TIMING_CFG.control_dt) < 1e-6, elapsed
     return {
         "backend": managed.cfg.backend,
         "num_envs": env.N,

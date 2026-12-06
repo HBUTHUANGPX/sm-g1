@@ -15,10 +15,7 @@ import torch
 
 from supermimic.contracts.layouts import TaskLayout
 from supermimic.learning.config.algorithm import ReplayCfg
-from supermimic.learning.modules.perception import (
-    DEPTH_SHAPE,
-    HEIGHT_SCAN_DIM,
-)
+from supermimic.learning.config.perception import DEFAULT_SENSOR_CFG
 from supermimic.learning.storage import indexing, sampling
 from supermimic.learning.storage.schema import (
     PERCEPTION_FIELDS,
@@ -43,7 +40,7 @@ class ReplayBuffer:
         camera_capacity: int = 6,
         distributed: bool = False,
         recovery_enabled: bool = False,
-        scan_dim: int = HEIGHT_SCAN_DIM,
+        scan_dim: int = DEFAULT_SENSOR_CFG.height_scan_dim,
         reference: object | None = None,
         pmg_fraction: float = 0.0,
         layout: TaskLayout,
@@ -130,7 +127,7 @@ class ReplayBuffer:
             if name not in self.data:
                 self.data[name] = torch.empty((self.T, self.N, *tail), device=self.device, dtype=dtype)
         if self.perception and "depth" not in self.data:
-            self.data["depth"] = torch.empty((self.T, self.N, *DEPTH_SHAPE), device=self.device, dtype=torch.float16)
+            self.data["depth"] = torch.empty((self.T, self.N, *DEFAULT_SENSOR_CFG.depth_shape), device=self.device, dtype=torch.float16)
         self._fields = tuple(self.data)
         self._schema_checked = False
         self._sampling_cache.clear()

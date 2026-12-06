@@ -8,6 +8,7 @@ from supermimic.data.motion import MotionLib
 @pytest.mark.parametrize("actions", [27, 29])
 def test_legacy_motion_goal_interfaces_follow_active_joints(actions):
     motion = MotionLib.__new__(MotionLib)
+    motion.goal_joint_vel_scale = 0.1
     motion.layout = TaskLayout(29, tuple(range(actions)), 14)
     motion.goal_selector = joint_selector(motion.layout.goal_indices, "cpu")
     motion.clip_end = torch.tensor([3])

@@ -8,14 +8,9 @@ import torch
 from torch import nn
 
 from supermimic.contracts.layouts import TaskLayout
+from supermimic.learning.config.perception import DEFAULT_SENSOR_CFG
 from supermimic.learning.modules.critic import Critic
-from supermimic.learning.modules.perception.encoders import (
-    DEPTH_CLIP_M,
-    HEIGHT_SCAN_DIM,
-    LATENT_DIM,
-    DepthEncoder,
-    HeightEncoder,
-)
+from supermimic.learning.modules.perception.encoders import DepthEncoder, HeightEncoder
 from supermimic.learning.modules.policy import Policy
 from supermimic.learning.modules.world_model import WorldModel
 from supermimic.learning.networks.mlp import MLP
@@ -34,7 +29,7 @@ class DepthPolicy(Policy):
         hist: int = 10,
         z_dim: int = 32,
         hidden: Sequence[int] = (2048, 1024, 512, 256),
-        perception_dim: int = LATENT_DIM,
+        perception_dim: int = DEFAULT_SENSOR_CFG.latent_dim,
         *,
         actor_relative_orientation: bool = False,
         layout: TaskLayout,
@@ -49,7 +44,7 @@ class DepthPolicy(Policy):
             actor_relative_orientation=actor_relative_orientation,
             layout=layout,
         )
-        self.depth_encoder = DepthEncoder(self.perception_dim, clip_m=DEPTH_CLIP_M)
+        self.depth_encoder = DepthEncoder(self.perception_dim, clip_m=DEFAULT_SENSOR_CFG.depth_clip_m)
 
     def encode_perception(self, depth: torch.Tensor, valid: torch.Tensor | None = None) -> torch.Tensor:
         return self.depth_encoder(depth, valid)
@@ -72,11 +67,11 @@ class HeightCritic(Critic):
         base_in_dim: int,
         *,
         world_frame: bool = False,
-        scan_dim: int = HEIGHT_SCAN_DIM,
+        scan_dim: int = DEFAULT_SENSOR_CFG.height_scan_dim,
     ):
         if base_in_dim <= 0:
             raise ValueError(f"base_in_dim must be positive, got {base_in_dim}")
-        super().__init__(base_in_dim + LATENT_DIM)
+        super().__init__(base_in_dim + DEFAULT_SENSOR_CFG.latent_dim)
         self.base_in_dim = int(base_in_dim)
         self.scan_dim = scan_dim
         self.world_frame = bool(world_frame)
@@ -122,8 +117,8 @@ class RecurrentWorldModel(WorldModel):
         self._heading = recovery_yaw_mat if recovery_enabled else yaw_mat
         # Keep inherited targets/state_error strictly physical-only.
         self.latent_dim = 0
-        self.feature_dim = 2 * LATENT_DIM
-        self.driver_dim = LATENT_DIM
+        self.feature_dim = 2 * DEFAULT_SENSOR_CFG.latent_dim
+        self.driver_dim = DEFAULT_SENSOR_CFG.latent_dim
         self.in_dim = layout.invariant_dim + 2 * layout.action_dim + layout.xi_dim + self.feature_dim
         self.out_dim = self.layout.state_dim + self.driver_dim
         self.net = MLP(

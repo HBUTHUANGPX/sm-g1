@@ -13,12 +13,8 @@ import yaml
 from supermimic.assets import ASSET_DIR
 from supermimic.contracts.layouts import TaskLayout, joint_selector
 from supermimic.contracts.robot import named_indices
-from supermimic.data.reference import GOAL_JOINT_VEL_SCALE
 from supermimic.math.kinematics import URDFKinematics
 from supermimic.math.rotations import mat_to_6d, quat_to_mat, yaw_mat
-
-BIN_FRAMES = 25
-FK_CHUNK_FRAMES = 65536
 
 
 class MotionParser:
@@ -126,9 +122,17 @@ class MotionLib:
         paths: Sequence[str | Path],
         kin: URDFKinematics,
         device: str | torch.device,
+        *, bin_frames: int = 25, fk_chunk_frames: int = 65536, goal_joint_vel_scale: float = 0.1,
     ) -> None:
         if not paths:
             raise ValueError("At least one motion NPZ is required.")
+        if isinstance(bin_frames, bool) or not isinstance(bin_frames, int) or bin_frames < 1:
+            raise ValueError("bin_frames must be a positive integer")
+        if isinstance(fk_chunk_frames, bool) or not isinstance(fk_chunk_frames, int) or fk_chunk_frames < 1:
+            raise ValueError("fk_chunk_frames must be a positive integer")
+        self.bin_frames = bin_frames
+        self.fk_chunk_frames = fk_chunk_frames
+        self.goal_joint_vel_scale = goal_joint_vel_scale
         self.device = torch.device(device)
         self.kin = kin
         self.layout = TaskLayout.from_kinematics(kin)
@@ -246,7 +250,7 @@ class MotionLib:
             root_w_parts.append(np.ascontiguousarray(body_ang_vel[:, root_index]))
 
         self.original_clip_len = torch.tensor(lengths, dtype=torch.long, device=self.device)
-        padded_lengths = [((length - 2) // BIN_FRAMES + 1) * BIN_FRAMES + 1 for length in lengths]
+        padded_lengths = [((length - 2) // self.bin_frames + 1) * self.bin_frames + 1 for length in lengths]
         self.clip_len = torch.tensor(padded_lengths, dtype=torch.long, device=self.device)
         self.clip_start = torch.cat(
             (
@@ -307,8 +311,8 @@ class MotionLib:
         load_kin.q_hi = self.kin.q_hi.double()
         body_parts: list[list[torch.Tensor]] = [[], [], [], []]
         with torch.no_grad():
-            for start in range(0, self.num_frames, FK_CHUNK_FRAMES):
-                end = min(start + FK_CHUNK_FRAMES, self.num_frames)
+            for start in range(0, self.num_frames, self.fk_chunk_frames):
+                end = min(start + self.fk_chunk_frames, self.num_frames)
                 body = load_kin.forward(
                     self.root_p[start:end].double(),
                     load_root_R[start:end],
@@ -369,22 +373,22 @@ class MotionLib:
             raise ValueError(f"Motion file {path} does not match robot {robot_name}.")
 
     def _build_bins(self) -> None:
-        bin_counts = (self.clip_len - 1) // BIN_FRAMES
+        bin_counts = (self.clip_len - 1) // self.bin_frames
         bin_offsets = bin_counts.cumsum(0) - bin_counts
-        self.num_bins = (self.num_frames - self.clip_len.numel()) // BIN_FRAMES
+        self.num_bins = (self.num_frames - self.clip_len.numel()) // self.bin_frames
         self.bin_clip = torch.repeat_interleave(
             torch.arange(self.clip_len.numel(), device=self.device),
             bin_counts,
             output_size=self.num_bins,
         )
-        self.bin_start = self.clip_start[self.bin_clip] + BIN_FRAMES * (
+        self.bin_start = self.clip_start[self.bin_clip] + self.bin_frames * (
             torch.arange(self.num_bins, device=self.device) - bin_offsets[self.bin_clip]
         )
         local_frame = torch.arange(self.num_frames, device=self.device) - self.clip_start[self.clip_id]
         # A clip's final state has no outgoing transition and belongs to its
         # last bin for lookup purposes; it is never a valid sampled start.
         self.frame_bin = bin_offsets[self.clip_id] + torch.minimum(
-            local_frame // BIN_FRAMES, bin_counts[self.clip_id] - 1
+            local_frame // self.bin_frames, bin_counts[self.clip_id] - 1
         )
 
     def ref_state(
@@ -423,7 +427,7 @@ class MotionLib:
                 self.root_v_local[future],
                 self.root_w_local[future],
                 self.q[future][..., self.goal_selector],
-                self.qd[future][..., self.goal_selector] * GOAL_JOINT_VEL_SCALE,
+                self.qd[future][..., self.goal_selector] * self.goal_joint_vel_scale,
             ),
             dim=-1,
         )
@@ -440,7 +444,7 @@ class MotionLib:
         features = torch.cat(
             (
                 self.q[future][..., self.goal_selector],
-                self.qd[future][..., self.goal_selector] * GOAL_JOINT_VEL_SCALE,
+                self.qd[future][..., self.goal_selector] * self.goal_joint_vel_scale,
                 mat_to_6d(relative_rotation),
             ),
             dim=-1,
@@ -448,4 +452,4 @@ class MotionLib:
         return features.reshape(f.shape + (self.layout.goal_width("state_relative") * K,))
 
 
-__all__ = ["BIN_FRAMES", "MotionLib", "MotionParser"]
+__all__ = ["MotionLib", "MotionParser"]

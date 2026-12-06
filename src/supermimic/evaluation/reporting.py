@@ -25,7 +25,7 @@ def motion_category(name: str) -> str:
     return token[0].lower() or "uncategorized"
 
 
-def _write_per_clip_csv(path: Path, records: list[dict[str, Any]]) -> None:
+def write_per_clip_csv(path: Path, records: list[dict[str, Any]]) -> None:
     columns = [
         "suite",
         "name",
@@ -57,7 +57,7 @@ def _write_per_clip_csv(path: Path, records: list[dict[str, Any]]) -> None:
             writer.writerow({key: record.get(key) for key in columns})
 
 
-def _write_category_csv(path: Path, grouped: dict[str, dict[str, Any]]) -> None:
+def write_category_csv(path: Path, grouped: dict[str, dict[str, Any]]) -> None:
     columns = [
         "suite",
         "category",
@@ -105,8 +105,8 @@ def write_results(
         "clips": records,
     }
     (output / "perclip.json").write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
-    _write_per_clip_csv(output / "perclip.csv", records)
-    _write_category_csv(output / "by_category.csv", grouped)
+    write_per_clip_csv(output / "perclip.csv", records)
+    write_category_csv(output / "by_category.csv", grouped)
     return grouped
 
 

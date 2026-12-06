@@ -9,8 +9,6 @@ import torch
 
 from supermimic.math.rotations import mat_to_6d, yaw_mat
 
-GOAL_JOINT_VEL_SCALE = 0.1
-
 
 @dataclass
 class ReferenceState:
@@ -61,6 +59,7 @@ class ReferenceBatch:
     source_frame: torch.Tensor | None = None
     scene_id: torch.Tensor | None = None
     goal_indices: tuple[int, ...] | None = None
+    goal_joint_vel_scale: float = 0.1
 
     def goal(self, mode: str = "reference", rotation: torch.Tensor | None = None) -> torch.Tensor:
         if self.future is None:
@@ -76,7 +75,7 @@ class ReferenceBatch:
                     future.w_local,
                     future.q[..., self.goal_indices if self.goal_indices is not None else slice(None, self.action_dim)],
                     future.qd[..., self.goal_indices if self.goal_indices is not None else slice(None, self.action_dim)]
-                    * GOAL_JOINT_VEL_SCALE,
+                    * self.goal_joint_vel_scale,
                 ),
                 dim=-1,
             )
@@ -88,7 +87,7 @@ class ReferenceBatch:
                 (
                     future.q[..., self.goal_indices if self.goal_indices is not None else slice(None, self.action_dim)],
                     future.qd[..., self.goal_indices if self.goal_indices is not None else slice(None, self.action_dim)]
-                    * GOAL_JOINT_VEL_SCALE,
+                    * self.goal_joint_vel_scale,
                     mat_to_6d(relative_rotation),
                 ),
                 dim=-1,
@@ -152,6 +151,7 @@ class StaticReference:
         return ReferenceBatch(
             action_dim=self.catalog.layout.action_dim,
             goal_indices=self.catalog.goal_selector,
+            goal_joint_vel_scale=getattr(self.catalog, "goal_joint_vel_scale", 0.1),
             now=now,
             future=future,
             valid=(offsets >= 0) & (offsets < last),
@@ -208,6 +208,7 @@ class FixedReference:
         return ReferenceBatch(
             action_dim=self.catalog.layout.action_dim,
             goal_indices=self.catalog.goal_selector,
+            goal_joint_vel_scale=getattr(self.catalog, "goal_joint_vel_scale", 0.1),
             now=now,
             future=future,
             valid=torch.ones_like(offsets, dtype=torch.bool),

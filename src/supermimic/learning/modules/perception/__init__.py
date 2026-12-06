@@ -6,17 +6,6 @@ the core policy, critic, world-model and algorithm packages.
 """
 
 from supermimic.learning.modules.perception.encoders import (
-    CLEAN_DEPTH_CLIP_M,
-    DEPTH_CHANNELS,
-    DEPTH_CLIP_M,
-    DEPTH_SHAPE,
-    HEIGHT_SCAN_CLIP_M,
-    HEIGHT_SCAN_DIM,
-    HEIGHT_SCAN_RESOLUTION,
-    HEIGHT_SCAN_SHAPE,
-    HEIGHT_SCAN_SIZE,
-    INVALID_DEPTH,
-    LATENT_DIM,
     DepthDecoder,
     DepthEncoder,
     HeightEncoder,
@@ -30,17 +19,6 @@ from supermimic.learning.modules.perception.encoders import (
 from supermimic.learning.modules.perception.losses import cap_decoder_physics_gradients
 
 __all__ = [
-    "CLEAN_DEPTH_CLIP_M",
-    "DEPTH_CHANNELS",
-    "DEPTH_CLIP_M",
-    "DEPTH_SHAPE",
-    "HEIGHT_SCAN_CLIP_M",
-    "HEIGHT_SCAN_DIM",
-    "HEIGHT_SCAN_RESOLUTION",
-    "HEIGHT_SCAN_SHAPE",
-    "HEIGHT_SCAN_SIZE",
-    "INVALID_DEPTH",
-    "LATENT_DIM",
     "DepthDecoder",
     "DepthEncoder",
     "HeightEncoder",

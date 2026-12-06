@@ -8,8 +8,29 @@ half turn.
 
 from __future__ import annotations
 
+import math
+
 import torch
 import torch.nn.functional as F
+
+IDENTITY_6D = torch.tensor([1.0, 0.0, 0.0, 1.0, 0.0, 0.0])
+
+
+def rpy_to_mat(rpy: tuple[float, float, float]) -> torch.Tensor:
+    """URDF fixed-axis roll-pitch-yaw, ``Rz(yaw) Ry(pitch) Rx(roll)``."""
+    roll, pitch, yaw = rpy
+    cr, sr = math.cos(roll), math.sin(roll)
+    cp, sp = math.cos(pitch), math.sin(pitch)
+    cy, sy = math.cos(yaw), math.sin(yaw)
+    return torch.tensor(
+        (
+            (cy * cp, cy * sp * sr - sy * cr, cy * sp * cr + sy * sr),
+            (sy * cp, sy * sp * sr + cy * cr, sy * sp * cr - cy * sr),
+            (-sp, cp * sr, cp * cr),
+        ),
+        dtype=torch.float32,
+    )
+
 
 
 def quat_to_mat(q: torch.Tensor) -> torch.Tensor:
@@ -237,6 +258,8 @@ def quat_slerp(
 
 
 __all__ = [
+    "IDENTITY_6D",
+    "rpy_to_mat",
     "axis_angle_to_mat",
     "mat_to_6d",
     "mat_to_quat",

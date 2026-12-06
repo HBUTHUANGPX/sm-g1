@@ -13,6 +13,7 @@ from typing import Any
 
 from supermimic.contracts.execution import robot_contract
 from supermimic.contracts.layouts import TaskLayout
+from supermimic.learning.config.perception import DEFAULT_SENSOR_CFG
 from supermimic.learning.config.runner import (
     RunnerCfg,
     config_group,
@@ -20,11 +21,7 @@ from supermimic.learning.config.runner import (
     update_learning,
     validate_learning,
 )
-from supermimic.learning.modules.perception import (
-    HEIGHT_SCAN_RESOLUTION,
-    HEIGHT_SCAN_SIZE,
-    height_scan_shape,
-)
+from supermimic.learning.modules.perception import height_scan_shape
 from supermimic.robots.registry import get_robot
 
 
@@ -85,8 +82,8 @@ class _HistoricalSettings:
     perception_latent_dim: int = 64
     # Missing checkpoint fields retain the original yaw-aligned encoder width.
     height_scan_frame: str = "yaw"
-    height_scan_size: tuple[float, float] = HEIGHT_SCAN_SIZE
-    height_scan_resolution: float = HEIGHT_SCAN_RESOLUTION
+    height_scan_size: tuple[float, float] = DEFAULT_SENSOR_CFG.height_scan_size
+    height_scan_resolution: float = DEFAULT_SENSOR_CFG.height_scan_resolution
     # Clean recurrent ablations; depth weight applies after the 8 m normalization.
     perception_height_weight: float = 1.0
     perception_depth_weight: float = 1.0
@@ -152,7 +149,7 @@ class _HistoricalSettings:
             raise ValueError("config.actor_recompute must be none, policy, or full")
         height_scan_shape(self.height_scan_size, self.height_scan_resolution)
         if (
-            tuple(self.height_scan_size) != HEIGHT_SCAN_SIZE or self.height_scan_resolution != HEIGHT_SCAN_RESOLUTION
+            tuple(self.height_scan_size) != DEFAULT_SENSOR_CFG.height_scan_size or self.height_scan_resolution != DEFAULT_SENSOR_CFG.height_scan_resolution
         ) and not (self.perception and self.perception_arch == "recurrent"):
             raise ValueError("nondefault height_scan geometry requires recurrent perception")
         positive = (

@@ -328,7 +328,7 @@ def source_identity(root):
             if not path.is_relative_to(root.resolve()) or sha256(path) != digest:
                 raise ValueError(f"Release file mismatch: {name}")
         # Every executed project Python file must belong to the verified release.
-        for directory in (root / "src", root / "scripts", root / "mimic_baseline"):
+        for directory in (root / "src",):
             for path in directory.rglob("*.py"):
                 if path.relative_to(root).as_posix() not in files:
                     raise ValueError("Unmanifested Python source in release")
