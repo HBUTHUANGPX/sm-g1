@@ -2,6 +2,8 @@
 
 A multi-robot motion-tracking framework on the original Isaac Lab ManagerBased environment. Robot descriptions and task presets share one ModelBasedRunner, SuperMimicAlgorithm, ReplayBuffer, analytic FK and evaluation pipeline. Robots train separate policies; heterogeneous batches and cross-robot shared policies are outside scope.
 
+Gymnasium exposes one parameterized task, `SuperMimic-Tracking-v0`; robot and task configuration select the implementation.
+
 The active package is `src/supermimic/`. G1 uses 29 actions and the 40 G1-retargeted LAFAN1 clips. The public five-joint synthetic example exercises different state/action/data/simulator orders through real Newton training and evaluation. Private RX-P2 asset/control diagnostics exist, but matching real motions are unavailable; real RX-P2 training and tracking evaluation are unverified.
 
 ## Install and prepare

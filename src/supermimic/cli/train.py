@@ -11,6 +11,8 @@ from contextlib import contextmanager, nullcontext
 from functools import partial
 from pathlib import Path
 
+import gymnasium as gym
+
 from supermimic.learning.utils.checkpoint import Checkpointer
 
 
@@ -152,7 +154,6 @@ def main(
     from supermimic.data.motion import MotionLib
     from supermimic.envs.configs.tracking import TrackingEnvCfg
     from supermimic.envs.manager_based import (
-        SuperMimicRLEnv,
         SuperMimicTrainingEnv,
     )
 
@@ -210,10 +211,7 @@ def main(
         env_cfg.episode_length_s = 0.04
         env_cfg.reset_noise = False
     with launch_simulation(env_cfg.sim, {"viz": "none", "device": runner.device}):
-        from supermimic.envs.evaluation import TrackingEvaluationEnv
-
-        env_type = TrackingEvaluationEnv if execution.mode == "evaluate" else SuperMimicRLEnv
-        managed = env_type(cfg=env_cfg, motion=motion, mdp=mdp)
+        managed = gym.make("SuperMimic-Tracking-v0", cfg=env_cfg, motion=motion, mdp=mdp).unwrapped
         with training_environment(managed, SuperMimicTrainingEnv) as env:
             env.reset()
             if execution.mode == "check":
