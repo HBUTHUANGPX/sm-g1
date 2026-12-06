@@ -50,7 +50,27 @@ class ObsNoiseCfg:
 
 
 @dataclass(frozen=True)
+class ResetNoiseCfg:
+    pos_xy: float = 0.05
+    pos_z: float = 0.01
+    rot: tuple[float, float, float] = (0.1, 0.1, 0.2)
+    vel_xy: float = 0.5
+    vel_z: float = 0.2
+    ang_vel: tuple[float, float, float] = (0.52, 0.52, 0.78)
+    joint: float = 0.1
+
+
+@dataclass(frozen=True)
+class EvalPhysicsDefaultsCfg:
+    ground_friction: float = 0.3
+    friction: float = 1.0
+    calibration: float = 0.0
+    com: tuple[float, float, float] = (0.0, 0.0, 0.0)
+
+
+@dataclass(frozen=True)
 class DomainRandRangesCfg:
+    evaluation: EvalPhysicsDefaultsCfg = field(default_factory=EvalPhysicsDefaultsCfg)
     friction: tuple[float, float] = (0.3, 1.2)
     calibration_scale: float = 0.01
     com_scale: float = 0.05
@@ -165,6 +185,8 @@ __all__ = [
     "DEFAULT_MDP_CFG",
     "DEFAULT_TIMING_CFG",
     "DomainRandRangesCfg",
+    "EvalPhysicsDefaultsCfg",
+    "ResetNoiseCfg",
     "MdpCfg",
     "ObsNoiseCfg",
     "RecoveryCfg",

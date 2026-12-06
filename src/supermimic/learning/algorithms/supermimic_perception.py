@@ -11,15 +11,9 @@ from torch import nn
 
 from supermimic.contracts.layouts import joint_selector
 from supermimic.learning.algorithms.supermimic import SuperMimicAlgorithm
+from supermimic.learning.config.perception import DEFAULT_SENSOR_CFG
 from supermimic.learning.env.vec_env import PlannedReferenceEnv
-from supermimic.learning.modules.perception import (
-    CLEAN_DEPTH_CLIP_M,
-    DEPTH_SHAPE,
-    HEIGHT_SCAN_DIM,
-    HEIGHT_SCAN_RESOLUTION,
-    HEIGHT_SCAN_SIZE,
-    height_scan_orientation,
-)
+from supermimic.learning.modules.perception import height_scan_orientation
 from supermimic.learning.modules.perception.losses import cap_decoder_physics_gradients
 
 
@@ -35,22 +29,6 @@ def _valid_depth(depth: torch.Tensor) -> torch.Tensor:
     return depth >= 0.0
 
 
-@dataclass(frozen=True)
-class PerceptionCfg:
-    perception: bool
-    perception_arch: str
-    perception_latent_dim: int
-    critic_perception: bool
-    height_scan_dim: int
-    height_scan_size: tuple[float, float]
-    height_scan_resolution: float
-    height_scan_frame: str
-    perception_height_weight: float
-    perception_depth_weight: float
-    perception_decoder_physics_ratio: float | None
-    perception_latent_weight: float
-    perception_reconstruction_weight: float
-    perception_predicted_scan_weight: float
 
 
 @dataclass
@@ -157,12 +135,12 @@ class PerceptionSuperMimicAlgorithm(SuperMimicAlgorithm):
                 ("critic", critic),
                 ("buffer", buffer),
             ):
-                if getattr(owner, "scan_dim", HEIGHT_SCAN_DIM) != cfg.height_scan_dim:
+                if getattr(owner, "scan_dim", DEFAULT_SENSOR_CFG.height_scan_dim) != cfg.height_scan_dim:
                     raise ValueError(f"{name}.scan_dim must match config.height_scan_dim")
             env_cfg = getattr(env, "cfg", None)
             if env_cfg is not None and (
-                tuple(getattr(env_cfg, "height_scan_size", HEIGHT_SCAN_SIZE)) != tuple(cfg.height_scan_size)
-                or getattr(env_cfg, "height_scan_resolution", HEIGHT_SCAN_RESOLUTION) != cfg.height_scan_resolution
+                tuple(getattr(env_cfg, "height_scan_size", DEFAULT_SENSOR_CFG.height_scan_size)) != tuple(cfg.height_scan_size)
+                or getattr(env_cfg, "height_scan_resolution", DEFAULT_SENSOR_CFG.height_scan_resolution) != cfg.height_scan_resolution
             ):
                 raise ValueError("environment height_scan geometry must match training config")
         self.camera = None
@@ -481,8 +459,8 @@ class PerceptionSuperMimicAlgorithm(SuperMimicAlgorithm):
         if "depth" not in observation:
             raise KeyError(
                 "environment perception() must return a 'depth' frame of shape "
-                f"[N, {DEPTH_SHAPE[0]}, {DEPTH_SHAPE[1]}] with invalid pixels at "
-                f"INVALID_DEPTH; got keys {sorted(observation)}"
+                f"[N, {DEFAULT_SENSOR_CFG.depth_shape[0]}, {DEFAULT_SENSOR_CFG.depth_shape[1]}] with invalid pixels at "
+                f"DEFAULT_SENSOR_CFG.invalid_depth; got keys {sorted(observation)}"
             )
         return self.perception.encode(observation["depth"], observation.get("valid"))
 
@@ -587,7 +565,7 @@ class PerceptionSuperMimicAlgorithm(SuperMimicAlgorithm):
                     (
                         physics
                         + height_weight * height_mse
-                        + depth_weight * (depth_mse / CLEAN_DEPTH_CLIP_M**2)
+                        + depth_weight * (depth_mse / DEFAULT_SENSOR_CFG.clean_depth_clip_m**2)
                         + hit_bce
                     )
                     * mask
@@ -596,7 +574,7 @@ class PerceptionSuperMimicAlgorithm(SuperMimicAlgorithm):
             if cap_ratio is not None:
                 reconstruction_losses.append(
                     (
-                        (height_weight * height_mse + depth_weight * (depth_mse / CLEAN_DEPTH_CLIP_M**2) + hit_bce)
+                        (height_weight * height_mse + depth_weight * (depth_mse / DEFAULT_SENSOR_CFG.clean_depth_clip_m**2) + hit_bce)
                         * mask
                     ).sum()
                 )
@@ -625,7 +603,7 @@ class PerceptionSuperMimicAlgorithm(SuperMimicAlgorithm):
                 "Perception/clean_depth_rmse_m": means[1].sqrt().detach(),
                 "Perception/height_hit_bce": means[2].detach(),
                 "Loss/height_prediction": means[0].detach(),
-                "Loss/depth_prediction": (means[1] / CLEAN_DEPTH_CLIP_M**2).detach(),
+                "Loss/depth_prediction": (means[1] / DEFAULT_SENSOR_CFG.clean_depth_clip_m**2).detach(),
                 "Loss/height_hit": means[2].detach(),
                 **self._perception_loss_metrics,
             },

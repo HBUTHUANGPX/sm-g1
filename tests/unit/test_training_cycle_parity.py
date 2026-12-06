@@ -241,7 +241,7 @@ def make_trainer(
     else:
         from dataclasses import fields
 
-        from supermimic.learning.algorithms.supermimic_perception import PerceptionCfg
+        from supermimic.learning.config.perception import PerceptionCfg
         from supermimic.learning.runners.model_based_runner import ModelBasedRunner
         from supermimic.runtime.configuration import DataCfg, ExecutionCfg, RunConfig, TaskCfg
         from supermimic.runtime.training import training_components

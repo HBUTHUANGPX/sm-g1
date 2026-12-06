@@ -178,7 +178,7 @@ def test_scene_ground_uses_training_floor_and_preserves_evaluation_material():
     from copy import deepcopy
 
     from supermimic.envs.physics import randomization
-    from supermimic.tasks.tracking.configuration import DEFAULT_MDP_CFG, DomainRandRangesCfg
+    from supermimic.tasks.tracking.configuration import DEFAULT_MDP_CFG, DomainRandRangesCfg, EvalPhysicsDefaultsCfg
 
     envs = Path(randomization.__file__).parents[1]
     source = envs / "configs/base.py"
@@ -186,7 +186,7 @@ def test_scene_ground_uses_training_floor_and_preserves_evaluation_material():
     scene = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "SuperMimicSceneCfg")
     schemas = SimpleNamespace(
         **{
-            name: SimpleNamespace
+            name: (lambda **kw: SimpleNamespace(**({"usd_path": "ground.usd", **kw}))) if name == "GroundPlaneCfg" else SimpleNamespace
             for name in (
                 "GroundPlaneCfg",
                 "PhysxRigidBodyMaterialCfg",
@@ -200,22 +200,22 @@ def test_scene_ground_uses_training_floor_and_preserves_evaluation_material():
         InteractiveSceneCfg=object,
         AssetBaseCfg=SimpleNamespace,
         sim_utils=schemas,
-        GROUND_PLANE_USD="ground.usd",
         ENV_SPACING=2.5,
         DEFAULT_MDP_CFG=DEFAULT_MDP_CFG,
     )
     exec(compile(ast.Module(body=[scene], type_ignores=[]), str(source), "exec"), namespace)
 
-    for bounds, evaluation, expected in (
-        ((0.3, 1.2), False, 0.3),
-        ((0.0, 1.1), False, 0.0),
-        ((1.4, 2.0), False, 1.4),
-        ((0.0, 1.1), True, 0.3),
-        ((1.4, 2.0), True, 0.3),
+    for bounds, evaluation, evaluation_floor, expected in (
+        ((0.3, 1.2), False, 0.7, 0.3),
+        ((0.0, 1.1), False, 0.7, 0.0),
+        ((1.4, 2.0), False, 0.7, 1.4),
+        ((0.0, 1.1), True, 0.3, 0.3),
+        ((1.4, 2.0), True, 0.3, 0.3),
+        ((1.4, 2.0), True, 0.7, 0.7),
     ):
         cfg = namespace["SuperMimicSceneCfg"]()
         cfg.ground = deepcopy(cfg.ground)
-        cfg.bind_ground_friction(DomainRandRangesCfg(friction=bounds), eval_mode=evaluation)
+        cfg.bind_ground_friction(DomainRandRangesCfg(friction=bounds, evaluation=EvalPhysicsDefaultsCfg(ground_friction=evaluation_floor)), eval_mode=evaluation)
         material = cfg.ground.spawn.physics_material
         assert material.static_friction == material.dynamic_friction == expected
         assert material.friction_combine_mode == "max" and material.restitution == 0.0

@@ -10,11 +10,6 @@ import torch
 from supermimic.contracts.layouts import TaskLayout
 from supermimic.tasks.tracking.configuration import DEFAULT_MDP_CFG, DomainRandRangesCfg
 
-EVAL_GROUND_FRICTION = 0.3
-EVAL_FRICTION = 1.0
-EVAL_CALIBRATION = 0.0
-EVAL_COM = (0.0, 0.0, 0.0)
-
 
 class EpisodeRandomization:
     """Resample the paper's three context dimensions for selected episodes.
@@ -68,7 +63,7 @@ class EpisodeRandomization:
             # MuJoCo combines contact friction using max. Ground must not mask
             # the configured robot friction range.
             shape_body = self._warp.to_torch(model.shape_body)
-            ground_mu = EVAL_GROUND_FRICTION if self.eval_mode else ranges.friction[0]
+            ground_mu = self.ranges.evaluation.ground_friction if self.eval_mode else ranges.friction[0]
             self._warp.to_torch(model.shape_material_mu)[shape_body < 0] = ground_mu
         else:
             self._ov_material_type = None
@@ -114,11 +109,11 @@ class EpisodeRandomization:
         count = env_ids.numel()
 
         if self.eval_mode:
-            self.xi[env_ids, 0] = EVAL_FRICTION
-            self.xi[env_ids, self.layout.calibration] = EVAL_CALIBRATION
-            self.xi[env_ids, self.layout.com.start] = EVAL_COM[0]
-            self.xi[env_ids, self.layout.com.start + 1] = EVAL_COM[1]
-            self.xi[env_ids, self.layout.com.start + 2] = EVAL_COM[2]
+            self.xi[env_ids, 0] = self.ranges.evaluation.friction
+            self.xi[env_ids, self.layout.calibration] = self.ranges.evaluation.calibration
+            self.xi[env_ids, self.layout.com.start] = self.ranges.evaluation.com[0]
+            self.xi[env_ids, self.layout.com.start + 1] = self.ranges.evaluation.com[1]
+            self.xi[env_ids, self.layout.com.start + 2] = self.ranges.evaluation.com[2]
         else:
             self.xi[env_ids, 0] = torch.empty(count, dtype=self.xi.dtype, device=self.device).uniform_(
                 *self.ranges.friction
@@ -165,7 +160,4 @@ class EpisodeRandomization:
 
 __all__ = [
     "EpisodeRandomization",
-    "EVAL_CALIBRATION",
-    "EVAL_COM",
-    "EVAL_FRICTION",
 ]

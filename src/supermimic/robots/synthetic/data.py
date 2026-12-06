@@ -6,6 +6,7 @@ import numpy as np
 
 from supermimic.robots.synthetic.asset import write_assets
 from supermimic.robots.synthetic.specification import SOURCE_ORDER
+from supermimic.tasks.tracking.configuration import DEFAULT_TIMING_CFG
 
 
 def write_inputs(directory):
@@ -13,7 +14,7 @@ def write_inputs(directory):
     urdf_path, mjcf_path = write_assets(directory)
     paths = []
     for index, frames in enumerate((51, 76)):
-        t = np.arange(frames, dtype=np.float32) * 0.02
+        t = np.arange(frames, dtype=np.float32) * DEFAULT_TIMING_CFG.control_dt
         q = np.stack(
             [np.full(frames, 0.2) if n == "mast_joint" else 0.025 * np.sin(t * (index + 1)) for n in SOURCE_ORDER],
             axis=-1,

@@ -7,7 +7,7 @@ import operator
 import torch
 import torch.distributed as dist
 
-from supermimic.data.motion import BIN_FRAMES, MotionLib
+from supermimic.data.motion import MotionLib
 
 
 @torch.no_grad()
@@ -90,6 +90,7 @@ class MasterySampler:
         if num_envs < 1 or update_interval < 1 or motion.num_bins < 1:
             raise ValueError("num_envs, update_interval and num_bins must be positive.")
         self.motion = motion
+        self.bin_frames = getattr(motion, "bin_frames", 25)
         self.num_envs = int(num_envs)
         self.device = torch.device(device)
         self.distributed = bool(distributed)
@@ -180,8 +181,8 @@ class MasterySampler:
         quality_sum = torch.where(continuing, self._quality_sum, 0.0) + quality.clamp(0.0, 1.0)
         full_entry = torch.where(continuing, self._full_entry, consecutive & (frames == starts))
         failure = valid & terminated
-        complete = consecutive & full_entry & (steps == BIN_FRAMES) & (frames == starts + BIN_FRAMES - 1) & ~terminated
-        self.pending_sums.index_add_(0, bins, torch.where(complete, quality_sum / BIN_FRAMES, 0.0).double())
+        complete = consecutive & full_entry & (steps == self.bin_frames) & (frames == starts + self.bin_frames - 1) & ~terminated
+        self.pending_sums.index_add_(0, bins, torch.where(complete, quality_sum / self.bin_frames, 0.0).double())
         self.pending_counts.index_add_(0, bins, (complete | failure).long())
         self.pending_failures.index_add_(0, bins, failure.long())
         self._expected_frame.copy_(frames + 1)
@@ -245,7 +246,7 @@ class MasterySampler:
             empty = torch.empty(0, device=self.device, dtype=torch.long)
             return empty, empty.clone()
         bins = torch.multinomial(self.probabilities, count, replacement=True, generator=generator)
-        offset = torch.randint(BIN_FRAMES, (count,), device=self.device, generator=generator)
+        offset = torch.randint(self.bin_frames, (count,), device=self.device, generator=generator)
         at_start = torch.rand(count, device=self.device, generator=generator) < 0.5
         return self.motion.bin_start[bins] + torch.where(at_start, 0, offset), bins
 

@@ -2,6 +2,8 @@
 
 from copy import deepcopy
 
+from supermimic.tasks.tracking.configuration import DEFAULT_TIMING_CFG
+
 
 def robot_contract(spec, layout, *, config=None, control=None):
     result = {"version": 1, "robot": spec.signature(), "layout": layout.signature()}
@@ -99,8 +101,8 @@ def execution_contract(config):
     result = {
         "task_version": 1,
         "control_version": 1,
-        "physics_dt": 0.005,
-        "control_dt": 0.02,
+        "physics_dt": DEFAULT_TIMING_CFG.physics_dt,
+        "control_dt": DEFAULT_TIMING_CFG.control_dt,
         "action_semantics": "default_q + calibration + action_scale * action; fixed servos override calibration",
         "settings": {key: getattr(config, key) for key in _EXECUTION_FIELDS},
     }

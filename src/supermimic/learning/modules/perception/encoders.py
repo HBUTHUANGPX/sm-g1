@@ -39,35 +39,13 @@ from torch import nn
 from torch.nn import functional as F
 from torch.utils.checkpoint import checkpoint
 
+from supermimic.learning.config.perception import DEFAULT_SENSOR_CFG
 from supermimic.math.rotations import mat_to_6d
-
-# Calibrated stereo ERP ray pattern (erp_cfg.ErpRayPatternCfg.image_shape).
-DEPTH_SHAPE = (40, 40)
-DEPTH_CHANNELS = 2
-DEPTH_CLIP_M = 2.0
-CLEAN_DEPTH_CLIP_M = 8.0
-
-# erp_cfg: GridPatternCfg(resolution=0.1, size=(2.0, 0.8)) around the waist.
-HEIGHT_SCAN_SIZE = (2.0, 0.8)
-HEIGHT_SCAN_RESOLUTION = 0.1
-HEIGHT_SCAN_SHAPE = (21, 9)
-HEIGHT_SCAN_DIM = HEIGHT_SCAN_SHAPE[0] * HEIGHT_SCAN_SHAPE[1]
-HEIGHT_SCAN_CLIP_M = 1.0
-
-# Policy-side latent width agreed for the depth encoder.
-LATENT_DIM = 64
-
-# Depth is stored with a negative sentinel for "no return". A distance
-# threshold cannot express validity: the tracking sensor's own ``depth_limit``
-# is 8 m while the actor observation clips to 2 m, so a genuine wall at 3 m
-# would look exactly like a miss. Keeping the sentinel signed makes
-# ``depth < 0`` an unambiguous validity test at any range.
-INVALID_DEPTH = -1.0
 
 
 def height_scan_shape(
-    size: tuple[float, float] = HEIGHT_SCAN_SIZE,
-    resolution: float = HEIGHT_SCAN_RESOLUTION,
+    size: tuple[float, float] = DEFAULT_SENSOR_CFG.height_scan_size,
+    resolution: float = DEFAULT_SENSOR_CFG.height_scan_resolution,
 ) -> tuple[int, int]:
     """Endpoint-inclusive (nx, ny); the native xy pattern flattens X fastest."""
     if not isinstance(size, (tuple, list)) or len(size) != 2:
@@ -97,12 +75,12 @@ def height_scan_orientation(root_rotation: torch.Tensor) -> torch.Tensor:
 def depth_features(
     depth: torch.Tensor,
     valid: torch.Tensor | None = None,
-    clip_m: float = DEPTH_CLIP_M,
+    clip_m: float = DEFAULT_SENSOR_CFG.depth_clip_m,
 ) -> torch.Tensor:
     """Build the two-channel encoder input used by the tracking ERP actor.
 
     ``depth`` is optical depth in metres with invalid pixels at
-    :data:`INVALID_DEPTH`. Channel 0 is inverse normalized depth (near surfaces
+    :data:`DEFAULT_SENSOR_CFG.invalid_depth`. Channel 0 is inverse normalized depth (near surfaces
     bright) zeroed outside the valid set; channel 1 marks every invalid pixel.
     Splitting the two keeps "no measurement" distinct from "surface at the far
     clip", which a single channel cannot express.
@@ -114,8 +92,8 @@ def depth_features(
     if not 0.0 < clip_m < float("inf"):
         raise ValueError(f"clip_m must be finite and positive, got {clip_m}")
     shape = depth.shape[-2:]
-    if tuple(shape) != DEPTH_SHAPE:
-        raise ValueError(f"depth must end in {DEPTH_SHAPE}, got {tuple(depth.shape)}")
+    if tuple(shape) != DEFAULT_SENSOR_CFG.depth_shape:
+        raise ValueError(f"depth must end in {DEFAULT_SENSOR_CFG.depth_shape}, got {tuple(depth.shape)}")
     measured = torch.isfinite(depth) & (depth >= 0.0)
     if valid is None:
         valid = measured
@@ -136,7 +114,7 @@ class DepthEncoder(nn.Module):
     world model's residual target on a fixed scale across checkpoints.
     """
 
-    def __init__(self, latent_dim: int = LATENT_DIM, clip_m: float = DEPTH_CLIP_M):
+    def __init__(self, latent_dim: int = DEFAULT_SENSOR_CFG.latent_dim, clip_m: float = DEFAULT_SENSOR_CFG.depth_clip_m):
         super().__init__()
         if latent_dim <= 0:
             raise ValueError(f"latent_dim must be positive, got {latent_dim}")
@@ -145,7 +123,7 @@ class DepthEncoder(nn.Module):
         self.latent_dim = int(latent_dim)
         self.clip_m = float(clip_m)
         self.conv = nn.Sequential(
-            nn.Conv2d(DEPTH_CHANNELS, 16, 5, 2, 2),
+            nn.Conv2d(DEFAULT_SENSOR_CFG.depth_channels, 16, 5, 2, 2),
             nn.ELU(),
             nn.Conv2d(16, 32, 3, 2, 1),
             nn.ELU(),
@@ -174,10 +152,10 @@ class HeightEncoder(nn.Module):
 
     def __init__(
         self,
-        latent_dim: int = LATENT_DIM,
+        latent_dim: int = DEFAULT_SENSOR_CFG.latent_dim,
         *,
         world_frame: bool = False,
-        scan_dim: int = HEIGHT_SCAN_DIM,
+        scan_dim: int = DEFAULT_SENSOR_CFG.height_scan_dim,
     ):
         super().__init__()
         if latent_dim <= 0:
@@ -208,8 +186,8 @@ class HeightEncoder(nn.Module):
         scan = scan.to(dtype=self.net[0].weight.dtype)
         hit = hit.to(dtype=scan.dtype)
         height = (
-            torch.where(torch.isfinite(scan), scan, 0.0).clamp(-HEIGHT_SCAN_CLIP_M, HEIGHT_SCAN_CLIP_M)
-            / HEIGHT_SCAN_CLIP_M
+            torch.where(torch.isfinite(scan), scan, 0.0).clamp(-DEFAULT_SENSOR_CFG.height_scan_clip_m, DEFAULT_SENSOR_CFG.height_scan_clip_m)
+            / DEFAULT_SENSOR_CFG.height_scan_clip_m
         )
         features = [height * hit, hit]
         if self.world_frame:
@@ -230,7 +208,7 @@ class HeightScanDecoder(nn.Module):
     geometry; the logit carries that information separately.
     """
 
-    def __init__(self, latent_dim: int = LATENT_DIM, scan_dim: int = HEIGHT_SCAN_DIM):
+    def __init__(self, latent_dim: int = DEFAULT_SENSOR_CFG.latent_dim, scan_dim: int = DEFAULT_SENSOR_CFG.height_scan_dim):
         super().__init__()
         if latent_dim <= 0 or scan_dim <= 0:
             raise ValueError("latent_dim and scan_dim must be positive")
@@ -248,7 +226,7 @@ class HeightScanDecoder(nn.Module):
     def forward(self, latent: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         features = self.trunk(latent)
         return (
-            torch.tanh(self.height(features)) * HEIGHT_SCAN_CLIP_M,
+            torch.tanh(self.height(features)) * DEFAULT_SENSOR_CFG.height_scan_clip_m,
             self.hit(features),
         )
 
@@ -280,7 +258,7 @@ class DepthDecoder(nn.Module):
         for size, conv in zip((10, 20, 40), self.convs, strict=True):
             features = F.interpolate(features, size=(size, size), mode="bilinear", align_corners=False)
             features = F.elu(conv(features))
-        return torch.sigmoid(self.depth(features)).squeeze(1) * CLEAN_DEPTH_CLIP_M
+        return torch.sigmoid(self.depth(features)).squeeze(1) * DEFAULT_SENSOR_CFG.clean_depth_clip_m
 
 
 class RecurrentPerception(nn.Module):
@@ -293,11 +271,11 @@ class RecurrentPerception(nn.Module):
 
     def __init__(
         self,
-        latent_dim: int = LATENT_DIM,
+        latent_dim: int = DEFAULT_SENSOR_CFG.latent_dim,
         hidden_dim: int = 256,
         *,
         world_frame: bool = False,
-        scan_dim: int = HEIGHT_SCAN_DIM,
+        scan_dim: int = DEFAULT_SENSOR_CFG.height_scan_dim,
     ):
         super().__init__()
         if latent_dim <= 0 or hidden_dim <= 0:
@@ -307,7 +285,7 @@ class RecurrentPerception(nn.Module):
         self.scan_dim = scan_dim
         self.world_frame = bool(world_frame)
         self.height_encoder = HeightEncoder(self.latent_dim, world_frame=self.world_frame, scan_dim=scan_dim)
-        self.depth_encoder = DepthEncoder(self.latent_dim, clip_m=CLEAN_DEPTH_CLIP_M)
+        self.depth_encoder = DepthEncoder(self.latent_dim, clip_m=DEFAULT_SENSOR_CFG.clean_depth_clip_m)
         self.gru = nn.GRUCell(3 * self.latent_dim, self.hidden_dim)
         self.height_decoder = HeightScanDecoder(self.hidden_dim, scan_dim)
         self.depth_decoder = DepthDecoder(self.hidden_dim)
@@ -355,7 +333,7 @@ class RecurrentPerception(nn.Module):
         )
         if valid.shape != depth1.shape:
             raise ValueError(f"valid must match depth {tuple(depth1.shape)}, got {tuple(valid.shape)}")
-        depth1 = torch.where(valid.bool(), depth1, INVALID_DEPTH)
+        depth1 = torch.where(valid.bool(), depth1, DEFAULT_SENSOR_CFG.invalid_depth)
         return hidden1, scan1, hit_logit1, depth1
 
 
@@ -371,8 +349,8 @@ class Perception(nn.Module):
 
     def __init__(
         self,
-        latent_dim: int = LATENT_DIM,
-        scan_dim: int = HEIGHT_SCAN_DIM,
+        latent_dim: int = DEFAULT_SENSOR_CFG.latent_dim,
+        scan_dim: int = DEFAULT_SENSOR_CFG.height_scan_dim,
     ):
         super().__init__()
         self.latent_dim = int(latent_dim)
@@ -388,17 +366,6 @@ class Perception(nn.Module):
 
 
 __all__ = [
-    "CLEAN_DEPTH_CLIP_M",
-    "DEPTH_CHANNELS",
-    "DEPTH_CLIP_M",
-    "DEPTH_SHAPE",
-    "HEIGHT_SCAN_CLIP_M",
-    "HEIGHT_SCAN_DIM",
-    "HEIGHT_SCAN_SIZE",
-    "HEIGHT_SCAN_RESOLUTION",
-    "HEIGHT_SCAN_SHAPE",
-    "INVALID_DEPTH",
-    "LATENT_DIM",
     "DepthDecoder",
     "DepthEncoder",
     "HeightEncoder",

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import torch
 
-from supermimic.math.rotations import axis_angle_to_mat
+from supermimic.math.rotations import axis_angle_to_mat, rpy_to_mat
 
 
 def _parse_vector(value: str | None, default: tuple[float, float, float]) -> tuple[float, ...]:
@@ -20,20 +20,6 @@ def _parse_vector(value: str | None, default: tuple[float, float, float]) -> tup
     return parts
 
 
-def _rpy_to_matrix(rpy: tuple[float, float, float]) -> torch.Tensor:
-    """URDF fixed-axis roll-pitch-yaw, ``Rz(yaw) Ry(pitch) Rx(roll)``."""
-    roll, pitch, yaw = rpy
-    cr, sr = math.cos(roll), math.sin(roll)
-    cp, sp = math.cos(pitch), math.sin(pitch)
-    cy, sy = math.cos(yaw), math.sin(yaw)
-    return torch.tensor(
-        (
-            (cy * cp, cy * sp * sr - sy * cr, cy * sp * cr + sy * sr),
-            (sy * cp, sy * sp * sr + cy * cr, sy * sp * cr - cy * sr),
-            (-sp, cp * sr, cp * cr),
-        ),
-        dtype=torch.float32,
-    )
 
 
 class URDFKinematics:
@@ -129,7 +115,7 @@ class URDFKinematics:
                 )
             )
             offsets_r.append(
-                _rpy_to_matrix(
+                rpy_to_mat(
                     _parse_vector(
                         None if origin is None else origin.attrib.get("rpy"),
                         (0.0, 0.0, 0.0),

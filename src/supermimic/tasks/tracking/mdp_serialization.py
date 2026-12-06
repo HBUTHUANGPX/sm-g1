@@ -53,7 +53,25 @@ def update_mdp(base, changes):
             raise ValueError(f"Unknown or invalid mdp.{group} fields")
         values = {}
         for name, raw in entries.items():
-            if name == "tracking_groups":
+            if group == "domain_randomization" and name == "evaluation":
+                defaults = old.evaluation
+                if not isinstance(raw, dict) or set(raw).difference(f.name for f in fields(defaults)):
+                    raise ValueError("Unknown or invalid evaluation physics fields")
+                evaluation = {}
+                for key, item in raw.items():
+                    if key == "com":
+                        if not isinstance(item, (tuple, list)) or len(item) != 3:
+                            raise ValueError("evaluation.com requires three coordinates")
+                        item = tuple(number(x, key) for x in item)
+                    else:
+                        item = number(item, key)
+                        if key in ("ground_friction", "friction") and item < 0:
+                            raise ValueError(f"evaluation.{key} must be nonnegative")
+                    for scalar in item if key == "com" else (item,):
+                        check_float32_span(scalar, scalar, f"evaluation.{key}")
+                    evaluation[key] = item
+                value = replace(defaults, **evaluation)
+            elif name == "tracking_groups":
                 if not isinstance(raw, (tuple, list)) or tuple(raw) != DEFAULT_MDP_CFG.recovery.tracking_groups:
                     raise ValueError("Unsupported tracking_groups order")
                 value = tuple(raw)
@@ -116,5 +134,9 @@ def mdp_extension(cfg):
     groups = {
         name: asdict(getattr(cfg, name)) for name in GROUPS if getattr(cfg, name) != getattr(DEFAULT_MDP_CFG, name)
     }
+    # Omit unchanged evaluation defaults to preserve existing v1 payloads.
+    domain = groups.get("domain_randomization")
+    if domain is not None and cfg.domain_randomization.evaluation == DEFAULT_MDP_CFG.domain_randomization.evaluation:
+        domain.pop("evaluation")
     update_mdp(DEFAULT_MDP_CFG, groups)
     return {"version": 1, **groups}

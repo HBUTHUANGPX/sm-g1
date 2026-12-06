@@ -17,18 +17,8 @@ from isaaclab.utils.configclass import configclass
 from supermimic.data.sampling import MasterySampler
 from supermimic.envs.physics.collision_bounds import read_collision_bounds, terrain_clearance_lift
 from supermimic.math.rotations import axis_angle_to_mat, mat_to_quat, quat_to_mat, so3_exp, yaw_mat
-from supermimic.tasks.tracking.configuration import DEFAULT_MDP_CFG
+from supermimic.tasks.tracking.configuration import DEFAULT_MDP_CFG, ResetNoiseCfg
 from supermimic.tasks.tracking.recovery import RecoveryPlacement
-
-# Reset perturbations, mirroring the previous ``TrackingSim`` draws so a
-# checkpoint trained on either path sees the same start distribution.
-RESET_POS_XY = 0.05
-RESET_POS_Z = 0.01
-RESET_ROT = (0.1, 0.1, 0.2)
-RESET_VEL_XY = 0.5
-RESET_VEL_Z = 0.2
-RESET_ANG_VEL = (0.52, 0.52, 0.78)
-RESET_JOINT = 0.1
 
 
 class SuperMimicMotionCommand(CommandTerm):
@@ -202,38 +192,38 @@ class SuperMimicMotionCommand(CommandTerm):
         if self.reset_noise:
             p = p + torch.stack(
                 (
-                    torch.empty(count, device=device).uniform_(-RESET_POS_XY, RESET_POS_XY),
-                    torch.empty(count, device=device).uniform_(-RESET_POS_XY, RESET_POS_XY),
-                    torch.empty(count, device=device).uniform_(-RESET_POS_Z, RESET_POS_Z),
+                    torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.pos_xy, self.cfg.reset_noise_cfg.pos_xy),
+                    torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.pos_xy, self.cfg.reset_noise_cfg.pos_xy),
+                    torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.pos_z, self.cfg.reset_noise_cfg.pos_z),
                 ),
                 dim=-1,
             )
             rotation_offset = torch.stack(
                 (
-                    torch.empty(count, device=device).uniform_(-RESET_ROT[0], RESET_ROT[0]),
-                    torch.empty(count, device=device).uniform_(-RESET_ROT[1], RESET_ROT[1]),
-                    torch.empty(count, device=device).uniform_(-RESET_ROT[2], RESET_ROT[2]),
+                    torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.rot[0], self.cfg.reset_noise_cfg.rot[0]),
+                    torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.rot[1], self.cfg.reset_noise_cfg.rot[1]),
+                    torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.rot[2], self.cfg.reset_noise_cfg.rot[2]),
                 ),
                 dim=-1,
             )
             rotation = so3_exp(rotation_offset) @ rotation
             velocity = velocity + torch.stack(
                 (
-                    torch.empty(count, device=device).uniform_(-RESET_VEL_XY, RESET_VEL_XY),
-                    torch.empty(count, device=device).uniform_(-RESET_VEL_XY, RESET_VEL_XY),
-                    torch.empty(count, device=device).uniform_(-RESET_VEL_Z, RESET_VEL_Z),
+                    torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.vel_xy, self.cfg.reset_noise_cfg.vel_xy),
+                    torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.vel_xy, self.cfg.reset_noise_cfg.vel_xy),
+                    torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.vel_z, self.cfg.reset_noise_cfg.vel_z),
                 ),
                 dim=-1,
             )
             angular_velocity = angular_velocity + torch.stack(
                 (
-                    torch.empty(count, device=device).uniform_(-RESET_ANG_VEL[0], RESET_ANG_VEL[0]),
-                    torch.empty(count, device=device).uniform_(-RESET_ANG_VEL[1], RESET_ANG_VEL[1]),
-                    torch.empty(count, device=device).uniform_(-RESET_ANG_VEL[2], RESET_ANG_VEL[2]),
+                    torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.ang_vel[0], self.cfg.reset_noise_cfg.ang_vel[0]),
+                    torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.ang_vel[1], self.cfg.reset_noise_cfg.ang_vel[1]),
+                    torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.ang_vel[2], self.cfg.reset_noise_cfg.ang_vel[2]),
                 ),
                 dim=-1,
             )
-            joint_pos = joint_pos + torch.empty_like(joint_pos).uniform_(-RESET_JOINT, RESET_JOINT)
+            joint_pos = joint_pos + torch.empty_like(joint_pos).uniform_(-self.cfg.reset_noise_cfg.joint, self.cfg.reset_noise_cfg.joint)
         self.recovery_role[env_ids] = False
         if self.recovery_enabled and self.reset_noise:
             recovery_cfg = self.mdp.mdp_cfg.recovery
@@ -427,6 +417,7 @@ class SuperMimicMotionCommandCfg(CommandTermCfg):
     goal_frames: int = 10
     eval_mode: bool = False
     reset_noise: bool = True
+    reset_noise_cfg: ResetNoiseCfg = ResetNoiseCfg()
     reset_height_offset: float = 0.20
     recovery_enabled: bool = False
     # resampling_time_range is required by CommandTermCfg; SuperMimicMotionCommand

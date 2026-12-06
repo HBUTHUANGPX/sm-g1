@@ -12,10 +12,7 @@ from __future__ import annotations
 import torch
 
 from supermimic.contracts.layouts import TaskLayout
-from supermimic.learning.modules.perception import (
-    DEPTH_SHAPE,
-    HEIGHT_SCAN_DIM,
-)
+from supermimic.learning.config.perception import DEFAULT_SENSOR_CFG
 
 Fields = dict[str, tuple[tuple[int, ...], torch.dtype]]
 
@@ -59,20 +56,20 @@ def fields_for_layout(layout: TaskLayout) -> Fields:
 # reduce buffer_steps or num_envs rather than moving replay to CPU.
 # Configurable recurrent storage is 10549 + 6 * scan_dim B, plus 1 B for recovery.
 PERCEPTION_FIELDS: Fields = {
-    "depth": (DEPTH_SHAPE, torch.float16),
-    "depth1": (DEPTH_SHAPE, torch.float16),
-    "scan": ((HEIGHT_SCAN_DIM,), torch.float16),
-    "scan1": ((HEIGHT_SCAN_DIM,), torch.float16),
-    "hit": ((HEIGHT_SCAN_DIM,), torch.bool),
-    "hit1": ((HEIGHT_SCAN_DIM,), torch.bool),
+    "depth": (DEFAULT_SENSOR_CFG.depth_shape, torch.float16),
+    "depth1": (DEFAULT_SENSOR_CFG.depth_shape, torch.float16),
+    "scan": ((DEFAULT_SENSOR_CFG.height_scan_dim,), torch.float16),
+    "scan1": ((DEFAULT_SENSOR_CFG.height_scan_dim,), torch.float16),
+    "hit": ((DEFAULT_SENSOR_CFG.height_scan_dim,), torch.bool),
+    "hit1": ((DEFAULT_SENSOR_CFG.height_scan_dim,), torch.bool),
 }
 
 # Current clean endpoints are distinct from the actor's delayed images. Store
 # one held noisy capture per transition; reconstruct its short queue by indexing
 # history rather than duplicating the entire queue in every replay entry.
 RECURRENT_FIELDS: Fields = {
-    "clean_depth": (DEPTH_SHAPE, torch.float16),
-    "clean_depth1": (DEPTH_SHAPE, torch.float16),
-    "camera_frame": (DEPTH_SHAPE, torch.float16),
+    "clean_depth": (DEFAULT_SENSOR_CFG.depth_shape, torch.float16),
+    "clean_depth1": (DEFAULT_SENSOR_CFG.depth_shape, torch.float16),
+    "camera_frame": (DEFAULT_SENSOR_CFG.depth_shape, torch.float16),
     "camera_lag": ((), torch.int32),
 }

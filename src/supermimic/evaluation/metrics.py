@@ -12,7 +12,7 @@ from supermimic.tasks.tracking.configuration import DEFAULT_MDP_CFG
 from supermimic.tasks.tracking.mdp import unflatten_state
 
 
-def _max_step_reward() -> float:
+def max_step_reward() -> float:
     return DEFAULT_MDP_CFG.reward.max_step_reward(DEFAULT_MDP_CFG.timing)
 
 
@@ -22,14 +22,14 @@ def normalized_clip_return(
     clip_end: int,
     *,
     duration_steps: int | None = None,
-    max_step_reward: float = _max_step_reward(),
+    max_step_reward: float = max_step_reward(),
 ) -> float:
     """Normalize by the reward ceiling over the reported simulation duration."""
     steps = max(int(clip_end) - int(clip_start), 1) if duration_steps is None else max(int(duration_steps), 1)
     return float(total_return) / (steps * max_step_reward)
 
 
-def _step_metrics(
+def step_metrics(
     executed: dict[str, torch.Tensor],
     reference: ReferenceBatch,
     terms: dict[str, torch.Tensor],

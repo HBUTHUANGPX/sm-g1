@@ -12,6 +12,7 @@ from supermimic.learning.config.networks import WorldModelCfg
 from supermimic.learning.networks.mlp import MLP, activation_type
 from supermimic.learning.networks.normalization import RunningNorm
 from supermimic.math.rotations import (
+    IDENTITY_6D,
     mat_to_6d,
     rot6d_to_mat,
     yaw_mat,
@@ -19,11 +20,6 @@ from supermimic.math.rotations import (
 from supermimic.tasks.tracking.configuration import DEFAULT_MDP_CFG
 from supermimic.tasks.tracking.mdp import invariant_features
 from supermimic.tasks.tracking.recovery import recovery_yaw_mat
-
-# 6-D encoding of the identity rotation in ``mat_to_6d`` order, which flattens
-# the first two matrix columns row-major: [R00, R01, R10, R11, R20, R21].
-# The network regresses the residual around it so a zero output means "no change".
-IDENTITY_6D = torch.tensor([1.0, 0.0, 0.0, 1.0, 0.0, 0.0])
 
 
 class WorldModel(nn.Module):

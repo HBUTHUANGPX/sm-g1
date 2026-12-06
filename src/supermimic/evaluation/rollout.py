@@ -14,12 +14,10 @@ from supermimic.data.reference import (
     ReferenceBatch,
     ensure_static_reference,
 )
-from supermimic.evaluation.metrics import _max_step_reward, _step_metrics, normalized_clip_return
+from supermimic.evaluation.metrics import max_step_reward, normalized_clip_return, step_metrics
 from supermimic.evaluation.profiles import (
     METRIC_KEYS,
-    PUSH_FINAL_DWELL_STEPS,
-    PUSH_ROOT_HEIGHT_TOLERANCE,
-    PUSH_UPRIGHT_THRESHOLD,
+    StandingPushCfg,
 )
 from supermimic.evaluation.reporting import motion_category
 from supermimic.math.rotations import mat_to_quat
@@ -57,7 +55,7 @@ def reference_frames(reference: ReferenceBatch):
     return reference.source_frame
 
 
-def _policy_obs_history(
+def policy_obs_history(
     mdp: Any,
     state: tuple[torch.Tensor, ...],
     action: torch.Tensor,
@@ -79,6 +77,7 @@ def evaluate_tracking(
     suite: str = "tracking",
     no_termination: bool = False,
     push_speed: float | None = None,
+    standing_push_cfg: StandingPushCfg = StandingPushCfg(),
     push_step: int = 50,
     max_recovery_steps: int = 250,
     selected_clip_ids: torch.Tensor | None = None,
@@ -179,7 +178,7 @@ def evaluate_tracking(
             obs = (
                 policy_observation()
                 if callable(policy_observation)
-                else _policy_obs_history(mdp, state, env.a_prev, env.xi)
+                else policy_obs_history(mdp, state, env.a_prev, env.xi)
             )
             if history is None:
                 history = obs.unsqueeze(1).expand(-1, hist, -1).clone()
@@ -235,7 +234,7 @@ def evaluate_tracking(
                 rollout_data_raw["joint_pos"].append(q)
                 rollout_data_raw["joint_vel"].append(qd)
 
-            metrics = _step_metrics(
+            metrics = step_metrics(
                 executed,
                 reference,
                 executed.get("terms", {}),
@@ -252,8 +251,8 @@ def evaluate_tracking(
             else:
                 boundary = steps >= max_recovery_steps
                 actual = unflatten_state(executed["s1"], layout=catalog.layout)
-                upright = actual[1][..., 2, 2] >= PUSH_UPRIGHT_THRESHOLD
-                height_ok = (actual[0][..., 2] - reference.now.p[..., 2]).abs() <= PUSH_ROOT_HEIGHT_TOLERANCE
+                upright = actual[1][..., 2, 2] >= standing_push_cfg.upright_threshold
+                height_ok = (actual[0][..., 2] - reference.now.p[..., 2]).abs() <= standing_push_cfg.root_height_tolerance
                 final_dwell = torch.where(
                     was_active & upright & height_ok & (step_index >= push_step),
                     final_dwell + 1,
@@ -339,7 +338,7 @@ def evaluate_tracking(
                 float(reward),
                 start,
                 end,
-                max_step_reward=mdp.max_step_reward if mdp is not None else _max_step_reward(),
+                max_step_reward=mdp.max_step_reward if mdp is not None else max_step_reward(),
                 duration_steps=clip_steps if suite == "standing_push" else None,
             ),
             "terminated": terminated,
@@ -350,7 +349,7 @@ def evaluate_tracking(
             "termination_policy": "disabled_diagnostic" if no_termination else "native_hard_termination",
             "push_speed": push_speed_value if push_speeds is not None else None,
             "diagnostic_final_dwell_ok": (
-                suite == "standing_push" and int(dwell_value) >= PUSH_FINAL_DWELL_STEPS and reached_end
+                suite == "standing_push" and int(dwell_value) >= standing_push_cfg.final_dwell_steps and reached_end
             ),
         }
         for key, value in metric_values.items():

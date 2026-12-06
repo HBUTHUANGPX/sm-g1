@@ -11,19 +11,6 @@ from supermimic.tasks.tracking.configuration import (
     TimingCfg,
 )
 
-# Compatibility aliases for old checkpoint/provenance tooling.  Runtime code
-# resolves values from an explicit RecoveryCfg/TimingCfg pair.
-RECOVERY_PROBABILITY = DEFAULT_MDP_CFG.recovery.reset_probability
-GROUND_CLEARANCE = DEFAULT_MDP_CFG.recovery.ground_clearance
-PROTECTION_SECONDS = DEFAULT_MDP_CFG.recovery.protection_seconds
-PROTECTION_STEPS = DEFAULT_MDP_CFG.recovery.protection_steps(DEFAULT_TIMING_CFG)
-ENDPOINT_THRESHOLD = DEFAULT_MDP_CFG.recovery.endpoint_threshold
-POSITION_WIDTH = DEFAULT_MDP_CFG.recovery.position_width
-TILT_WIDTH = DEFAULT_MDP_CFG.recovery.tilt_width
-ROOT_TIME_CONSTANT = DEFAULT_MDP_CFG.recovery.root_time_constant
-ENDPOINT_TIME_CONSTANT = DEFAULT_MDP_CFG.recovery.endpoint_time_constant
-TRACKING_GROUPS = DEFAULT_MDP_CFG.recovery.tracking_groups
-
 
 def _cfg(value: RecoveryCfg | None) -> RecoveryCfg:
     return DEFAULT_MDP_CFG.recovery if value is None else value

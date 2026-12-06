@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import torch
 
 from supermimic.math.kinematics import URDFKinematics
@@ -88,13 +90,11 @@ def runtime_profile(env, profile):
 SUITES = ("tracking", "standing_push")
 
 
-PUSH_UPRIGHT_THRESHOLD = 0.8
-
-
-PUSH_ROOT_HEIGHT_TOLERANCE = 0.25
-
-
-PUSH_FINAL_DWELL_STEPS = 25
+@dataclass(frozen=True)
+class StandingPushCfg:
+    upright_threshold: float = 0.8
+    root_height_tolerance: float = 0.25
+    final_dwell_steps: int = 25
 
 
 METRIC_KEYS = (
