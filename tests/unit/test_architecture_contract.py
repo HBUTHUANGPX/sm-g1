@@ -139,3 +139,12 @@ def test_modules_do_not_reexport_identical_import_aliases():
         for alias in node.names if alias.name == alias.asname
     ]
     assert not errors, errors
+
+
+def test_invalid_rxp2_actuator_is_rejected_before_private_asset_import():
+    import pytest
+
+    from supermimic.robots.rxp2.asset import make_robot_cfg
+
+    with pytest.raises(ValueError, match="Only actuator_type"):
+        make_robot_cfg(actuator_type="unsupported")

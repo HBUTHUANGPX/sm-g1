@@ -1,7 +1,7 @@
 """Tensor layouts for the existing proprioceptive tracking representation.
 
 Widths depend on both morphology and task selections. Indices are canonical,
-not simulator or source-file order. No torch/simulator import is required.
+not simulator or source-file order. No simulator import is required.
 """
 
 from dataclasses import dataclass, replace

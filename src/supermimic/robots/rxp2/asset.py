@@ -48,8 +48,6 @@ def make_robot_cfg(
     forward-+X/up-+Z convention); the default 0.0 keeps the existing
     pure-proprioception checkpoints unchanged.
     """
-    from supermimic.envs.actuators.rx_p2 import build_rx_p2_action_scale, make_rx_p2_articulation_cfg
-    from supermimic.envs.actuators.rx_p2_head import NeckControlCfg, add_rx_p2_head
 
     if actuator_type not in _ACTUATOR_TYPES:
         raise ValueError(
@@ -62,6 +60,9 @@ def make_robot_cfg(
         min_delay = 0
         max_delay = 0
 
+
+    from supermimic.envs.actuators.rx_p2 import build_rx_p2_action_scale, make_rx_p2_articulation_cfg
+    from supermimic.envs.actuators.rx_p2_head import NeckControlCfg, add_rx_p2_head
 
     robot_cfg = make_rx_p2_articulation_cfg(
         actuator_type=actuator_type,
