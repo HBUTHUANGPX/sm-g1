@@ -185,3 +185,17 @@ def test_provenance_hashes_installed_converter_after_package_move(tmp_path):
     motion = SimpleNamespace(paths=paths, names=["clip_0", "clip_1"], original_clip_len=[51, 76], clip_len=[51, 76])
     provenance = input_provenance(motion, urdf, asset)
     assert provenance["converter_sha256"] == hashlib.sha256(Path(lafan1.__file__).read_bytes()).hexdigest()
+
+
+def test_cli_workflows_have_runtime_owners_and_no_reverse_dependency():
+    package = ROOT / "src/supermimic"
+    train = ast.parse((package / "cli/train.py").read_text())
+    assert {n.name for n in train.body if isinstance(n, ast.FunctionDef)} == {"parse_arguments", "main"}
+    for name in ("evaluation_job.py", "evaluate_after_run.py", "profile.py", "release.py"):
+        assert not (package / "cli" / name).exists()
+    for name in ("workflows.py", "evaluation.py"):
+        assert (package / "runtime" / name).is_file()
+    for path in (package / "runtime").rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text())):
+            if isinstance(node, ast.ImportFrom):
+                assert not (node.module or "").startswith("supermimic.cli"), path

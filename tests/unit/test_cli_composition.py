@@ -5,6 +5,7 @@ import json
 import pytest
 
 from supermimic.cli import train
+from supermimic.runtime import workflows
 
 
 def test_mode_extraction_preserves_argument_precedence(tmp_path):
@@ -45,7 +46,7 @@ def test_mode_failure_closes_owned_resources(failure):
             self.managed.close()
 
     def run():
-        with train.training_environment(Managed(), Wrapper) as env:
+        with workflows.training_environment(Managed(), Wrapper) as env:
             env.reset()
             if failure == "body":
                 raise RuntimeError("body")

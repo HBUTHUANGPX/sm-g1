@@ -4,8 +4,8 @@ import subprocess
 import pytest
 import torch
 
-from supermimic.cli import evaluate as cli
 from supermimic.contracts.layouts import TaskLayout
+from supermimic.runtime import evaluation as cli
 
 
 def fixture(tmp_path):

@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 import torch
 
-from supermimic.cli import experiment as runner
+from supermimic.runtime import experiments as runner
 
 
 @pytest.mark.parametrize("robot", ["g1", "synthetic"])
@@ -142,7 +142,7 @@ def test_source_revision_mismatch_is_rejected(tmp_path, monkeypatch):
 def test_release_export_uses_committed_package_metadata_only(tmp_path):
     import tarfile
 
-    from supermimic.cli import release as exporter
+    from supermimic.cli.dev import release as exporter
 
     repo = tmp_path / "repo"
     repo.mkdir()

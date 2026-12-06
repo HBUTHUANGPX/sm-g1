@@ -53,3 +53,5 @@ python .github/check_index_checkout.py
 ```
 
 [Architecture](docs/architecture.md), [repository layout](docs/repository-layout.md), [learning ownership](docs/learning-architecture.md) and [engineering acceptance](docs/engineering-acceptance.md) describe the current tree. Native tests live in `tests/gpu` and require the pinned runtime and explicit private resource variables. CPU CI does not establish native behavior or policy quality.
+
+The installed package separates generic geometry (math/), tracking mathematics (tasks/tracking/), robot presets and native environment packages. Thin CLI commands invoke shared runtime workflows; profile and release keep their command names with implementations in cli/dev/. See [architecture](docs/architecture.md) for ownership and [acceptance](docs/engineering-acceptance.md) for current gates.

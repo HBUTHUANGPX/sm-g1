@@ -6,6 +6,10 @@ The original ManagerBased path is the sole active training implementation.
 |---|---|
 | pyproject.toml | Package discovery, dependencies, console entry, Ruff and pytest settings |
 | src/supermimic/ | Installable multi-robot implementation; see architecture ownership |
+| src/supermimic/math/, tasks/tracking/ | Generic geometry versus tracking mathematics; no native imports |
+| src/supermimic/envs/ | core, actuators, physics, configs, mdp and inspection packages |
+| src/supermimic/robots/ | Preset contract/registry and g1, rxp2, synthetic packages |
+| src/supermimic/runtime/, cli/ | Runtime workflows and thin command parsers; development tools in cli/dev |
 | tests/unit/ | Simulator-free algorithms, contracts, config, data, CLI and numerical regressions |
 | tests/robots/g1/, rxp2/, synthetic/ | Preset-specific shape/order/control-contract checks |
 | tests/gpu/ | CUDA/Isaac Lab/Newton integration, marked gpu at collection |

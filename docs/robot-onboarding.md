@@ -9,7 +9,7 @@ Use a private persistent workspace for all generated files.
 ## Public native example
 
 The synthetic preset uses primitive geometry and deterministic motions generated
-by `robots/synthetic.py`; it contains no company assets. It is an integration
+by `robots/synthetic/`; it contains no company assets. It is an integration
 fixture, not a validated physical robot or a learned locomotion policy.
 Set `WORKSPACE` to your private persistent directory and `DATA` to a directory
 containing the existing prepared `ground/default_ground_plane.usda` and its
@@ -84,7 +84,7 @@ Never infer success merely from a completed process: inspect the job's validated
 
 Register a `RobotPreset` in `robots/registry.py` with lazy specification and asset
 factories, plus a data factory when source conversion is needed. Follow the
-complete implementation in `robots/synthetic.py`:
+complete implementation in `robots/synthetic/`:
 
 1. Return an immutable `RobotSpec` with ordered state/action joints, bodies,
    explicit servo targets and recovery roles.
