@@ -57,7 +57,7 @@ the old module map and script wrappers are retired.
 
 ## Canonical Python imports
 
-Use `supermimic.envs.manager_based`, `supermimic.envs.configs.tracking`,
+Use `supermimic.envs.core.manager_based`, `supermimic.envs.configs.tracking`,
 `supermimic.learning.runners`, `supermimic.robots` and the other owning packages.
 Checkpoint loading uses `Checkpointer.load`; historical plain-data formats and
 controller identities are migrated once in `learning/utils/migrations.py`.

@@ -1,6 +1,6 @@
 # G1 on the original ManagerBased path
 
-The registered G1 factories compose shared TrackingEnvCfg and the original `supermimic.envs.manager_based.SuperMimicRLEnv`. They preserve recovery reset, four probabilistic termination groups/protection, observation history noise and the original learning update order. No alternative Trainer is used.
+The registered G1 factories compose shared TrackingEnvCfg and the original `supermimic.envs.core.manager_based.SuperMimicRLEnv`. They preserve recovery reset, four probabilistic termination groups/protection, observation history noise and the original learning update order. No alternative Trainer is used.
 
 G1 has 29 state/action joints, state width 73, proprioception 93, reference goal 73 per future frame (730 for ten frames), context 33 and optional orientation feedback 6. Names/order come from `robots/g1/specification.py`; PD gains, action scales, armature and asset construction belong to `robots/g1/asset.py`. The public G1 delayed-PD armature remains 0.03 kg·m²; it is an engineering setting, not motor identification.
 
