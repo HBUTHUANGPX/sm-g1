@@ -245,7 +245,7 @@ class SuperMimicEnvCfg(ManagerBasedRLEnvCfg):
     goal_joint_names: tuple[str, ...] | None = None
     tracked_body_names: tuple[str, ...] | None = None
     action_dim: int | None = None
-    torso_body_name: str = "waist_pitch_link"
+    torso_body_name: str | None = None
     robot_urdf: str | None = None
     ground_usd: str | None = None
     robot_usd: str | None = None
@@ -259,6 +259,8 @@ class SuperMimicEnvCfg(ManagerBasedRLEnvCfg):
 
         preset = get_robot(self.robot_name)
         spec = preset.specification(self)
+        if self.torso_body_name is None:
+            self.torso_body_name = spec.recovery_anchor or spec.root_body_name
         self.action_dim = len(spec.action_indices)
         self.scene.robot, self.action_scale = preset.asset(self)
         if len(self.action_scale) != self.action_dim:

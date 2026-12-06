@@ -56,5 +56,7 @@ def make_tracking_env(*, cfg=None, robot=None, recipe=None, env_cfg_entry_point=
             values["robot_name"] = robot
         cfg_type = TrackingEvaluationEnvCfg if values.get("eval_mode", False) else TrackingEnvCfg
         cfg = cfg_type(**values)
+    if cfg.eval_mode and not isinstance(cfg, TrackingEvaluationEnvCfg):
+        raise ValueError("Evaluation requires TrackingEvaluationEnvCfg or an eval_mode recipe")
     env_type = TrackingEvaluationEnv if cfg.eval_mode else SuperMimicRLEnv
     return env_type(cfg=cfg, **kwargs)

@@ -80,7 +80,7 @@ class TaskLayout:
     def goal_width(self, mode):
         if mode not in ("reference", "state_relative"):
             raise ValueError(f"Unknown goal mode: {mode}")
-        return (ROOT_STATE_DIM if mode == "reference" else PROPRIO_ROOT_DIM) + JOINT_STATE_DIM * len(self.goal_indices)
+        return (ROOT_STATE_DIM if mode == "reference" else ROOT_ROT6D_DIM) + JOINT_STATE_DIM * len(self.goal_indices)
 
     @property
     def critic_dim(self):
