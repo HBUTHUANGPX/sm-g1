@@ -6,9 +6,9 @@ import torch
 from test_evaluation_profiles import FollowingEnv, make_motion
 
 from supermimic.contracts.layouts import TaskLayout
-from supermimic.core.mdp import relative_root_orientation
 from supermimic.evaluation import evaluate_tracking, policy_action
 from supermimic.learning import Policy
+from supermimic.tasks.tracking.mdp import relative_root_orientation
 
 
 @pytest.mark.parametrize("with_orientation", [False, True])

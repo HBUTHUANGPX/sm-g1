@@ -10,9 +10,6 @@ from typing import Any
 
 import torch
 
-from supermimic.core.configuration import DEFAULT_MDP_CFG
-from supermimic.core.mdp import ACTION_LIMIT, clip_action, flatten_state, relative_root_orientation, unflatten_state
-from supermimic.core.rotations import mat_to_quat
 from supermimic.data.reference import (
     ReferenceBatch,
     ensure_static_reference,
@@ -25,6 +22,15 @@ from supermimic.evaluation.profiles import (
     PUSH_UPRIGHT_THRESHOLD,
 )
 from supermimic.evaluation.reporting import motion_category
+from supermimic.math.rotations import mat_to_quat
+from supermimic.tasks.tracking.configuration import DEFAULT_MDP_CFG
+from supermimic.tasks.tracking.mdp import (
+    ACTION_LIMIT,
+    clip_action,
+    flatten_state,
+    relative_root_orientation,
+    unflatten_state,
+)
 
 
 def _declared_attribute(policy, name, default=None):

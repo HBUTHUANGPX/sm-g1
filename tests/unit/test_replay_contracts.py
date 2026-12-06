@@ -153,7 +153,7 @@ def test_replay_helpers_share_storage():
 
 def test_mixed_replay_accepts_observation_from_five_joint_mdp():
     from supermimic.contracts.layouts import TaskLayout
-    from supermimic.core.mdp import MDP
+    from supermimic.tasks.tracking.mdp import MDP
 
     layout = TaskLayout(5, (4, 0, 2), 2)
     joints = torch.arange(5, dtype=torch.float32)

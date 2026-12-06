@@ -8,7 +8,7 @@ import torch
 
 from supermimic.envs.mdp import observations
 
-ENV_ROOT = Path(__file__).resolve().parents[2] / "src/supermimic/envs"
+ENV_ROOT = Path(__file__).resolve().parents[2] / "src/supermimic/envs/core"
 
 
 def methods(filename, class_name, names):

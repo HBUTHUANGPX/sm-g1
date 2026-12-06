@@ -3,8 +3,8 @@
 import torch
 from torch.utils.checkpoint import checkpoint
 
-from supermimic.core.kinematics import URDFKinematics
-from supermimic.core.rotations import axis_angle_to_mat
+from supermimic.math.kinematics import URDFKinematics
+from supermimic.math.rotations import axis_angle_to_mat
 
 
 class RobotKinematics(URDFKinematics):

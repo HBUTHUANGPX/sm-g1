@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 import warp as wp
 
-MODULE = "supermimic.envs.newton_velocity"
+MODULE = "supermimic.envs.physics.newton_velocity"
 
 
 def adapter():

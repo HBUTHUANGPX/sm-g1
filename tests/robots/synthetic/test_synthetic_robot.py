@@ -5,7 +5,7 @@ from supermimic.robots.registry import get_robot
 
 
 def test_synthetic_native_inputs_use_real_urdf_and_normalized_motion(tmp_path):
-    from supermimic.robots.synthetic import write_inputs
+    from supermimic.robots.synthetic.data import write_inputs
 
     paths, urdf, mjcf = write_inputs(tmp_path)
     preset = get_robot("synthetic")

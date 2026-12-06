@@ -28,7 +28,7 @@ def test_experiment_gate_and_complete_clip_set(tmp_path, monkeypatch, failure, r
             np.savetxt(data / f"clip{i}.csv", raw, delimiter=",")
         names = [f"clip{i}" for i in range(40)]
     else:
-        from supermimic.robots.synthetic import write_inputs
+        from supermimic.robots.synthetic.data import write_inputs
 
         paths, urdf, _ = write_inputs(data.parent / "synthetic")
         usd = data.parent / "synthetic.usda"

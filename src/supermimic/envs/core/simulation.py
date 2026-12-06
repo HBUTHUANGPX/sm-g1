@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from supermimic.assets import ASSET_DIR
-from supermimic.core.configuration import DEFAULT_TIMING_CFG
+from supermimic.tasks.tracking.configuration import DEFAULT_TIMING_CFG
 
 PHYSICS_DT = DEFAULT_TIMING_CFG.physics_dt
 GROUND_PLANE_USD = str(Path(ASSET_DIR) / "terrains/isaac_sim_6_grid/default_environment.usd")

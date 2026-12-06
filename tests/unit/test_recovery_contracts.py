@@ -4,8 +4,8 @@ import pytest
 import torch
 
 from supermimic.contracts.layouts import TaskLayout
-from supermimic.core.recovery import remaining_protection, sample_tracking_terminations, soft_tracking_hazard
 from supermimic.runtime.configuration import restore_run_config
+from supermimic.tasks.tracking.recovery import remaining_protection, sample_tracking_terminations, soft_tracking_hazard
 from tests.helpers.checkpoint_fixtures import build_fixture_models as build_models
 
 

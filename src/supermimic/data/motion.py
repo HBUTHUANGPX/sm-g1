@@ -13,9 +13,9 @@ import yaml
 from supermimic.assets import ASSET_DIR
 from supermimic.contracts.layouts import TaskLayout, joint_selector
 from supermimic.contracts.robot import named_indices
-from supermimic.core.kinematics import URDFKinematics
-from supermimic.core.rotations import mat_to_6d, quat_to_mat, yaw_mat
 from supermimic.data.reference import GOAL_JOINT_VEL_SCALE
+from supermimic.math.kinematics import URDFKinematics
+from supermimic.math.rotations import mat_to_6d, quat_to_mat, yaw_mat
 
 BIN_FRAMES = 25
 FK_CHUNK_FRAMES = 65536

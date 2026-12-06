@@ -7,8 +7,8 @@ import pytest
 import torch
 from test_training_kinematics import cast, fixture_urdf, inputs_for
 
-from supermimic.core.kinematics import RXP2Kinematics
 from supermimic.robots.g1 import kinematics as g1
+from supermimic.robots.rxp2.kinematics import RXP2Kinematics
 
 
 @pytest.mark.parametrize("dtype", [torch.float32, torch.float64])

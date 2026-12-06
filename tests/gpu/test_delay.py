@@ -73,8 +73,8 @@ def test_g1_factory_selects_delayed_pd_without_tn(tmp_path):
 def test_native_controller_alias_matches_grouped_contract(tmp_path):
     from types import SimpleNamespace
 
-    from supermimic.envs.control_contract import control_signature
-    from supermimic.envs.grouped_actuators import group_delayed_pd_actuators
+    from supermimic.envs.actuators.grouped_actuators import group_delayed_pd_actuators
+    from supermimic.envs.inspection.control_contract import control_signature
     from supermimic.robots.g1.asset import make_g1_robot_cfg
     from supermimic.robots.registry import get_robot
 

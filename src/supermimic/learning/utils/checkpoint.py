@@ -10,7 +10,6 @@ from typing import Any
 
 import torch
 
-from supermimic.core.mdp_serialization import THRESHOLDS, checkpoint_mdp, mdp_extension
 from supermimic.learning.modules.perception import (
     height_scan_shape,
 )
@@ -21,6 +20,7 @@ from supermimic.learning.utils.migrations import (
     settings_for_record,
 )
 from supermimic.learning.utils.restore import check_rng, check_tensor, counter, cuda_rng_state
+from supermimic.tasks.tracking.mdp_serialization import THRESHOLDS, checkpoint_mdp, mdp_extension
 
 
 def atomic_checkpoint(path: Path, snapshot) -> None:

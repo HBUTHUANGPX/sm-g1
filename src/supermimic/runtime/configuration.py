@@ -6,12 +6,12 @@ from copy import deepcopy
 from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 
-from supermimic.core.configuration import DEFAULT_MDP_CFG, MdpCfg
-from supermimic.core.mdp_serialization import THRESHOLDS, checkpoint_mdp, update_mdp
 from supermimic.learning.config import RunnerCfg
 from supermimic.learning.config.runner import update_learning, validate_learning
 from supermimic.learning.utils.checkpoint import Checkpointer
 from supermimic.learning.utils.migrations import checkpoint_record, config_bindings
+from supermimic.tasks.tracking.configuration import DEFAULT_MDP_CFG, MdpCfg
+from supermimic.tasks.tracking.mdp_serialization import THRESHOLDS, checkpoint_mdp, update_mdp
 
 
 def restore_run_config(checkpoint, overrides, *, small_model=None):

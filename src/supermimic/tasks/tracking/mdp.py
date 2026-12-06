@@ -8,19 +8,19 @@ from typing import TYPE_CHECKING
 import torch
 
 from supermimic.contracts.layouts import TaskLayout
-from supermimic.core.configuration import (
+from supermimic.tasks.tracking.configuration import (
     DEFAULT_MDP_CFG,
     DomainRandRangesCfg,
     MdpCfg,
     RewardCfg,
 )
-from supermimic.core.recovery import recovery_yaw_mat, soft_tracking_hazard, tracking_errors
+from supermimic.tasks.tracking.recovery import recovery_yaw_mat, soft_tracking_hazard, tracking_errors
 
 if TYPE_CHECKING:
-    from supermimic.core.kinematics import URDFKinematics
     from supermimic.data.motion import MotionLib
-from supermimic.core.rotations import mat_to_6d, rot6d_to_mat, rot_angle_sq, yaw_mat
+    from supermimic.math.kinematics import URDFKinematics
 from supermimic.data.reference import ReferenceBatch, ensure_static_reference
+from supermimic.math.rotations import mat_to_6d, rot6d_to_mat, rot_angle_sq, yaw_mat
 
 RELATIVE_ORIENTATION_DIM = 6
 

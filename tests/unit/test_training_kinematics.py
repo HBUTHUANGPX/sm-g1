@@ -8,8 +8,8 @@ import pytest
 import torch
 from test_kinematics import make_urdf
 
-from supermimic.core.kinematics import RXP2Kinematics
 from supermimic.robots.g1 import kinematics as g1
+from supermimic.robots.rxp2.kinematics import RXP2Kinematics
 
 
 def fixture_urdf(tmp_path):

@@ -5,8 +5,8 @@ from __future__ import annotations
 import torch
 from isaaclab.managers import RewardManager, TerminationManager
 
-from supermimic.core.configuration import DEFAULT_MDP_CFG
-from supermimic.core.recovery import sample_tracking_terminations
+from supermimic.tasks.tracking.configuration import DEFAULT_MDP_CFG
+from supermimic.tasks.tracking.recovery import sample_tracking_terminations
 
 
 class SuperMimicRewardManager(RewardManager):

@@ -7,13 +7,6 @@ from isaaclab.envs import ManagerBasedRLEnv
 from isaaclab.managers import TerminationTermCfg
 
 from supermimic.contracts.layouts import TrackingTaskSpec
-from supermimic.core.mdp import (
-    ACTION_LIMIT,
-    MDP,
-    RewardCfg,
-    clip_action,
-    flatten_state,
-)
 from supermimic.data.motion import MotionLib
 from supermimic.data.reference import StaticReference
 from supermimic.envs.actuators.delayed_pd import (
@@ -25,16 +18,23 @@ from supermimic.envs.configs.base import (
     SuperMimicEnvCfg,
     SuperMimicObservationsCfg,
 )
-from supermimic.envs.managers import (
+from supermimic.envs.core.managers import (
     SuperMimicRewardManager,
     SuperMimicTerminationManager,
 )
 from supermimic.envs.mdp.commands import canonical_state
 from supermimic.envs.mdp.observations import bind_observation_noise
 from supermimic.envs.mdp.rewards import bind_reward_terms
-from supermimic.envs.randomization import EpisodeRandomization
+from supermimic.envs.physics.randomization import EpisodeRandomization
 from supermimic.robots.registry import get_robot
 from supermimic.runtime.preparation import validate_mdp_contract
+from supermimic.tasks.tracking.mdp import (
+    ACTION_LIMIT,
+    MDP,
+    RewardCfg,
+    clip_action,
+    flatten_state,
+)
 
 
 class SuperMimicRLEnv(ManagerBasedRLEnv):
@@ -130,7 +130,7 @@ class SuperMimicRLEnv(ManagerBasedRLEnv):
             cfg.scene.bind_ground_friction(self.mdp.domain_rand_cfg, eval_mode=cfg.eval_mode)
         self._configure_scene(cfg)
         if cfg.actuator_type == "delayed_pd":
-            from supermimic.envs.grouped_actuators import group_delayed_pd_actuators
+            from supermimic.envs.actuators.grouped_actuators import group_delayed_pd_actuators
 
             group_delayed_pd_actuators(cfg)
         super().__init__(cfg, **kwargs)

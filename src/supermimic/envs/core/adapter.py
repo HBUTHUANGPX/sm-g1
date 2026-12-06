@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from supermimic.envs.manager_based import SuperMimicRLEnv
+    from supermimic.envs.core.manager_based import SuperMimicRLEnv
 
 from torch import Tensor
 

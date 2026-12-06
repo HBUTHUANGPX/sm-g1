@@ -3,7 +3,7 @@
 from dataclasses import asdict, fields, replace
 from math import isfinite
 
-from supermimic.core.configuration import DEFAULT_MDP_CFG
+from supermimic.tasks.tracking.configuration import DEFAULT_MDP_CFG
 
 GROUPS = ("reward", "noise", "recovery", "domain_randomization")
 FLOAT32_MAX = float.fromhex("0x1.fffffep127")

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import torch
 
-from supermimic.core.rotations import quat_to_mat
+from supermimic.math.rotations import quat_to_mat
 from supermimic.robots.registry import get_robot
 
 _OUTPUT_NAMES = ("position", "rotation", "linear_velocity", "angular_velocity")

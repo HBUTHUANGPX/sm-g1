@@ -5,8 +5,8 @@ from typing import Any
 
 import torch
 
-from supermimic.core.recovery import remaining_protection
 from supermimic.data.reference import ReferenceBatch
+from supermimic.tasks.tracking.recovery import remaining_protection
 
 
 @dataclass

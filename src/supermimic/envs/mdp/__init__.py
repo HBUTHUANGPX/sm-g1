@@ -2,7 +2,7 @@
 
 import importlib
 
-from supermimic.core.mdp import (
+from supermimic.tasks.tracking.mdp import (
     MDP,
     RELATIVE_ORIENTATION_DIM,
     RewardCfg,

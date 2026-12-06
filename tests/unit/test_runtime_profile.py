@@ -201,7 +201,7 @@ def test_bounded_evaluation_publishes_partial_counts_on_failure(monkeypatch, tmp
 
     from supermimic.cli import train as train_cli
     from supermimic.cli.profile import EvaluationWindow
-    from supermimic.core.configuration import DEFAULT_MDP_CFG
+    from supermimic.tasks.tracking.configuration import DEFAULT_MDP_CFG
 
     env = SimpleNamespace(ep_step=torch.tensor([0, 0]))
     managed = SimpleNamespace(verified_state_reads=0)

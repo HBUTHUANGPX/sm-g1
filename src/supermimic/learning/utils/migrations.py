@@ -377,6 +377,7 @@ def _controller_identity(name):
         "supermimic.envs.actuators.DelayedPDActuator": pd,
         old + "actuators.G1DelayedPDActuator": pd,
         old + "grouped_actuators.GroupedDelayedPD": pd,
+        "supermimic.envs.actuators.grouped_actuators.GroupedDelayedPD": pd,
         "supermimic.envs.grouped_actuators.GroupedDelayedPD": pd,
     }
     for kind in ("ResetSafeDelayedPDActuator", "SuperMimicDelayedPDActuator"):

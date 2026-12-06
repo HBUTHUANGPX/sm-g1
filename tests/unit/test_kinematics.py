@@ -1,9 +1,10 @@
 import torch
 
-from supermimic.core.kinematics import RXP2Kinematics, URDFKinematics
+from supermimic.math.kinematics import URDFKinematics
 from supermimic.robots.g1.kinematics import G1Kinematics
 from supermimic.robots.g1.specification import G1_JOINT_NAMES, G1_TRACKED_BODY_NAMES
 from supermimic.robots.registry import get_robot
+from supermimic.robots.rxp2.kinematics import RXP2Kinematics
 
 
 def make_urdf(tmp_path):
@@ -134,9 +135,9 @@ def test_native_g1_values_gradients_and_motionlib(tmp_path):
     import numpy as np
     import pytest
 
-    from supermimic.core.rotations import quat_to_mat
+    from supermimic.data.converters.lafan1 import convert_clip
     from supermimic.data.motion import MotionLib
-    from supermimic.data.retarget.lafan1 import convert_clip
+    from supermimic.math.rotations import quat_to_mat
     from supermimic.robots.g1.kinematics import G1BatchedKinematics
 
     path = os.environ.get("G1_TEST_URDF")

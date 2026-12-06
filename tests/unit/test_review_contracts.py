@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 import torch
 
-from supermimic.envs.control_contract import control_signature
+from supermimic.envs.inspection.control_contract import control_signature
 from supermimic.robots.registry import get_robot
 
 

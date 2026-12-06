@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from supermimic.core.mdp import relative_root_orientation
+from supermimic.tasks.tracking.mdp import relative_root_orientation
 
 
 def bind_observation_noise(observations, noise):
