@@ -44,6 +44,7 @@ __all__ = [
     "motion_end",
     "time_out",
     "randomize_physics_parameters",
+    "randomize_joint_calibration",
     "update_motion_bin_returns",
 ]
 
@@ -86,14 +87,23 @@ def __getattr__(name: str):
 
 
 def randomize_physics_parameters(env, env_ids):
-    env.randomization.resample(env_ids)
+    """Randomize per-environment friction and torso COM once at startup."""
+    env.randomization.resample_physics(env_ids)
+
+
+def randomize_joint_calibration(env, env_ids):
+    """Randomize per-episode joint calibration offsets on reset."""
+    env.randomization.resample_calibration(env_ids)
     layout = env.mdp.layout
     fixed = tuple(i for i in range(layout.num_joints) if i not in layout.action_indices)
     if not fixed:
         return
-    calibration = env.xi[env_ids, layout.calibration].clone()
+    ids = env.randomization._resolve_env_ids(env_ids)
+    if ids.numel() == 0:
+        return
+    calibration = env.xi[ids, layout.calibration].clone()
     calibration[:, fixed] = 0.0
-    env.xi[env_ids, layout.calibration] = calibration
+    env.xi[ids, layout.calibration] = calibration
 
 
 def update_motion_bin_returns(env, env_ids, command_name="motion"):

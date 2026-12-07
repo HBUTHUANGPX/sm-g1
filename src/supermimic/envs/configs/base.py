@@ -153,10 +153,16 @@ class SuperMimicTerminationCfg:
 
 @configclass
 class SuperMimicEventCfg:
-    # The reset event precedes the command's state write. All pose perturbations
-    # belong to that write, so a later write cannot erase an event's noise.
+    # Per-environment physical properties (friction, torso COM) are randomized once
+    # at startup so episode resets do not trigger physics model rebuilds.
     randomize_physics = EventTermCfg(
         func=f"{MDP_MODULE}:randomize_physics_parameters",
+        mode="startup",
+    )
+    # Per-episode joint calibration offsets only update xi and precede the command's
+    # state write without mutating the physics model.
+    randomize_calibration = EventTermCfg(
+        func=f"{MDP_MODULE}:randomize_joint_calibration",
         mode="reset",
     )
 

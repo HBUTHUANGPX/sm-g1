@@ -219,3 +219,43 @@ def test_scene_ground_uses_training_floor_and_preserves_evaluation_material():
         material = cfg.ground.spawn.physics_material
         assert material.static_friction == material.dynamic_friction == expected
         assert material.friction_combine_mode == "max" and material.restitution == 0.0
+
+
+def test_startup_physics_and_reset_calibration_separation(monkeypatch):
+    from supermimic.envs.physics import randomization
+
+    warp = ModuleType("warp")
+    warp.to_torch = lambda value: value
+    monkeypatch.setitem(sys.modules, "warp", warp)
+    newton = ModuleType("newton")
+    newton.ModelFlags = SimpleNamespace(SHAPE_PROPERTIES=1)
+    monkeypatch.setitem(sys.modules, "newton", newton)
+    model = SimpleNamespace(shape_body=torch.tensor([-1, 0, -1]), shape_material_mu=torch.ones(3))
+    model_changes = []
+    com_writes = []
+    manager = SimpleNamespace(get_model=lambda: model, add_model_change=lambda flag: model_changes.append(flag))
+    robot = SimpleNamespace(
+        root_view=SimpleNamespace(get_attribute=lambda *args: torch.ones(3, 1, 2)),
+        data=SimpleNamespace(body_com_pose_b=SimpleNamespace(torch=torch.zeros(3, 1, 7))),
+        set_coms_index=lambda **kwargs: com_writes.append(kwargs["env_ids"]),
+    )
+    layout = TaskLayout(5, tuple(range(5)), 2)
+    obj = randomization.EpisodeRandomization(robot, torch.zeros(3, layout.xi_dim), 0, physics_manager=manager, layout=layout)
+
+    # Startup physics randomization with env_ids=None updates all envs once.
+    obj.resample_physics(None)
+    assert len(model_changes) == 1
+    assert len(com_writes) == 1
+    assert com_writes[0].tolist() == [0, 1, 2]
+    assert (obj.xi[:, 0] > 0).all()
+    assert obj.xi[:, layout.calibration].count_nonzero() == 0
+
+    # Reset calibration updates xi calibration only and never mutates Newton/PhysX.
+    physics_before = (obj.xi[:, 0].clone(), obj.xi[:, layout.com].clone())
+    obj.resample_calibration(torch.tensor([0, 2]))
+    assert len(model_changes) == 1
+    assert len(com_writes) == 1
+    assert torch.equal(obj.xi[:, 0], physics_before[0])
+    assert torch.equal(obj.xi[:, layout.com], physics_before[1])
+    assert obj.xi[torch.tensor([0, 2]), layout.calibration].count_nonzero() > 0
+    assert obj.xi[1, layout.calibration].count_nonzero() == 0
