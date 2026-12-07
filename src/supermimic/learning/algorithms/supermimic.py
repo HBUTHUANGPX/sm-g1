@@ -74,20 +74,32 @@ class SuperMimicAlgorithm:
                 raise ValueError(f"{name}.recovery_enabled must match config.recovery_enabled")
         optim = cfg.optim
         self._current_lr = optim.lr * optim.lr_scale
+        graph_env = os.environ.get("SUPERMIMIC_CUDA_GRAPH", "").strip().lower()
+        self._use_cuda_graph = (
+            self.device.type == "cuda"
+            and (cfg.cuda_graph or graph_env in ("1", "true", "yes"))
+            and distributed is None
+        )
+        self._pi_lr_decay_start: int | None = None
         if optimizers is None:
             use_fused = self.device.type == "cuda"
-            adam_kwargs = {"fused": True} if use_fused else {}
+            cap = self._use_cuda_graph
+            def _adam_kw(lr_val, betas):
+                if cap:
+                    return {"lr": torch.tensor(float(lr_val), device=self.device), "betas": betas, "fused": True, "capturable": True}
+                return {"lr": lr_val, "betas": betas, **({"fused": True} if use_fused else {})}
+            pi_lr0 = self._current_lr * optim.pi_lr_mult
             opt_wm = (
-                rollout_math.MuonAdam(world_model, [world_model.net], lr=self._current_lr, betas=optim.world_model_betas, fused=use_fused)
+                rollout_math.MuonAdam(world_model, [world_model.net], lr=self._current_lr, betas=optim.world_model_betas, fused=use_fused, capturable=cap)
                 if optim.world_model_opt == "muon"
-                else torch.optim.Adam(world_model.parameters(), lr=self._current_lr, betas=optim.world_model_betas, **adam_kwargs)
+                else torch.optim.Adam(world_model.parameters(), **_adam_kw(self._current_lr, optim.world_model_betas))
             )
             opt_policy = (
-                rollout_math.MuonAdam(policy, [policy.encoder, policy.decoder], lr=self._current_lr, betas=optim.actor_betas, fused=use_fused)
+                rollout_math.MuonAdam(policy, [policy.encoder, policy.decoder], lr=pi_lr0, betas=optim.actor_betas, fused=use_fused, capturable=cap)
                 if optim.actor_opt == "muon"
-                else torch.optim.Adam(policy.parameters(), lr=self._current_lr, betas=optim.actor_betas, **adam_kwargs)
+                else torch.optim.Adam(policy.parameters(), **_adam_kw(pi_lr0, optim.actor_betas))
             )
-            opt_critic = torch.optim.Adam(critic.parameters(), lr=self._current_lr, betas=optim.critic_betas, **adam_kwargs)
+            opt_critic = torch.optim.Adam(critic.parameters(), **_adam_kw(self._current_lr, optim.critic_betas))
             optimizers = (opt_wm, opt_policy, opt_critic)
         self.opt_wm, self.opt_policy, self.opt_critic = optimizers
         self.sim_steps = self.transitions = self.windows = 0
@@ -140,7 +152,11 @@ class SuperMimicAlgorithm:
         self._grad_check = grad_check_env if grad_check_env in ("strict", "device", "off") else cfg.optim.grad_check
         self._imag_obs_step_fn = self._imag_obs_step
         self._critic_features_fn = self.mdp.critic_features
+        self._reward_fn = self.mdp.reward
+        self._soft_term_fn = self.mdp.soft_termination
         self._wm_window_fn = None
+        self._wm_graphed = None
+        self._ac_graphed = None
         compile_env = os.environ.get("SUPERMIMIC_COMPILE", "auto").strip().lower()
         use_compile = (
             compile_env in ("1", "true", "yes")
@@ -158,6 +174,8 @@ class SuperMimicAlgorithm:
             self._imag_obs_step_fn = torch.compile(self._imag_obs_step)
             if cfg.recovery_enabled:
                 self._critic_features_fn = torch.compile(self.mdp.critic_features)
+                self._reward_fn = torch.compile(self.mdp.reward)
+                self._soft_term_fn = torch.compile(self.mdp.soft_termination)
             if (
                 type(self)._predict_world_step is SuperMimicAlgorithm._predict_world_step
                 and type(self)._world_context_error is SuperMimicAlgorithm._world_context_error
@@ -354,12 +372,31 @@ class SuperMimicAlgorithm:
     def _learning_rate(self, iteration: int) -> float:
         return rollout_math.learning_rate(iteration, self.cfg.optim)
 
-    def set_lr(self, iteration: int) -> float:
+    def _policy_lr_multiplier(self, iteration: int, train_return: float | None = None) -> float:
+        optim = self.cfg.optim
+        mult = optim.pi_lr_mult
+        if mult == 1.0 or (optim.lr_decay_ret <= 0.0 and optim.lr_decay_by <= 0):
+            return mult
+        if self._pi_lr_decay_start is None:
+            reached_ret = optim.lr_decay_ret > 0.0 and train_return is not None and train_return >= optim.lr_decay_ret
+            reached_by = optim.lr_decay_by > 0 and iteration >= optim.lr_decay_by
+            if reached_ret or reached_by:
+                self._pi_lr_decay_start = iteration
+        if self._pi_lr_decay_start is None:
+            return mult
+        progress = min(1.0, max(0.0, (iteration - self._pi_lr_decay_start) / float(optim.lr_decay_len)))
+        return mult + (1.0 - mult) * progress
+
+    def set_lr(self, iteration: int, *, train_return: float | None = None) -> float:
         lr = self._learning_rate(iteration)
         self._current_lr = lr
-        for optimizer in (self.opt_wm, self.opt_policy, self.opt_critic):
+        pi_lr = lr * self._policy_lr_multiplier(iteration, train_return)
+        for optimizer, value in ((self.opt_wm, lr), (self.opt_policy, pi_lr), (self.opt_critic, lr)):
             for group in optimizer.param_groups:
-                group["lr"] = lr
+                if torch.is_tensor(group["lr"]):
+                    group["lr"].fill_(float(value))
+                else:
+                    group["lr"] = value
         return lr
 
     def _obs(self, state: tuple[torch.Tensor, ...], action: torch.Tensor, xi: torch.Tensor):
@@ -550,6 +587,16 @@ class SuperMimicAlgorithm:
         # A finite reward bound must not hide NaN/Inf in a failed critic.
         return torch.where(torch.isfinite(value), value.clamp_max(upper), value)
 
+    def _actor_critic_body(self, seed, history) -> dict[str, torch.Tensor]:
+        start = self._prepare_imagination(seed, history)
+        with self._frozen_predictors():
+            trajectory = self._rollout_imagination(start)
+            outcome = self._compute_imagined_returns(start, trajectory)
+            metrics = self._optimize_actor(start, trajectory, outcome)
+        batch = self._critic_training_batch(start, trajectory, outcome)
+        metrics.update(self._fit_critic_epochs(*batch))
+        return metrics
+
     def update_actor_critic(self) -> dict[str, torch.Tensor]:
         """Optimize the policy through imagined dynamics, then fit its value function."""
         self._check_physics()
@@ -558,6 +605,16 @@ class SuperMimicAlgorithm:
             seed, history = self.buffer.sample_starts(
                 self.cfg.policy_batch_size, self.cfg.hist, self.cfg.horizon, self.motion, **proposal
             )
+            if getattr(self, "_use_cuda_graph", False):
+                if self._ac_graphed is None:
+                    self._ac_graphed = rollout_math.GraphedStep(self._actor_critic_body, warmup=3)
+                was_captured = self._ac_graphed.graph is not None
+                metrics = self._ac_graphed(seed, history)
+                if was_captured:
+                    self.optimizer_steps += 1 + self.cfg.critic_epochs * self.cfg.critic_minibatches
+                    if getattr(self, "policy_ema", None) is not None:
+                        self._policy_ema_steps += 1
+                return metrics
             start = self._prepare_imagination(seed, history)
             with self._frozen_predictors():
                 trajectory = self._rollout_imagination(start)
@@ -685,14 +742,29 @@ class SuperMimicAlgorithm:
         )
         rollout_reference = self.reference.sample(rollout_ids.flatten(), future_phases.flatten(), bodies=True)
         rewards, termination, bodies, tail_context = returns.score_transitions(
-            trajectory, start.seed, rollout_reference, self.mdp, horizon, batch, self.device, self.cfg.recovery_enabled
+            trajectory,
+            start.seed,
+            rollout_reference,
+            self.mdp,
+            horizon,
+            batch,
+            self.device,
+            self.cfg.recovery_enabled,
+            reward_fn=getattr(self, "_reward_fn", None),
+            soft_term_fn=getattr(self, "_soft_term_fn", None),
         )
         rollout_valid = rollout_reference.valid.view(horizon, batch)
         source_valid = torch.cat((start.reference.valid[None], rollout_valid[:-1]), dim=0)
         valid_reference = start.reference.valid[None] & source_valid
         clip_finished = rollout_reference.expiry.episode_end.view(horizon, batch)
         discounted = returns.discounted_rewards(
-            rewards, termination, valid_reference, clip_finished, self.cfg.gamma, self.device
+            rewards,
+            termination,
+            valid_reference,
+            clip_finished,
+            self.cfg.gamma,
+            self.device,
+            loop_cumprod=getattr(self, "_use_cuda_graph", False),
         )
         tail_reference = ReferenceBatch(
             now=rollout_reference.now.slice_rows((horizon - 1) * batch, horizon * batch),
@@ -788,7 +860,15 @@ class SuperMimicAlgorithm:
         ).view(horizon + 1, batch, -1)
         norm_input = self._critic_normalization_features(critic_x.flatten(0, 1))
         valid_states = torch.cat((start.reference.valid[None], outcome.valid), 0)
-        self._update_running_norms((self.critic.norm,), (norm_input[valid_states.flatten()],))
+        if getattr(self, "_use_cuda_graph", False) and self.distributed is None:
+            mask_f = valid_states.flatten().to(dtype=norm_input.dtype)
+            n_valid = mask_f.sum()
+            denom = n_valid.clamp_min(1.0)
+            b_mean = (norm_input * mask_f[:, None]).sum(0) / denom
+            b_var = ((norm_input - b_mean).square() * mask_f[:, None]).sum(0) / denom
+            self.critic.norm.update_moments(b_mean, b_var, n_valid)
+        else:
+            self._update_running_norms((self.critic.norm,), (norm_input[valid_states.flatten()],))
         values = self._bootstrap_value(getattr(self, "_critic_forward_fn", self.critic.forward)(critic_x))
         return getattr(self, "_critic_targets_fn", returns.critic_targets)(
             critic_x,
@@ -928,30 +1008,43 @@ class SuperMimicAlgorithm:
             sample = self.buffer.sample_windows(self.cfg.wm_batch_size, self.cfg.wm_window, **proposal)
             if self.sampler is not None:
                 sample = rollout_math.weight_window_masks(sample)
-            sample = self._mirror_window_batch(sample)
-            rollout = self._world_model_rollout(sample, self.cfg.wm_window)
             batch = self.cfg.wm_batch_size
-            loss = returns.world_window_loss(rollout["losses"], batch)
-            predicted = self._wm_modules()
-            self.opt_wm.zero_grad(set_to_none=True)
-            gradient_context = self._before_world_backward(rollout, batch)
-            loss.backward()
-            self._average_gradients(predicted)
-            cap_metrics = self._after_world_backward(gradient_context)
-            grad_norm = self._clip_gradient_norm("world model update", predicted)
-            self._step_optimizer(self.opt_wm, grad_norm)
+            if getattr(self, "_use_cuda_graph", False) and self._wm_window_fn is not None:
+                if self._wm_graphed is None:
+                    self._wm_graphed = rollout_math.GraphedStep(self._wm_update_body, warmup=3)
+                metrics = self._wm_graphed(sample)
+                self.optimizer_steps += 1
+                self.windows += batch
+                self.global_windows += batch * self.world_size
+                return metrics
+            metrics = self._wm_update_body(sample)
             self.optimizer_steps += 1
             self.windows += batch
             self.global_windows += batch * self.world_size
-            metrics = diagnostics.world_model_metrics(
-                rollout,
-                sample["mask"],
-                self.cfg.wm_window,
-                loss,
-                grad_norm,
-            )
-            metrics.update(self._world_metrics(rollout, sample, cap_metrics))
             return metrics
+
+    def _wm_update_body(self, sample: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
+        sample = self._mirror_window_batch(sample)
+        rollout = self._world_model_rollout(sample, self.cfg.wm_window)
+        batch = self.cfg.wm_batch_size
+        loss = returns.world_window_loss(rollout["losses"], batch)
+        predicted = self._wm_modules()
+        self.opt_wm.zero_grad(set_to_none=True)
+        gradient_context = self._before_world_backward(rollout, batch)
+        loss.backward()
+        self._average_gradients(predicted)
+        cap_metrics = self._after_world_backward(gradient_context)
+        grad_norm = self._clip_gradient_norm("world model update", predicted)
+        self._step_optimizer(self.opt_wm, grad_norm)
+        metrics = diagnostics.world_model_metrics(
+            rollout,
+            sample["mask"],
+            self.cfg.wm_window,
+            loss,
+            grad_norm,
+        )
+        metrics.update(self._world_metrics(rollout, sample, cap_metrics))
+        return metrics
 
     def world_model_diagnostics(self, horizons: tuple[int, ...] = (1, 8, 32)) -> dict[str, torch.Tensor]:
         wanted = min(max(horizons), int(self.buffer.size))

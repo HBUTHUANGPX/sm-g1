@@ -17,6 +17,10 @@ class OptimCfg:
     grad_check: str = "strict"
     actor_opt: str = "adam"
     world_model_opt: str = "adam"
+    pi_lr_mult: float = 1.0
+    lr_decay_ret: float = 0.0
+    lr_decay_len: int = 300
+    lr_decay_by: int = 0
 
 
 @dataclass(frozen=True)
@@ -47,6 +51,7 @@ class SuperMimicAlgCfg:
     critic_minibatches: int = 4
     policy_ema: float = 0.0
     wm_mirror: float = 0.0
+    cuda_graph: bool = False
     optim: OptimCfg = field(default_factory=OptimCfg)
 
 

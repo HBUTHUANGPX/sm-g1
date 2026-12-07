@@ -104,15 +104,25 @@ def critic_targets(critic_x, values, rewards, termination, valid_reference, repl
     return critic_inputs, target_values, valid_critic, critic_weight
 
 
-def discounted_rewards(rewards, termination, valid_reference, clip_finished, gamma, device):
+def discounted_rewards(rewards, termination, valid_reference, clip_finished, gamma, device, *, loop_cumprod: bool = False):
     horizon, batch = rewards.shape
     rewards = torch.where(valid_reference, rewards, 0.0)
     termination = torch.where(clip_finished, 1.0, termination)
-    alive = torch.cumprod(1.0 - termination, 0)
-    survival_at_step = torch.cat((torch.ones(1, batch, device=device), alive[:-1]), 0)
+    if loop_cumprod:
+        one_minus = 1.0 - termination
+        cur = torch.ones(batch, device=device, dtype=rewards.dtype)
+        surv_steps = []
+        for t in range(horizon):
+            surv_steps.append(cur)
+            cur = cur * one_minus[t]
+        survival_at_step = torch.stack(surv_steps, 0)
+        survival = cur
+    else:
+        alive = torch.cumprod(1.0 - termination, 0)
+        survival_at_step = torch.cat((torch.ones(1, batch, device=device), alive[:-1]), 0)
+        survival = alive[-1]
     discount = gamma ** torch.arange(horizon, device=device, dtype=torch.float32).unsqueeze(-1)
     imagined_return = (discount * survival_at_step * rewards).sum(0)
-    survival = alive[-1]
     return DiscountedRewards(rewards, termination, survival_at_step, survival, imagined_return)
 
 
@@ -190,7 +200,19 @@ def critic_loss(prediction, targets, valid, weights, horizon):
     )
 
 
-def score_transitions(trajectory, seed, rollout_reference, mdp, horizon, batch, device, recovery_enabled):
+def score_transitions(
+    trajectory,
+    seed,
+    rollout_reference,
+    mdp,
+    horizon,
+    batch,
+    device,
+    recovery_enabled,
+    *,
+    reward_fn=None,
+    soft_term_fn=None,
+):
     bodies = None
     states = trajectory.states
     actions, previous_actions = trajectory.actions, trajectory.previous_actions
@@ -215,16 +237,16 @@ def score_transitions(trajectory, seed, rollout_reference, mdp, horizon, batch, 
             mdp.mdp_cfg.recovery,
             mdp.timing,
         )
-    rewards = mdp.reward(
+    rewards = (mdp.reward if reward_fn is None else reward_fn)(
         states_flat,
         rollout_reference,
         actions_flat,
         previous_flat,
         **body_context,
     ).view(horizon, batch)
-    termination = mdp.soft_termination(states_flat, rollout_reference, **body_context, **clock_context).view(
-        horizon, batch
-    )
+    termination = (mdp.soft_termination if soft_term_fn is None else soft_term_fn)(
+        states_flat, rollout_reference, **body_context, **clock_context
+    ).view(horizon, batch)
     return rewards, termination, bodies, tail_context
 
 

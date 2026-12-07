@@ -71,7 +71,11 @@ class ModelBasedRunner:
         self.logger.start_interval(self.iteration)
         for iteration in range(self.iteration, self.cfg.iterations):
             self._notify("iteration_start", iteration=iteration)
-            self.algorithm.set_lr(iteration)
+            train_ret = getattr(self.logger, "_last_train_reward", None)
+            if train_ret is not None:
+                self.algorithm.set_lr(iteration, train_return=train_ret)
+            else:
+                self.algorithm.set_lr(iteration)
             self.step_accumulator += 1.0 / self.cfg.algorithm.utd
             collect_steps = int(self.step_accumulator)
             self.step_accumulator -= collect_steps

@@ -178,3 +178,9 @@ def validate_learning(cfg):
         raise ValueError("policy_ema must be in [0, 1)")
     if not math.isfinite(a.wm_mirror) or not (0.0 <= a.wm_mirror <= 1.0):
         raise ValueError("wm_mirror must be in [0, 1]")
+    if not math.isfinite(o.pi_lr_mult) or o.pi_lr_mult <= 0:
+        raise ValueError("pi_lr_mult must be positive")
+    if not math.isfinite(o.lr_decay_ret) or o.lr_decay_ret < 0:
+        raise ValueError("lr_decay_ret must be non-negative")
+    if o.lr_decay_len <= 0 or o.lr_decay_by < 0:
+        raise ValueError("Invalid lr_decay schedule")

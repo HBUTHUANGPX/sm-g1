@@ -381,6 +381,16 @@ def resolve_run(args, locations, checkpoint=None, *, weights_checkpoint=None):
             extra_learning.setdefault("optim", {})["actor_opt"] = args.pi_opt
         if getattr(args, "wm_opt", None) is not None:
             extra_learning.setdefault("optim", {})["world_model_opt"] = args.wm_opt
+        if getattr(args, "pi_lr_mult", None) is not None:
+            extra_learning.setdefault("optim", {})["pi_lr_mult"] = float(args.pi_lr_mult)
+        if getattr(args, "lr_decay_ret", None) is not None:
+            extra_learning.setdefault("optim", {})["lr_decay_ret"] = float(args.lr_decay_ret)
+        if getattr(args, "lr_decay_len", None) is not None:
+            extra_learning.setdefault("optim", {})["lr_decay_len"] = int(args.lr_decay_len)
+        if getattr(args, "lr_decay_by", None) is not None:
+            extra_learning.setdefault("optim", {})["lr_decay_by"] = int(args.lr_decay_by)
+        if getattr(args, "cuda_graph", None) is not None:
+            extra_learning.setdefault("algorithm", {})["cuda_graph"] = bool(args.cuda_graph)
         update_learning(runner, args.learning)
         if extra_learning:
             update_learning(runner, extra_learning)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import operator
+import os
 from importlib import import_module
 
 import torch
@@ -99,6 +100,8 @@ class EpisodeRandomization:
         if nominal_com.shape[1] < 3:
             raise ValueError("Torso COM pose must contain at least xyz.")
         self._nominal_com = nominal_com.detach().clone()
+        self._static_env_dr = os.environ.get("SUPERMIMIC_STATIC_ENV_DR", "0").strip().lower() in ("1", "true", "yes")
+        self._static_dr_initialized = False
 
     def resample(self, env_ids: torch.Tensor) -> None:
         """Replace all context values and physics state for selected episodes."""
@@ -115,19 +118,28 @@ class EpisodeRandomization:
             self.xi[env_ids, self.layout.com.start + 1] = self.ranges.evaluation.com[1]
             self.xi[env_ids, self.layout.com.start + 2] = self.ranges.evaluation.com[2]
         else:
-            self.xi[env_ids, 0] = torch.empty(count, dtype=self.xi.dtype, device=self.device).uniform_(
-                *self.ranges.friction
-            )
+            if not (self._static_env_dr and self._static_dr_initialized):
+                self.xi[env_ids, 0] = torch.empty(count, dtype=self.xi.dtype, device=self.device).uniform_(
+                    *self.ranges.friction
+                )
             self.xi[env_ids, self.layout.calibration] = torch.empty(
                 (count, self.layout.num_joints), dtype=self.xi.dtype, device=self.device
             ).uniform_(-self.ranges.calibration_scale, self.ranges.calibration_scale)
-            com_offsets = torch.empty((count, 3), dtype=self.xi.dtype, device=self.device).uniform_()
-            for axis, (lo, hi) in enumerate(self.ranges.com_ranges):
-                com_offsets[:, axis].mul_(hi - lo).add_(lo)
-            self.xi[env_ids, self.layout.com] = com_offsets
+            if not (self._static_env_dr and self._static_dr_initialized):
+                com_offsets = torch.empty((count, 3), dtype=self.xi.dtype, device=self.device).uniform_()
+                for axis, (lo, hi) in enumerate(self.ranges.com_ranges):
+                    com_offsets[:, axis].mul_(hi - lo).add_(lo)
+                self.xi[env_ids, self.layout.com] = com_offsets
 
-        self._apply_material(env_ids)
-        self._apply_torso_com(env_ids)
+        if self._static_env_dr:
+            if not self._static_dr_initialized:
+                self._apply_material(env_ids)
+                self._apply_torso_com(env_ids)
+                if env_ids.numel() == self.num_envs:
+                    self._static_dr_initialized = True
+        else:
+            self._apply_material(env_ids)
+            self._apply_torso_com(env_ids)
 
     def _apply_material(self, env_ids: torch.Tensor) -> None:
         """Write selected friction rows through PhysX's CPU material bridge."""

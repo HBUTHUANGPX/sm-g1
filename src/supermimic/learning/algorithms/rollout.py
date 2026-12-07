@@ -138,7 +138,7 @@ class StateMirror:
 class MuonAdam:
     """Muon on hidden Linear weight matrices of given MLPs, Adam on first/last layers and vectors."""
 
-    def __init__(self, model, mlps, lr: float, betas=(0.9, 0.95), *, fused: bool = False):
+    def __init__(self, model, mlps, lr: float, betas=(0.9, 0.95), *, fused: bool = False, capturable: bool = False):
         hidden = {
             id(layer.weight)
             for mlp in mlps
@@ -146,9 +146,19 @@ class MuonAdam:
         }
         muon_params = [p for p in model.parameters() if id(p) in hidden and p.requires_grad]
         adam_params = [p for p in model.parameters() if id(p) not in hidden and p.requires_grad]
-        self.muon = torch.optim.Muon(muon_params, lr=lr, weight_decay=0.0, adjust_lr_fn="match_rms_adamw")
-        adam_kw = {"fused": True} if fused else {}
-        self.adam = torch.optim.Adam(adam_params, lr=lr, betas=betas, **adam_kw)
+        self.capturable = bool(capturable)
+        if self.capturable:
+            dev = muon_params[0].device if muon_params else adam_params[0].device
+            self.muon = torch.optim.Muon(
+                muon_params, lr=torch.tensor(float(lr), device=dev), weight_decay=0.0, adjust_lr_fn="match_rms_adamw"
+            )
+            self.adam = torch.optim.Adam(
+                adam_params, lr=torch.tensor(float(lr), device=dev), betas=betas, fused=True, capturable=True
+            )
+        else:
+            self.muon = torch.optim.Muon(muon_params, lr=lr, weight_decay=0.0, adjust_lr_fn="match_rms_adamw")
+            adam_kw = {"fused": True} if fused else {}
+            self.adam = torch.optim.Adam(adam_params, lr=lr, betas=betas, **adam_kw)
 
     @property
     def param_groups(self):
@@ -159,19 +169,49 @@ class MuonAdam:
         self.adam.zero_grad(set_to_none=set_to_none)
 
     @torch.no_grad()
+    def _muon_step_tensor_lr(self, ok: torch.Tensor | None = None):
+        from torch.optim._muon import _adjust_lr, _zeropower_via_newtonschulz
+
+        for g in self.muon.param_groups:
+            for p in g["params"]:
+                if p.grad is None:
+                    continue
+                st = self.muon.state[p]
+                if "momentum_buffer" not in st:
+                    st["momentum_buffer"] = torch.zeros_like(p.grad, memory_format=torch.preserve_format)
+                buf = st["momentum_buffer"]
+                if ok is None:
+                    buf.lerp_(p.grad, 1.0 - g["momentum"])
+                else:
+                    buf.copy_(torch.where(ok, buf.lerp(p.grad, 1.0 - g["momentum"]), buf))
+                update = p.grad.lerp(buf, g["momentum"]) if g["nesterov"] else buf
+                update = _zeropower_via_newtonschulz(update, g["ns_coefficients"], g["ns_steps"], g["eps"])
+                ratio = _adjust_lr(1.0, g["adjust_lr_fn"], p.shape)
+                d = update.to(p.dtype) * (g["lr"] * -ratio)
+                p.add_(d if ok is None else torch.where(ok, d, 0.0))
+
+    @torch.no_grad()
     def step(self, ok: torch.Tensor | None = None):
         if ok is not None:
-            for p in (*[p for g in self.muon.param_groups for p in g["params"]], *[p for g in self.adam.param_groups for p in g["params"]]):
+            for p in (
+                *[p for g in self.muon.param_groups for p in g["params"]],
+                *[p for g in self.adam.param_groups for p in g["params"]],
+            ):
                 if p.grad is not None:
                     p.grad.copy_(torch.where(ok, p.grad, 0.0))
-            ps = [p for g in self.muon.param_groups for p in g["params"] if p.grad is not None]
-            for p in ps:
-                self.muon.state[p].setdefault("momentum_buffer", torch.zeros_like(p.grad, memory_format=torch.preserve_format))
-            bufs = [self.muon.state[p]["momentum_buffer"] for p in ps]
-            keep = [t.clone() for t in (*ps, *bufs)]
-            self.muon.step()
-            for t, k in zip((*ps, *bufs), keep):
-                t.copy_(torch.where(ok, t, k))
+            if self.capturable:
+                self._muon_step_tensor_lr(ok)
+            else:
+                ps = [p for g in self.muon.param_groups for p in g["params"] if p.grad is not None]
+                for p in ps:
+                    self.muon.state[p].setdefault(
+                        "momentum_buffer", torch.zeros_like(p.grad, memory_format=torch.preserve_format)
+                    )
+                bufs = [self.muon.state[p]["momentum_buffer"] for p in ps]
+                keep = [t.clone() for t in (*ps, *bufs)]
+                self.muon.step()
+                for t, k in zip((*ps, *bufs), keep):
+                    t.copy_(torch.where(ok, t, k))
             if self.adam.param_groups and self.adam.param_groups[0].get("fused", False):
                 self.adam.found_inf = (~ok).float()
                 try:
@@ -181,12 +221,79 @@ class MuonAdam:
             else:
                 self.adam.step()
             return
-        self.muon.step()
+        if self.capturable:
+            self._muon_step_tensor_lr()
+        else:
+            self.muon.step()
         self.adam.step()
 
     def state_dict(self):
         return {"muon": self.muon.state_dict(), "adam": self.adam.state_dict()}
 
     def load_state_dict(self, sd: dict):
+        lrs = [g["lr"] for g in self.param_groups]
         self.muon.load_state_dict(sd["muon"])
         self.adam.load_state_dict(sd["adam"])
+        if self.capturable:
+            for g, lr0 in zip(self.param_groups, lrs):
+                if torch.is_tensor(lr0) and g["lr"] is not lr0:
+                    lr0.fill_(float(g["lr"]))
+                    g["lr"] = lr0
+
+
+def _copy_nested(dst, src):
+    if torch.is_tensor(dst):
+        dst.copy_(src)
+    elif isinstance(dst, dict):
+        for k, v in dst.items():
+            _copy_nested(v, src[k])
+    elif isinstance(dst, (list, tuple)):
+        for d, s in zip(dst, src):
+            _copy_nested(d, s)
+
+
+def _clone_nested(x):
+    if torch.is_tensor(x):
+        return x.detach().clone()
+    if isinstance(x, dict):
+        return {k: _clone_nested(v) for k, v in x.items()}
+    if isinstance(x, tuple):
+        return tuple(_clone_nested(v) for v in x)
+    if isinstance(x, list):
+        return [_clone_nested(v) for v in x]
+    return x
+
+
+class GraphedStep:
+    """Capture a fixed-shape CUDA training step with static input buffers and replay it."""
+
+    def __init__(self, fn, warmup: int = 3):
+        self.fn = fn
+        self.warmup = warmup
+        self.calls = 0
+        self.graph = None
+        self.static_in = None
+        self.static_out = None
+
+    def __call__(self, *inputs):
+        if self.static_in is None:
+            self.static_in = _clone_nested(inputs)
+        else:
+            _copy_nested(self.static_in, inputs)
+        self.calls += 1
+        if self.calls <= self.warmup:
+            side = torch.cuda.Stream()
+            side.wait_stream(torch.cuda.current_stream())
+            with torch.cuda.stream(side):
+                out = self.fn(*self.static_in)
+            torch.cuda.current_stream().wait_stream(side)
+            return out
+        if self.graph is None:
+            torch.cuda.synchronize()
+            torch.cuda.empty_cache()
+            self.graph = torch.cuda.CUDAGraph()
+            with torch.cuda.graph(self.graph):
+                self.static_out = self.fn(*self.static_in)
+            torch.cuda.synchronize()
+        self.graph.replay()
+        return _clone_nested(self.static_out)
