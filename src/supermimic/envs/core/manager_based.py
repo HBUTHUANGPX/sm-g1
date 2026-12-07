@@ -109,6 +109,11 @@ class SuperMimicRLEnv(ManagerBasedRLEnv):
         self._post_bodies = None
         self._tracking_errors = None
         self._reward_terms = None
+        self._next_ref_batch = None
+        self._obs_state = None
+        self._compiled_post_bodies = None
+        self._compiled_tracking_errors = None
+        self._compiled_reward_terms = None
         self.transition = None
         self._stepping = False
         # One analytic MDP serves real rewards and differentiable imagination.
@@ -174,30 +179,73 @@ class SuperMimicRLEnv(ManagerBasedRLEnv):
             self._post_state = self.state()
         return self._post_state
 
+    def next_ref_batch(self):
+        if self._next_ref_batch is None:
+            self._next_ref_batch = self.command_manager.get_term("motion").next_reference_batch(bodies=True)
+        return self._next_ref_batch
+
+    def obs_state(self):
+        if self._obs_state is None:
+            self._obs_state = self.state()
+        return self._obs_state
+
     def post_bodies(self):
         if self._post_bodies is None:
-            self._post_bodies = self.mdp.kin.forward(*self.post_state())
+            st = self.post_state()
+            if st[0].is_cuda:
+                if self._compiled_post_bodies is None:
+                    self._compiled_post_bodies = torch.compile(self.mdp.kin.forward)
+                with torch.no_grad():
+                    self._post_bodies = self._compiled_post_bodies(*st)
+            else:
+                self._post_bodies = self.mdp.kin.forward(*st)
         return self._post_bodies
 
     def tracking_errors(self):
         if self._tracking_errors is None:
-            self._tracking_errors = self.mdp.tracking_errors(
-                self.post_state(),
-                self.command_manager.get_term("motion").next_reference_batch(bodies=True),
-                body_state=self.post_bodies(),
-            )
+            st = self.post_state()
+            ref = self.next_ref_batch()
+            bodies = self.post_bodies()
+            if st[0].is_cuda:
+                if self._compiled_tracking_errors is None:
+                    self._compiled_tracking_errors = torch.compile(self.mdp.tracking_errors)
+                with torch.no_grad():
+                    self._tracking_errors = self._compiled_tracking_errors(st, ref, body_state=bodies)
+            else:
+                self._tracking_errors = self.mdp.tracking_errors(st, ref, body_state=bodies)
         return self._tracking_errors
 
     def reward_terms(self):
         if self._reward_terms is None:
-            _, self._reward_terms = self.mdp.reward(
-                self.post_state(),
-                self.command_manager.get_term("motion").next_reference_batch(bodies=True),
-                self.action_manager.action,
-                self._previous_action,
-                terms=True,
-                **({"body_state": self.post_bodies()} if self.recovery_enabled else {}),
-            )
+            st = self.post_state()
+            ref = self.next_ref_batch()
+            bodies = self.post_bodies()
+            act = self.action_manager.action
+            a_prev = self._previous_action
+            if st[0].is_cuda:
+                if self._compiled_reward_terms is None:
+                    mdp = self.mdp
+                    def _rew_terms(st_, ref_, act_, a_prev_, bodies_):
+                        _, t = mdp.reward(st_, ref_, act_, a_prev_, terms=True, body_state=bodies_)
+                        return (
+                            t["track"], t["e_body_pos"], t["e_body_ori"],
+                            t["e_body_linvel"], t["e_body_angvel"],
+                            t["e_root_pos"], t["e_root_ori"],
+                            t["action_rate"], t["joint_limit"],
+                        )
+                    self._compiled_reward_terms = torch.compile(_rew_terms)
+                with torch.no_grad():
+                    vals = self._compiled_reward_terms(st, ref, act, a_prev, bodies)
+                self._reward_terms = dict(zip(
+                    ("track", "e_body_pos", "e_body_ori", "e_body_linvel", "e_body_angvel",
+                     "e_root_pos", "e_root_ori", "action_rate", "joint_limit"),
+                    vals,
+                ))
+            else:
+                _, self._reward_terms = self.mdp.reward(
+                    st, ref, act, a_prev, terms=True,
+                    **({"body_state": bodies} if self.recovery_enabled else {}),
+                )
         return self._reward_terms
 
     def step(self, action):
@@ -206,6 +254,8 @@ class SuperMimicRLEnv(ManagerBasedRLEnv):
         self._post_bodies = None
         self._tracking_errors = None
         self._reward_terms = None
+        self._next_ref_batch = None
+        self._obs_state = None
         self._previous_action.copy_(self.action_manager.action)
         ref_id, ref_phase = (value.clone() for value in self.reference_address())
         scene_id = self.reference.sample(ref_id, ref_phase).scene_id.clone()
@@ -240,6 +290,7 @@ class SuperMimicRLEnv(ManagerBasedRLEnv):
             return
         super()._reset_idx(env_ids)
         self._reset_sensors(env_ids)
+        self._obs_state = None
 
     def reset(self, seed=None, env_ids=None, options=None):
         # The base reset writes ALL articulations, including non-reset rows.
@@ -251,6 +302,7 @@ class SuperMimicRLEnv(ManagerBasedRLEnv):
         ]
         for actuator in actuators:
             actuator.reset_sync_only = True
+        self._obs_state = None
         try:
             return super().reset(seed=seed, env_ids=env_ids, options=options)
         finally:

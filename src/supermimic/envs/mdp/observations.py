@@ -22,29 +22,37 @@ def bind_observation_noise(observations, noise):
         relative.ref_root_rot6d_in_root.noise.n_max = noise.relative_orientation
 
 
+def _state(env):
+    return env.obs_state() if hasattr(env, "obs_state") else env.state()
+
+
 def joint_pos_residual(env):
     cmd = env.command_manager.get_term("motion")
+    if hasattr(env, "obs_state"):
+        return env.obs_state()[4] - cmd.default_q - env.xi[:, cmd.layout.calibration]
     return env.scene["robot"].data.joint_pos.torch[:, cmd.joint_ids] - cmd.default_q - env.xi[:, cmd.layout.calibration]
 
 
 def joint_vel(env):
+    if hasattr(env, "obs_state"):
+        return env.obs_state()[5]
     cmd = env.command_manager.get_term("motion")
     return env.scene["robot"].data.joint_vel.torch[:, cmd.joint_ids]
 
 
 def body_ang_vel(env):
-    _, rotation, _, angular_velocity, _, _ = env.state()
+    _, rotation, _, angular_velocity, _, _ = _state(env)
     return (rotation.transpose(-1, -2) @ angular_velocity.unsqueeze(-1)).squeeze(-1)
 
 
 def projected_gravity(env):
-    return -env.state()[1][:, 2, :]
+    return -_state(env)[1][:, 2, :]
 
 
 def ref_root_rot6d_in_root(env):
 
     cmd = env.command_manager.get_term("motion")
-    return relative_root_orientation(env.state()[1], cmd.reference_batch().now.R)
+    return relative_root_orientation(_state(env)[1], cmd.reference_batch().now.R)
 
 
 def motion_goal(env, command_name="motion"):

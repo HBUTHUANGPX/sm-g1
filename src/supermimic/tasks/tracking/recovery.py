@@ -216,10 +216,24 @@ class RecoveryPlacement:
             rotations[..., self.body_ids, None, :, :] @ self.local_corners[..., None]
         ).squeeze(-1)
 
+    def _place_no_obs(self, p, rotation, q, floor):
+        corners = self.corners(p, rotation, q)
+        clearance = self.recovery_cfg.ground_clearance
+        lift = floor + clearance - corners[..., 2].amin(dim=(-1, -2))
+        shift = torch.stack((torch.zeros_like(lift), torch.zeros_like(lift), lift), -1)
+        return p + shift
+
     def place(self, p, rotation, q, *, obstacles=None, floor_z=None):
+        floor = p.new_zeros(p.shape[:-1]) if floor_z is None else floor_z
+        if obstacles is None and p.is_cuda:
+            fn = getattr(self, "_compiled_place_no_obs", None)
+            if fn is None:
+                fn = torch.compile(self._place_no_obs, dynamic=True)
+                self._compiled_place_no_obs = fn
+            with torch.no_grad():
+                return fn(p, rotation, q, floor)
 
         corners = self.corners(p, rotation, q)
-        floor = p.new_zeros(p.shape[:-1]) if floor_z is None else floor_z
         # The caller applies this candidate only to recovery rows. Its lowest
         # collision corner starts 15 cm above the floor, then clears solids.
         clearance = self.recovery_cfg.ground_clearance

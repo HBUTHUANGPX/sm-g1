@@ -167,9 +167,10 @@ class SuperMimicMotionCommand(CommandTerm):
             frames, bins = self.sample_frames(count)
 
         plan_ids, offsets = self.static_reference.locate(frames)
-        motion_ids = self.static_reference.sample(plan_ids, offsets).scene_id
+        sample = self.static_reference.sample(plan_ids, offsets)
+        motion_ids = sample.scene_id
         self._env.bind_motion_terrain(motion_ids, env_ids)
-        self._write_reset_state(frames, env_ids)
+        self._write_reset_state(frames, env_ids, reference=sample.now)
 
         self.time_steps[env_ids] = frames
         self.start_bin[env_ids] = bins
@@ -181,69 +182,120 @@ class SuperMimicMotionCommand(CommandTerm):
             self._reference_ids[env_ids] = plan_ids
             self._reference_phases[env_ids] = offsets
 
-    def _write_reset_state(self, frames: torch.Tensor, env_ids: torch.Tensor) -> None:
+    def _write_reset_state(self, frames: torch.Tensor, env_ids: torch.Tensor, *, reference=None) -> None:
 
-        plan_ids, offsets = self.static_reference.locate(frames)
-        reference = self.static_reference.sample(plan_ids, offsets).now
-        p, rotation, velocity, angular_velocity, joint_pos, joint_vel = (value.clone() for value in reference.state)
+        if reference is None:
+            plan_ids, offsets = self.static_reference.locate(frames)
+            reference = self.static_reference.sample(plan_ids, offsets).now
+        p, rotation, velocity, angular_velocity, joint_pos, joint_vel = reference.state
         count = env_ids.numel()
         device = p.device
 
-        if self.reset_noise:
-            p = p + torch.stack(
-                (
-                    torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.pos_xy, self.cfg.reset_noise_cfg.pos_xy),
-                    torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.pos_xy, self.cfg.reset_noise_cfg.pos_xy),
-                    torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.pos_z, self.cfg.reset_noise_cfg.pos_z),
-                ),
-                dim=-1,
-            )
-            rotation_offset = torch.stack(
-                (
-                    torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.rot[0], self.cfg.reset_noise_cfg.rot[0]),
-                    torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.rot[1], self.cfg.reset_noise_cfg.rot[1]),
-                    torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.rot[2], self.cfg.reset_noise_cfg.rot[2]),
-                ),
-                dim=-1,
-            )
-            rotation = so3_exp(rotation_offset) @ rotation
-            velocity = velocity + torch.stack(
-                (
-                    torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.vel_xy, self.cfg.reset_noise_cfg.vel_xy),
-                    torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.vel_xy, self.cfg.reset_noise_cfg.vel_xy),
-                    torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.vel_z, self.cfg.reset_noise_cfg.vel_z),
-                ),
-                dim=-1,
-            )
-            angular_velocity = angular_velocity + torch.stack(
-                (
-                    torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.ang_vel[0], self.cfg.reset_noise_cfg.ang_vel[0]),
-                    torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.ang_vel[1], self.cfg.reset_noise_cfg.ang_vel[1]),
-                    torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.ang_vel[2], self.cfg.reset_noise_cfg.ang_vel[2]),
-                ),
-                dim=-1,
-            )
-            joint_pos = joint_pos + torch.empty_like(joint_pos).uniform_(-self.cfg.reset_noise_cfg.joint, self.cfg.reset_noise_cfg.joint)
-        self.recovery_role[env_ids] = False
-        if self.recovery_enabled and self.reset_noise:
-            recovery_cfg = self.mdp.mdp_cfg.recovery
+        if p.is_cuda and self.reset_noise:
+            fn = getattr(self, "_compiled_reset_pose", None)
+            if fn is None:
+                rnc = self.cfg.reset_noise_cfg
+                rec_enabled = bool(self.recovery_enabled)
+                rec_prob = float(self.mdp.mdp_cfg.recovery.reset_probability) if rec_enabled else 0.0
+                pitch_axis = self._recovery_pitch_axis
+                roll_axis = self._recovery_roll_axis
+                q_lo = self.mdp.kin.q_lo
+                q_hi = self.mdp.kin.q_hi
+                pos_s = torch.tensor([rnc.pos_xy, rnc.pos_xy, rnc.pos_z], device=device)
+                rot_s = torch.tensor([rnc.rot[0], rnc.rot[1], rnc.rot[2]], device=device)
+                vel_s = torch.tensor([rnc.vel_xy, rnc.vel_xy, rnc.vel_z], device=device)
+                ang_s = torch.tensor([rnc.ang_vel[0], rnc.ang_vel[1], rnc.ang_vel[2]], device=device)
+                jnt_s = float(rnc.joint)
 
-            role = torch.rand(count, device=device) < recovery_cfg.reset_probability
+                def _reset_pose_impl(ref_p, ref_R, ref_v, ref_w, ref_q, ref_qd):
+                    c = ref_p.shape[0]
+                    u = torch.empty((c, 12), device=ref_p.device, dtype=ref_p.dtype).uniform_(-1.0, 1.0)
+                    p_ = ref_p + u[:, 0:3] * pos_s
+                    rot_ = so3_exp(u[:, 3:6] * rot_s) @ ref_R
+                    v_ = ref_v + u[:, 6:9] * vel_s
+                    w_ = ref_w + u[:, 9:12] * ang_s
+                    q_ = ref_q + torch.empty_like(ref_q).uniform_(-jnt_s, jnt_s)
+                    qd_ = ref_qd
+                    if rec_enabled:
+                        role_ = torch.rand(c, device=ref_p.device) < rec_prob
+                        rp = torch.empty((c, 2), device=ref_p.device, dtype=ref_p.dtype).uniform_(-torch.pi, torch.pi)
+                        rec_R = yaw_mat(ref_R) @ axis_angle_to_mat(pitch_axis, rp[:, 1]) @ axis_angle_to_mat(roll_axis, rp[:, 0])
+                        rec_q = ref_q + torch.empty_like(ref_q).uniform_(-0.2, 0.2)
+                        p_ = torch.where(role_[:, None], ref_p, p_)
+                        rot_ = torch.where(role_[:, None, None], rec_R, rot_)
+                        q_ = torch.where(role_[:, None], rec_q, q_)
+                        v_ = torch.where(role_[:, None], 0.0, v_)
+                        w_ = torch.where(role_[:, None], 0.0, w_)
+                        qd_ = torch.where(role_[:, None], 0.0, qd_)
+                    else:
+                        role_ = torch.zeros(c, device=ref_p.device, dtype=torch.bool)
+                    q_ = torch.clamp(q_, q_lo, q_hi)
+                    return p_, rot_, v_, w_, q_, qd_, role_
+
+                fn = torch.compile(_reset_pose_impl, dynamic=True)
+                self._compiled_reset_pose = fn
+            with torch.no_grad():
+                p, rotation, velocity, angular_velocity, joint_pos, joint_vel, role = fn(
+                    p, rotation, velocity, angular_velocity, joint_pos, joint_vel
+                )
             self.recovery_role[env_ids] = role
-            roll_pitch = torch.empty(count, 2, device=device).uniform_(-torch.pi, torch.pi)
-            recovered_rotation = (
-                yaw_mat(reference.R)
-                @ axis_angle_to_mat(self._recovery_pitch_axis, roll_pitch[:, 1])
-                @ axis_angle_to_mat(self._recovery_roll_axis, roll_pitch[:, 0])
-            )
-            recovered_joints = reference.q + torch.empty_like(joint_pos).uniform_(-0.2, 0.2)
-            p = torch.where(role[:, None], reference.p, p)
-            rotation = torch.where(role[:, None, None], recovered_rotation, rotation)
-            joint_pos = torch.where(role[:, None], recovered_joints, joint_pos)
-            velocity = torch.where(role[:, None], 0.0, velocity)
-            angular_velocity = torch.where(role[:, None], 0.0, angular_velocity)
-            joint_vel = torch.where(role[:, None], 0.0, joint_vel)
-        joint_pos = torch.maximum(torch.minimum(joint_pos, self.mdp.kin.q_hi), self.mdp.kin.q_lo)
+        else:
+            p, rotation, velocity, angular_velocity, joint_pos, joint_vel = (value.clone() for value in reference.state)
+            if self.reset_noise:
+                p = p + torch.stack(
+                    (
+                        torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.pos_xy, self.cfg.reset_noise_cfg.pos_xy),
+                        torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.pos_xy, self.cfg.reset_noise_cfg.pos_xy),
+                        torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.pos_z, self.cfg.reset_noise_cfg.pos_z),
+                    ),
+                    dim=-1,
+                )
+                rotation_offset = torch.stack(
+                    (
+                        torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.rot[0], self.cfg.reset_noise_cfg.rot[0]),
+                        torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.rot[1], self.cfg.reset_noise_cfg.rot[1]),
+                        torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.rot[2], self.cfg.reset_noise_cfg.rot[2]),
+                    ),
+                    dim=-1,
+                )
+                rotation = so3_exp(rotation_offset) @ rotation
+                velocity = velocity + torch.stack(
+                    (
+                        torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.vel_xy, self.cfg.reset_noise_cfg.vel_xy),
+                        torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.vel_xy, self.cfg.reset_noise_cfg.vel_xy),
+                        torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.vel_z, self.cfg.reset_noise_cfg.vel_z),
+                    ),
+                    dim=-1,
+                )
+                angular_velocity = angular_velocity + torch.stack(
+                    (
+                        torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.ang_vel[0], self.cfg.reset_noise_cfg.ang_vel[0]),
+                        torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.ang_vel[1], self.cfg.reset_noise_cfg.ang_vel[1]),
+                        torch.empty(count, device=device).uniform_(-self.cfg.reset_noise_cfg.ang_vel[2], self.cfg.reset_noise_cfg.ang_vel[2]),
+                    ),
+                    dim=-1,
+                )
+                joint_pos = joint_pos + torch.empty_like(joint_pos).uniform_(-self.cfg.reset_noise_cfg.joint, self.cfg.reset_noise_cfg.joint)
+            self.recovery_role[env_ids] = False
+            if self.recovery_enabled and self.reset_noise:
+                recovery_cfg = self.mdp.mdp_cfg.recovery
+
+                role = torch.rand(count, device=device) < recovery_cfg.reset_probability
+                self.recovery_role[env_ids] = role
+                roll_pitch = torch.empty(count, 2, device=device).uniform_(-torch.pi, torch.pi)
+                recovered_rotation = (
+                    yaw_mat(reference.R)
+                    @ axis_angle_to_mat(self._recovery_pitch_axis, roll_pitch[:, 1])
+                    @ axis_angle_to_mat(self._recovery_roll_axis, roll_pitch[:, 0])
+                )
+                recovered_joints = reference.q + torch.empty_like(joint_pos).uniform_(-0.2, 0.2)
+                p = torch.where(role[:, None], reference.p, p)
+                rotation = torch.where(role[:, None, None], recovered_rotation, rotation)
+                joint_pos = torch.where(role[:, None], recovered_joints, joint_pos)
+                velocity = torch.where(role[:, None], 0.0, velocity)
+                angular_velocity = torch.where(role[:, None], 0.0, angular_velocity)
+                joint_vel = torch.where(role[:, None], 0.0, joint_vel)
+            joint_pos = torch.maximum(torch.minimum(joint_pos, self.mdp.kin.q_hi), self.mdp.kin.q_lo)
         # Fixed servos are explicit morphology, not a suffix of policy joints.
         if self.fixed_indices:
             joint_pos[:, self._fixed_idx] = self._fixed_default_q
@@ -298,11 +350,12 @@ class SuperMimicMotionCommand(CommandTerm):
             env_ids=env_ids32,
         )
         # The pinned link setter computes COM velocity but submits the link buffer
-        # to PhysX. Resubmit its converted COM buffer.
-        self.robot.write_root_com_velocity_to_sim_index(
-            root_velocity=self.robot.data.root_com_vel_w.torch[env_ids].clone(),
-            env_ids=env_ids32,
-        )
+        # to PhysX. Resubmit its converted COM buffer (Newton already writes both).
+        if getattr(self._env.cfg, "backend", None) != "newton":
+            self.robot.write_root_com_velocity_to_sim_index(
+                root_velocity=self.robot.data.root_com_vel_w.torch[env_ids].clone(),
+                env_ids=env_ids32,
+            )
         self.robot.write_joint_position_to_sim_index(
             position=joint_pos,
             joint_ids=self.joint_ids,
