@@ -733,21 +733,26 @@ class SuperMimicAlgorithm:
     def _diagnose_sample(self, sample, wanted, horizons):
         metrics = {}
         std = torch.maximum(self._norm_std(self.wm.out_norm), self._floor)
-        with torch.no_grad():
-            state = self._as_state(sample["s"][:, 0])
-            context = self._initial_world_context(sample)
-            for step in range(wanted):
-                state, context = self._predict_world_step(state, sample, step, context)
-                target = self._as_state(sample["s1"][:, step])
-                error = self.wm.state_error(state, target)
-                metrics.update(
-                    diagnostics.horizon_errors(
-                        error,
-                        std,
-                        sample["mask"][:, step],
-                        self.layout,
-                        step + 1,
-                        horizons,
+        compiled_step = self._wm_step_fn
+        self._wm_step_fn = self.wm.step
+        try:
+            with torch.no_grad():
+                state = self._as_state(sample["s"][:, 0])
+                context = self._initial_world_context(sample)
+                for step in range(wanted):
+                    state, context = self._predict_world_step(state, sample, step, context)
+                    target = self._as_state(sample["s1"][:, step])
+                    error = self.wm.state_error(state, target)
+                    metrics.update(
+                        diagnostics.horizon_errors(
+                            error,
+                            std,
+                            sample["mask"][:, step],
+                            self.layout,
+                            step + 1,
+                            horizons,
+                        )
                     )
-                )
+        finally:
+            self._wm_step_fn = compiled_step
         return metrics
