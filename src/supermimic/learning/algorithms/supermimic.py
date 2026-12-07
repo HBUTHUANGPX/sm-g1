@@ -162,7 +162,11 @@ class SuperMimicAlgorithm:
             compile_env in ("1", "true", "yes")
             or (compile_env == "auto" and self.device.type == "cuda" and cfg.num_envs >= 256)
         )
+        self._collect_wm_io_fn = None
         if use_compile and hasattr(torch, "compile"):
+            if not getattr(self.mdp.kin, "_forward_compiled", False):
+                self.mdp.kin.forward = torch.compile(self.mdp.kin.forward)
+                self.mdp.kin._forward_compiled = True
             self._wm_step_fn = torch.compile(self.wm.step)
             self._wm_state_error_fn = torch.compile(self.wm.state_error)
             self._policy_forward_fn = torch.compile(self.policy.forward)
@@ -183,6 +187,8 @@ class SuperMimicAlgorithm:
                 and type(self)._initial_world_context is SuperMimicAlgorithm._initial_world_context
             ):
                 self._wm_window_fn = torch.compile(self._wm_window_core)
+            if type(self)._endpoint_features is SuperMimicAlgorithm._endpoint_features:
+                self._collect_wm_io_fn = torch.compile(self._collect_wm_io_core)
 
     def state_dict(self) -> dict[str, Any]:
         return {
@@ -461,6 +467,13 @@ class SuperMimicAlgorithm:
     def _endpoint_features(self, state0, state1, executed, context):
         return None, self.wm.targets(state0, state1, None, None)
 
+    def _collect_wm_io_core(self, s0_flat, s1_flat, a, a_prev, xi):
+        state0 = self.unflatten(s0_flat)
+        state1 = self.unflatten(s1_flat)
+        target = self.wm.targets(state0, state1, None, None)
+        inputs = self.wm.inputs(state0, a, a_prev, self.normalize_xi(xi), None)
+        return inputs, target
+
     def collect_step(self) -> None:
         observation = self.env.observe()
         state = self._as_state(observation.state)
@@ -468,12 +481,19 @@ class SuperMimicAlgorithm:
         with self._prepare_reference(state) as decision:
             executed, reference, context = self._execute_control_step(state, observation, policy_obs, decision)
         with torch.no_grad():
-            state0 = self._as_state(executed["s"])
-            state1 = self._as_state(executed["s1"])
-            latent, target = self._endpoint_features(state0, state1, executed, context)
-            inputs = self.wm.inputs(
-                state0, executed["a"], executed["a_prev"], self.normalize_xi(executed["xi"]), latent
-            )
+            io_fn = getattr(self, "_collect_wm_io_fn", None)
+            if io_fn is not None and not isinstance(executed["s"], tuple):
+                inputs, target = io_fn(
+                    executed["s"], executed["s1"], executed["a"], executed["a_prev"], executed["xi"]
+                )
+                state0 = self._as_state(executed["s"])
+            else:
+                state0 = self._as_state(executed["s"])
+                state1 = self._as_state(executed["s1"])
+                latent, target = self._endpoint_features(state0, state1, executed, context)
+                inputs = self.wm.inputs(
+                    state0, executed["a"], executed["a_prev"], self.normalize_xi(executed["xi"]), latent
+                )
             self._update_running_norms((self.wm.in_norm, self.wm.out_norm), (inputs, target))
         self.sim_steps += self.cfg.num_envs
         self.transitions += self.cfg.num_envs
@@ -501,15 +521,16 @@ class SuperMimicAlgorithm:
                 (policy_obs, goal),
             )
             policy_input, context = self._collection_input()
+            policy_fn = getattr(self, "_policy_forward_fn", self.policy.forward)
             if bool(getattr(self.policy, "relative_orientation_dim", 0)):
                 orientation = observation.relative_orientation
                 if orientation is not None:
                     orientation = self._adjust_orientation(orientation, state, reference, decision)
                 else:
                     orientation = self._relative_orientation(state, reference, noise=True)
-                action = self.policy(self._obs_history, goal, policy_input, orientation)
+                action = policy_fn(self._obs_history, goal, policy_input, orientation)
             else:
-                action = self.policy(self._obs_history, goal, policy_input)
+                action = policy_fn(self._obs_history, goal, policy_input)
             noisy_action = action + self.cfg.action_noise_std * torch.randn_like(action)
             # Noise precedes the shared execution bound; Policy.forward stays raw.
             action = clip_action(noisy_action, self.policy.action_limit)

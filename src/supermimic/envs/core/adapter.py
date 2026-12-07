@@ -23,7 +23,7 @@ class SuperMimicTrainingEnv:
 
     def observe(self) -> ObservationBatch:
         return ObservationBatch(
-            self.state(),
+            self.env.obs_state() if hasattr(self.env, "obs_state") else self.state(),
             self.a_prev,
             self.xi,
             self.ep_step,
