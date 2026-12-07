@@ -149,27 +149,42 @@ class MuonAdam:
         self.capturable = bool(capturable)
         if self.capturable:
             dev = muon_params[0].device if muon_params else adam_params[0].device
-            self.muon = torch.optim.Muon(
-                muon_params, lr=torch.tensor(float(lr), device=dev), weight_decay=0.0, adjust_lr_fn="match_rms_adamw"
+            self.muon = (
+                torch.optim.Muon(
+                    muon_params, lr=torch.tensor(float(lr), device=dev), weight_decay=0.0, adjust_lr_fn="match_rms_adamw"
+                )
+                if muon_params
+                else None
             )
             self.adam = torch.optim.Adam(
                 adam_params, lr=torch.tensor(float(lr), device=dev), betas=betas, fused=True, capturable=True
             )
         else:
-            self.muon = torch.optim.Muon(muon_params, lr=lr, weight_decay=0.0, adjust_lr_fn="match_rms_adamw")
+            self.muon = (
+                torch.optim.Muon(muon_params, lr=lr, weight_decay=0.0, adjust_lr_fn="match_rms_adamw")
+                if muon_params
+                else None
+            )
             adam_kw = {"fused": True} if fused else {}
             self.adam = torch.optim.Adam(adam_params, lr=lr, betas=betas, **adam_kw)
 
     @property
     def param_groups(self):
-        return self.muon.param_groups + self.adam.param_groups
+        return (self.muon.param_groups if self.muon is not None else []) + self.adam.param_groups
+
+    @property
+    def state(self):
+        return {**(self.muon.state if self.muon is not None else {}), **self.adam.state}
 
     def zero_grad(self, set_to_none: bool = True):
-        self.muon.zero_grad(set_to_none=set_to_none)
+        if self.muon is not None:
+            self.muon.zero_grad(set_to_none=set_to_none)
         self.adam.zero_grad(set_to_none=set_to_none)
 
     @torch.no_grad()
     def _muon_step_tensor_lr(self, ok: torch.Tensor | None = None):
+        if self.muon is None:
+            return
         from torch.optim._muon import _adjust_lr, _zeropower_via_newtonschulz
 
         for g in self.muon.param_groups:
@@ -193,25 +208,23 @@ class MuonAdam:
     @torch.no_grad()
     def step(self, ok: torch.Tensor | None = None):
         if ok is not None:
-            for p in (
-                *[p for g in self.muon.param_groups for p in g["params"]],
-                *[p for g in self.adam.param_groups for p in g["params"]],
-            ):
+            for p in [p for g in self.param_groups for p in g["params"]]:
                 if p.grad is not None:
                     p.grad.copy_(torch.where(ok, p.grad, 0.0))
-            if self.capturable:
-                self._muon_step_tensor_lr(ok)
-            else:
-                ps = [p for g in self.muon.param_groups for p in g["params"] if p.grad is not None]
-                for p in ps:
-                    self.muon.state[p].setdefault(
-                        "momentum_buffer", torch.zeros_like(p.grad, memory_format=torch.preserve_format)
-                    )
-                bufs = [self.muon.state[p]["momentum_buffer"] for p in ps]
-                keep = [t.clone() for t in (*ps, *bufs)]
-                self.muon.step()
-                for t, k in zip((*ps, *bufs), keep):
-                    t.copy_(torch.where(ok, t, k))
+            if self.muon is not None:
+                if self.capturable:
+                    self._muon_step_tensor_lr(ok)
+                else:
+                    ps = [p for g in self.muon.param_groups for p in g["params"] if p.grad is not None]
+                    for p in ps:
+                        self.muon.state[p].setdefault(
+                            "momentum_buffer", torch.zeros_like(p.grad, memory_format=torch.preserve_format)
+                        )
+                    bufs = [self.muon.state[p]["momentum_buffer"] for p in ps]
+                    keep = [t.clone() for t in (*ps, *bufs)]
+                    self.muon.step()
+                    for t, k in zip((*ps, *bufs), keep):
+                        t.copy_(torch.where(ok, t, k))
             if self.adam.param_groups and self.adam.param_groups[0].get("fused", False):
                 self.adam.found_inf = (~ok).float()
                 try:
@@ -221,18 +234,20 @@ class MuonAdam:
             else:
                 self.adam.step()
             return
-        if self.capturable:
-            self._muon_step_tensor_lr()
-        else:
-            self.muon.step()
+        if self.muon is not None:
+            if self.capturable:
+                self._muon_step_tensor_lr()
+            else:
+                self.muon.step()
         self.adam.step()
 
     def state_dict(self):
-        return {"muon": self.muon.state_dict(), "adam": self.adam.state_dict()}
+        return {"muon": self.muon.state_dict() if self.muon is not None else None, "adam": self.adam.state_dict()}
 
     def load_state_dict(self, sd: dict):
         lrs = [g["lr"] for g in self.param_groups]
-        self.muon.load_state_dict(sd["muon"])
+        if self.muon is not None and sd.get("muon") is not None:
+            self.muon.load_state_dict(sd["muon"])
         self.adam.load_state_dict(sd["adam"])
         if self.capturable:
             for g, lr0 in zip(self.param_groups, lrs):

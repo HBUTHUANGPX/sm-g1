@@ -39,7 +39,8 @@ def check_module(module, state, name):
 
 def check_optimizer(optimizer, snapshot, name):
     if hasattr(optimizer, "muon") and hasattr(optimizer, "adam"):
-        check_optimizer(optimizer.muon, snapshot["muon"], f"{name}.muon")
+        if optimizer.muon is not None:
+            check_optimizer(optimizer.muon, snapshot["muon"], f"{name}.muon")
         check_optimizer(optimizer.adam, snapshot["adam"], f"{name}.adam")
         return
     groups, states = snapshot["param_groups"], snapshot["state"]

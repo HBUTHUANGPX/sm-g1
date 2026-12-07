@@ -324,6 +324,10 @@ def test_fresh_default_wire_schema_matches_historical_cli(tmp_path):
         eval_every=0,
         save_every=10,
         log_every=1,
+        wm_batches=5,
+        policy_batch=2048,
+        wm_target_mode="semi_implicit",
+        lr=4e-4,
         actuator_type="delayed_pd",
         recovery_enabled=True,
         newton_velocity_limits=False,
@@ -333,7 +337,26 @@ def test_fresh_default_wire_schema_matches_historical_cli(tmp_path):
     ).as_dict()
     record = run.checkpoint_config()
     assert list(record.items()) == list(expected.items())
-    assert learning_extension(run.runner, record, False) == {}
+    assert learning_extension(run.runner, record, False) == {
+        "version": 1,
+        "world_model": {
+            "hidden_dims": (1024, 1024, 1024),
+            "rotation_mode": "so3",
+        },
+        "algorithm": {
+            "policy_ema": 0.995,
+            "wm_mirror": 0.5,
+            "cuda_graph": True,
+        },
+        "optim": {
+            "grad_check": "device",
+            "actor_opt": "muon",
+            "world_model_opt": "muon",
+            "pi_lr_mult": 2.0,
+            "lr_decay_ret": 0.7,
+            "lr_decay_by": 1400,
+        },
+    }
 
 
 def test_sparse_boundary_keeps_unknown_runtime_names_and_changed_schedule():

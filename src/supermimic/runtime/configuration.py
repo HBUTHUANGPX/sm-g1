@@ -346,7 +346,32 @@ def resolve_run(args, locations, checkpoint=None, *, weights_checkpoint=None):
             log_every=1,
             eval_every=0,
         )
-        runner.algorithm = replace(runner.algorithm, recovery_enabled=True, num_envs=64)
+        runner.world_model = replace(
+            runner.world_model,
+            hidden_dims=(1024, 1024, 1024),
+            target_mode="semi_implicit",
+            rotation_mode="so3",
+        )
+        runner.algorithm = replace(
+            runner.algorithm,
+            recovery_enabled=True,
+            num_envs=64,
+            wm_batches=5,
+            policy_batch_size=2048,
+            policy_ema=0.995,
+            wm_mirror=0.5,
+            cuda_graph=True,
+            optim=replace(
+                runner.algorithm.optim,
+                lr=4e-4,
+                grad_check="device",
+                actor_opt="muon",
+                world_model_opt="muon",
+                pi_lr_mult=2.0,
+                lr_decay_ret=0.70,
+                lr_decay_by=1400,
+            ),
+        )
         if small:
             runner.actor = replace(runner.actor, hidden_dims=(64, 64))
             runner.world_model = replace(runner.world_model, hidden_dims=(64, 64))
@@ -359,6 +384,7 @@ def resolve_run(args, locations, checkpoint=None, *, weights_checkpoint=None):
                 policy_batch_size=32,
                 critic_epochs=1,
                 critic_minibatches=1,
+                cuda_graph=False,
             )
         task = TaskCfg(
             robot_name=args.robot,
