@@ -189,7 +189,8 @@ def run_evaluate(args, run, managed, env, motion, mdp, policy, kin, ck, *, windo
         evaluation_profile=run.execution.evaluation_profile,
     )
     managed.action_limit = policy.action_limit
-    policy.load_state_dict(ck["policy"])
+    use_raw = __import__("os").environ.get("SUPERMIMIC_EVAL_RAW_POLICY", "0").strip().lower() in ("1", "true", "yes")
+    policy.load_state_dict(ck["policy"] if use_raw or "policy_ema" not in ck else ck["policy_ema"])
     policy.eval()
 
     audit = runtime_profile(managed, run.execution.evaluation_profile)
