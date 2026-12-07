@@ -75,12 +75,20 @@ class SuperMimicAlgorithm:
         optim = cfg.optim
         self._current_lr = optim.lr * optim.lr_scale
         if optimizers is None:
-            adam_kwargs = {"fused": True} if self.device.type == "cuda" else {}
-            optimizers = (
-                torch.optim.Adam(world_model.parameters(), lr=self._current_lr, betas=optim.world_model_betas, **adam_kwargs),
-                torch.optim.Adam(policy.parameters(), lr=self._current_lr, betas=optim.actor_betas, **adam_kwargs),
-                torch.optim.Adam(critic.parameters(), lr=self._current_lr, betas=optim.critic_betas, **adam_kwargs),
+            use_fused = self.device.type == "cuda"
+            adam_kwargs = {"fused": True} if use_fused else {}
+            opt_wm = (
+                rollout_math.MuonAdam(world_model, [world_model.net], lr=self._current_lr, betas=optim.world_model_betas, fused=use_fused)
+                if optim.world_model_opt == "muon"
+                else torch.optim.Adam(world_model.parameters(), lr=self._current_lr, betas=optim.world_model_betas, **adam_kwargs)
             )
+            opt_policy = (
+                rollout_math.MuonAdam(policy, [policy.encoder, policy.decoder], lr=self._current_lr, betas=optim.actor_betas, fused=use_fused)
+                if optim.actor_opt == "muon"
+                else torch.optim.Adam(policy.parameters(), lr=self._current_lr, betas=optim.actor_betas, **adam_kwargs)
+            )
+            opt_critic = torch.optim.Adam(critic.parameters(), lr=self._current_lr, betas=optim.critic_betas, **adam_kwargs)
+            optimizers = (opt_wm, opt_policy, opt_critic)
         self.opt_wm, self.opt_policy, self.opt_critic = optimizers
         self.sim_steps = self.transitions = self.windows = 0
         self.global_sim_steps = self.global_transitions = self.global_windows = 0
@@ -329,20 +337,18 @@ class SuperMimicAlgorithm:
         mirrored["xi"] = torch.cat((mirror.xi(sample["xi"][:count]), sample["xi"][count:]), dim=0)
         return mirrored
 
-    def _step_optimizer(self, optimizer: torch.optim.Optimizer, grad_norm: torch.Tensor) -> None:
-        if (
-            getattr(self, "_grad_check", self.cfg.optim.grad_check) == "device"
-            and isinstance(optimizer, torch.optim.Adam)
-            and optimizer.param_groups
-            and optimizer.param_groups[0].get("fused", False)
-            and grad_norm.is_cuda
-        ):
-            optimizer.found_inf = (~torch.isfinite(grad_norm)).float()
-            try:
-                optimizer.step()
-            finally:
-                optimizer.found_inf = None
-            return
+    def _step_optimizer(self, optimizer, grad_norm: torch.Tensor) -> None:
+        if getattr(self, "_grad_check", self.cfg.optim.grad_check) == "device" and grad_norm.is_cuda:
+            if isinstance(optimizer, rollout_math.MuonAdam):
+                optimizer.step(ok=torch.isfinite(grad_norm))
+                return
+            if isinstance(optimizer, torch.optim.Adam) and optimizer.param_groups and optimizer.param_groups[0].get("fused", False):
+                optimizer.found_inf = (~torch.isfinite(grad_norm)).float()
+                try:
+                    optimizer.step()
+                finally:
+                    optimizer.found_inf = None
+                return
         optimizer.step()
 
     def _learning_rate(self, iteration: int) -> float:

@@ -15,6 +15,8 @@ class OptimCfg:
     actor_grad_value_clip: float = 0.1
     max_grad_norm: float = 1.0
     grad_check: str = "strict"
+    actor_opt: str = "adam"
+    world_model_opt: str = "adam"
 
 
 @dataclass(frozen=True)

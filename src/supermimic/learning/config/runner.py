@@ -170,6 +170,8 @@ def validate_learning(cfg):
         or cfg.world_model.rotation_mode not in ("6d", "so3")
         or a.actor_recompute not in ("none", "policy", "full")
         or a.optim.grad_check not in ("strict", "device", "off")
+        or a.optim.actor_opt not in ("adam", "muon")
+        or a.optim.world_model_opt not in ("adam", "muon")
     ):
         raise ValueError("Unsupported learning mode")
     if not math.isfinite(a.policy_ema) or not (0.0 <= a.policy_ema < 1.0):

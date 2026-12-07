@@ -133,3 +133,60 @@ class StateMirror:
         out[..., self.layout.calibration] = self.joints(xi[..., self.layout.calibration])
         out[..., self.layout.com.start + 1] = -xi[..., self.layout.com.start + 1]
         return out
+
+
+class MuonAdam:
+    """Muon on hidden Linear weight matrices of given MLPs, Adam on first/last layers and vectors."""
+
+    def __init__(self, model, mlps, lr: float, betas=(0.9, 0.95), *, fused: bool = False):
+        hidden = {
+            id(layer.weight)
+            for mlp in mlps
+            for layer in [m for m in mlp.modules() if isinstance(m, torch.nn.Linear)][1:-1]
+        }
+        muon_params = [p for p in model.parameters() if id(p) in hidden and p.requires_grad]
+        adam_params = [p for p in model.parameters() if id(p) not in hidden and p.requires_grad]
+        self.muon = torch.optim.Muon(muon_params, lr=lr, weight_decay=0.0, adjust_lr_fn="match_rms_adamw")
+        adam_kw = {"fused": True} if fused else {}
+        self.adam = torch.optim.Adam(adam_params, lr=lr, betas=betas, **adam_kw)
+
+    @property
+    def param_groups(self):
+        return self.muon.param_groups + self.adam.param_groups
+
+    def zero_grad(self, set_to_none: bool = True):
+        self.muon.zero_grad(set_to_none=set_to_none)
+        self.adam.zero_grad(set_to_none=set_to_none)
+
+    @torch.no_grad()
+    def step(self, ok: torch.Tensor | None = None):
+        if ok is not None:
+            for p in (*[p for g in self.muon.param_groups for p in g["params"]], *[p for g in self.adam.param_groups for p in g["params"]]):
+                if p.grad is not None:
+                    p.grad.copy_(torch.where(ok, p.grad, 0.0))
+            ps = [p for g in self.muon.param_groups for p in g["params"] if p.grad is not None]
+            for p in ps:
+                self.muon.state[p].setdefault("momentum_buffer", torch.zeros_like(p.grad, memory_format=torch.preserve_format))
+            bufs = [self.muon.state[p]["momentum_buffer"] for p in ps]
+            keep = [t.clone() for t in (*ps, *bufs)]
+            self.muon.step()
+            for t, k in zip((*ps, *bufs), keep):
+                t.copy_(torch.where(ok, t, k))
+            if self.adam.param_groups and self.adam.param_groups[0].get("fused", False):
+                self.adam.found_inf = (~ok).float()
+                try:
+                    self.adam.step()
+                finally:
+                    self.adam.found_inf = None
+            else:
+                self.adam.step()
+            return
+        self.muon.step()
+        self.adam.step()
+
+    def state_dict(self):
+        return {"muon": self.muon.state_dict(), "adam": self.adam.state_dict()}
+
+    def load_state_dict(self, sd: dict):
+        self.muon.load_state_dict(sd["muon"])
+        self.adam.load_state_dict(sd["adam"])

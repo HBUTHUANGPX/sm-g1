@@ -38,6 +38,10 @@ def check_module(module, state, name):
 
 
 def check_optimizer(optimizer, snapshot, name):
+    if hasattr(optimizer, "muon") and hasattr(optimizer, "adam"):
+        check_optimizer(optimizer.muon, snapshot["muon"], f"{name}.muon")
+        check_optimizer(optimizer.adam, snapshot["adam"], f"{name}.adam")
+        return
     groups, states = snapshot["param_groups"], snapshot["state"]
     if not isinstance(states, Mapping) or len(groups) != len(optimizer.param_groups):
         raise ValueError(f"Incompatible {name} optimizer groups")

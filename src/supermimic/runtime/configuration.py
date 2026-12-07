@@ -377,6 +377,10 @@ def resolve_run(args, locations, checkpoint=None, *, weights_checkpoint=None):
             extra_learning.setdefault("algorithm", {})["policy_ema"] = float(args.policy_ema)
         if getattr(args, "wm_mirror", None) is not None:
             extra_learning.setdefault("algorithm", {})["wm_mirror"] = float(args.wm_mirror)
+        if getattr(args, "pi_opt", None) is not None:
+            extra_learning.setdefault("optim", {})["actor_opt"] = args.pi_opt
+        if getattr(args, "wm_opt", None) is not None:
+            extra_learning.setdefault("optim", {})["world_model_opt"] = args.wm_opt
         update_learning(runner, args.learning)
         if extra_learning:
             update_learning(runner, extra_learning)
