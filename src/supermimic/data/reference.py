@@ -7,7 +7,7 @@ from typing import Any
 
 import torch
 
-from supermimic.math.rotations import mat_to_6d, yaw_mat
+from supermimic.math.rotations import mat_to_6d, matmul3_t, rotate_vec_inv, yaw_mat
 
 
 @dataclass
@@ -66,11 +66,11 @@ class ReferenceBatch:
             raise ValueError("Goal features require sampling with goal_frames > 0.")
         future = self.future
         if mode == "reference":
-            heading_transpose = yaw_mat(self.now.R).transpose(-1, -2).unsqueeze(-3)
+            heading = yaw_mat(self.now.R).unsqueeze(-3)
             features = torch.cat(
                 (
-                    (heading_transpose @ (future.p - self.now.p.unsqueeze(-2)).unsqueeze(-1)).squeeze(-1),
-                    mat_to_6d(heading_transpose @ future.R),
+                    rotate_vec_inv(heading, future.p - self.now.p.unsqueeze(-2)),
+                    mat_to_6d(matmul3_t(heading, future.R)),
                     future.v_local,
                     future.w_local,
                     future.q[..., self.goal_indices if self.goal_indices is not None else slice(None, self.action_dim)],
@@ -82,7 +82,7 @@ class ReferenceBatch:
         elif mode == "state_relative":
             if rotation is None:
                 raise ValueError("state_relative goals require rotation.")
-            relative_rotation = rotation.transpose(-1, -2).unsqueeze(-3) @ future.R
+            relative_rotation = matmul3_t(rotation.unsqueeze(-3), future.R)
             features = torch.cat(
                 (
                     future.q[..., self.goal_indices if self.goal_indices is not None else slice(None, self.action_dim)],

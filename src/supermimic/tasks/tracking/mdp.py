@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from supermimic.data.motion import MotionLib
     from supermimic.math.kinematics import URDFKinematics
 from supermimic.data.reference import ReferenceBatch, ensure_static_reference
-from supermimic.math.rotations import mat_to_6d, rot6d_to_mat, rot_angle_sq, yaw_mat
+from supermimic.math.rotations import mat_to_6d, matmul3, matmul3_rt, matmul3_t, rot6d_to_mat, rot_angle_sq, rotate_vec, rotate_vec_inv, yaw_mat
 
 RELATIVE_ORIENTATION_DIM = 6
 
@@ -81,13 +81,12 @@ def invariant_features(
     """Return the heading- and position-invariant state features."""
     p, rotation, velocity, angular_velocity, joint_pos, joint_vel = state
     heading = yaw_mat(rotation) if heading is None else heading
-    rotation_transpose = rotation.transpose(-1, -2)
     return torch.cat(
         (
             p[..., 2:3],
-            mat_to_6d(heading.transpose(-1, -2) @ rotation),
-            (rotation_transpose @ velocity.unsqueeze(-1)).squeeze(-1),
-            (rotation_transpose @ angular_velocity.unsqueeze(-1)).squeeze(-1),
+            mat_to_6d(matmul3_t(heading, rotation)),
+            rotate_vec_inv(rotation, velocity),
+            rotate_vec_inv(rotation, angular_velocity),
             joint_pos,
             joint_vel,
         ),
@@ -97,7 +96,7 @@ def invariant_features(
 
 def relative_root_orientation(actual: torch.Tensor, reference: torch.Tensor) -> torch.Tensor:
     """Tracking-style reference orientation in the actual base_link frame."""
-    return mat_to_6d(actual.transpose(-1, -2) @ reference)
+    return mat_to_6d(matmul3_t(actual, reference))
 
 
 def normalize_xi(
@@ -163,7 +162,7 @@ class MDP:
         """Return proprioception only; reference orientation is intentionally absent."""
         _, rotation, _, angular_velocity, joint_pos, joint_vel = state
         gravity_body = -rotation[..., 2, :]
-        angular_velocity_body = (rotation.transpose(-1, -2) @ angular_velocity.unsqueeze(-1)).squeeze(-1)
+        angular_velocity_body = rotate_vec_inv(rotation, angular_velocity)
         observation = torch.cat(
             (
                 joint_pos - self.default_q - xi[..., self.layout.calibration],
@@ -210,12 +209,12 @@ class MDP:
         reference_R = ref.R
 
         # BeyondMimic re-anchors reference bodies to robot XY and heading.
-        anchor_rotation = self._yaw(rotation @ reference_R.transpose(-1, -2))
+        anchor_rotation = self._yaw(matmul3_rt(rotation, reference_R))
         anchor = torch.cat((p[..., :2], reference_p[..., 2:3]), dim=-1)
-        anchored_p = anchor.unsqueeze(-2) + (
-            anchor_rotation.unsqueeze(-3) @ (ref.body_p - reference_p.unsqueeze(-2)).unsqueeze(-1)
-        ).squeeze(-1)
-        anchored_R = anchor_rotation.unsqueeze(-3) @ ref.body_R
+        anchored_p = anchor.unsqueeze(-2) + rotate_vec(
+            anchor_rotation.unsqueeze(-3), ref.body_p - reference_p.unsqueeze(-2)
+        )
+        anchored_R = matmul3(anchor_rotation.unsqueeze(-3), ref.body_R)
 
         body_position_error = ((anchored_p - body_p).square()).sum(-1).mean(-1)
         body_orientation_error = rot_angle_sq(anchored_R, body_R).mean(-1)
@@ -340,7 +339,6 @@ class MDP:
         ref = reference.now.detach()
         p, rotation, velocity, angular_velocity, joint_pos, joint_vel = state
         heading = self._yaw(rotation)
-        heading_transpose = heading.transpose(-1, -2)
         reference_p = ref.p
         reference_R = ref.R
         body_p = (
@@ -348,13 +346,13 @@ class MDP:
             if body_state is not None
             else self.kin.forward(p, rotation, velocity, angular_velocity, joint_pos, joint_vel)[0]
         )
-        anchor_rotation = self._yaw(rotation @ reference_R.transpose(-1, -2))
+        anchor_rotation = self._yaw(matmul3_rt(rotation, reference_R))
         anchor = torch.cat((p[..., :2], reference_p[..., 2:3]), dim=-1)
-        anchored_p = anchor.unsqueeze(-2) + (
-            anchor_rotation.unsqueeze(-3) @ (ref.body_p - reference_p.unsqueeze(-2)).unsqueeze(-1)
-        ).squeeze(-1)
-        body_error = (heading_transpose.unsqueeze(-3) @ (anchored_p - body_p).unsqueeze(-1)).squeeze(-1).flatten(-2)
-        root_position_error = (heading_transpose @ (reference_p - p).unsqueeze(-1)).squeeze(-1)
+        anchored_p = anchor.unsqueeze(-2) + rotate_vec(
+            anchor_rotation.unsqueeze(-3), ref.body_p - reference_p.unsqueeze(-2)
+        )
+        body_error = rotate_vec_inv(heading.unsqueeze(-3), anchored_p - body_p).flatten(-2)
+        root_position_error = rotate_vec_inv(heading, reference_p - p)
         orientation_error = relative_root_orientation(rotation, reference_R)
         features = torch.cat(
             (

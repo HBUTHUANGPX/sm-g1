@@ -16,6 +16,31 @@ import torch.nn.functional as F
 IDENTITY_6D = torch.tensor([1.0, 0.0, 0.0, 1.0, 0.0, 0.0])
 
 
+def rotate_vec(matrix: torch.Tensor, vector: torch.Tensor) -> torch.Tensor:
+    """Apply batched 3x3 rotation matrices to 3-vectors without cuBLAS bmm overhead."""
+    return (matrix * vector.unsqueeze(-2)).sum(-1)
+
+
+def rotate_vec_inv(matrix: torch.Tensor, vector: torch.Tensor) -> torch.Tensor:
+    """Apply transposed batched 3x3 rotation matrices to 3-vectors."""
+    return (matrix * vector.unsqueeze(-1)).sum(-2)
+
+
+def matmul3(first: torch.Tensor, second: torch.Tensor) -> torch.Tensor:
+    """Batched 3x3 matrix product avoiding cuBLAS strided-bmm batch limits."""
+    return (first.unsqueeze(-1) * second.unsqueeze(-3)).sum(-2)
+
+
+def matmul3_t(first: torch.Tensor, second: torch.Tensor) -> torch.Tensor:
+    """Batched ``first.transpose(-1, -2) @ second`` for 3x3 matrices."""
+    return (first.unsqueeze(-1) * second.unsqueeze(-2)).sum(-3)
+
+
+def matmul3_rt(first: torch.Tensor, second: torch.Tensor) -> torch.Tensor:
+    """Batched ``first @ second.transpose(-1, -2)`` for 3x3 matrices."""
+    return (first.unsqueeze(-2) * second.unsqueeze(-3)).sum(-1)
+
+
 def rpy_to_mat(rpy: tuple[float, float, float]) -> torch.Tensor:
     """URDF fixed-axis roll-pitch-yaw, ``Rz(yaw) Ry(pitch) Rx(roll)``."""
     roll, pitch, yaw = rpy
@@ -181,7 +206,7 @@ def rot_angle_sq(first: torch.Tensor, second: torch.Tensor) -> torch.Tensor:
     """
     trace = (first * second).sum(dim=(-1, -2))
     cosine = ((trace - 1.0) * 0.5).clamp(-1.0, 1.0)
-    relative = first.transpose(-1, -2) @ second
+    relative = matmul3_t(first, second)
     sine_sq = (
         (relative[..., 2, 1] - relative[..., 1, 2]).square()
         + (relative[..., 0, 2] - relative[..., 2, 0]).square()
@@ -259,6 +284,11 @@ def quat_slerp(
 
 __all__ = [
     "IDENTITY_6D",
+    "rotate_vec",
+    "rotate_vec_inv",
+    "matmul3",
+    "matmul3_t",
+    "matmul3_rt",
     "rpy_to_mat",
     "axis_angle_to_mat",
     "mat_to_6d",

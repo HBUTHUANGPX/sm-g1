@@ -14,7 +14,11 @@ from supermimic.learning.networks.normalization import RunningNorm
 from supermimic.math.rotations import (
     IDENTITY_6D,
     mat_to_6d,
+    matmul3,
+    matmul3_t,
     rot6d_to_mat,
+    rotate_vec,
+    rotate_vec_inv,
     yaw_mat,
 )
 from supermimic.tasks.tracking.configuration import DEFAULT_MDP_CFG
@@ -71,6 +75,7 @@ class WorldModel(nn.Module):
         nn.init.zeros_(self.net[-1].bias)
         self.in_norm = RunningNorm(self.in_dim)
         self.out_norm = RunningNorm(self.out_dim, eps=cfg.out_norm_eps)
+        self.register_buffer("_identity_6d", IDENTITY_6D.clone(), persistent=False)
 
     def inputs(
         self,
@@ -79,10 +84,13 @@ class WorldModel(nn.Module):
         a_prev: torch.Tensor,
         xi_n: torch.Tensor,
         latent: torch.Tensor | None = None,
+        *,
+        heading: torch.Tensor | None = None,
     ) -> torch.Tensor:
-
+        if heading is None:
+            heading = self._heading(S[1])
         features = torch.cat(
-            (invariant_features(S, heading=self._heading(S[1])), a, a_prev, xi_n),
+            (invariant_features(S, heading=heading), a, a_prev, xi_n),
             dim=-1,
         )
         if self.latent_dim:
@@ -146,14 +154,18 @@ class WorldModel(nn.Module):
         p, R, v, w, q, qd = S
         p1, R1, v1, w1, q1, qd1 = S1
         heading = self._heading(R)
-        body_from_world = R.transpose(-1, -2)
         dt = DEFAULT_MDP_CFG.timing.control_dt if self.target_mode == "residual" else 0.0
+        identity_6d = (
+            self._identity_6d
+            if self._identity_6d.device == R1.device and self._identity_6d.dtype == R1.dtype
+            else self._identity_6d.to(device=R1.device, dtype=R1.dtype)
+        )
         return torch.cat(
             (
-                (heading.transpose(-1, -2) @ ((p1 - p) - dt * v1).unsqueeze(-1)).squeeze(-1),
-                mat_to_6d(body_from_world @ R1) - IDENTITY_6D.to(R1.device),
-                (body_from_world @ (v1 - v).unsqueeze(-1)).squeeze(-1),
-                (body_from_world @ (w1 - w).unsqueeze(-1)).squeeze(-1),
+                rotate_vec_inv(heading, (p1 - p) - dt * v1),
+                mat_to_6d(matmul3_t(R, R1)) - identity_6d,
+                rotate_vec_inv(R, v1 - v),
+                rotate_vec_inv(R, w1 - w),
                 (q1 - q) - dt * qd1,
                 qd1 - qd,
             ),
@@ -174,10 +186,11 @@ class WorldModel(nn.Module):
         ``(S1, z1)``, because ``z`` is a rollout state alongside the physical state
         and must be threaded through imagination exactly like it.
         """
-        x = self.in_norm(self.inputs(S, a, a_prev, xi_n, latent))
+        heading = self._heading(S[1])
+        x = self.in_norm(self.inputs(S, a, a_prev, xi_n, latent, heading=heading))
         normalized_delta = self.net(x)
         delta = normalized_delta * self.out_norm.std() + self.out_norm.mean
-        next_state = self._physical_step(S, delta[..., : self.layout.state_dim])
+        next_state = self._physical_step(S, delta[..., : self.layout.state_dim], heading=heading)
         if not self.latent_dim:
             return next_state
         if latent is None:
@@ -188,21 +201,29 @@ class WorldModel(nn.Module):
         self,
         S: tuple[torch.Tensor, ...],
         delta: torch.Tensor,
+        *,
+        heading: torch.Tensor | None = None,
     ) -> tuple[torch.Tensor, ...]:
         """Apply the shared physical transition for all WM variants."""
         p, R, v, w, q, qd = S
         dp, dr6, dv, dw, dq, dqd = delta.split((3, 6, 3, 3, self.layout.num_joints, self.layout.num_joints), dim=-1)
-        heading = self._heading(R)
+        if heading is None:
+            heading = self._heading(R)
         dt = DEFAULT_MDP_CFG.timing.control_dt if self.target_mode == "residual" else 0.0
+        identity_6d = (
+            self._identity_6d
+            if self._identity_6d.device == R.device and self._identity_6d.dtype == R.dtype
+            else self._identity_6d.to(device=R.device, dtype=R.dtype)
+        )
         # Velocity first, then integrate position with the *updated* velocity:
         # this mirrors :meth:`targets`, so a zero residual reproduces
         # constant-velocity extrapolation.
-        v1 = v + (R @ dv.unsqueeze(-1)).squeeze(-1)
-        w1 = w + (R @ dw.unsqueeze(-1)).squeeze(-1)
+        v1 = v + rotate_vec(R, dv)
+        w1 = w + rotate_vec(R, dw)
         qd1 = qd + dqd
         return (
-            p + dt * v1 + (heading @ dp.unsqueeze(-1)).squeeze(-1),
-            R @ rot6d_to_mat(IDENTITY_6D.to(R.device) + dr6),
+            p + dt * v1 + rotate_vec(heading, dp),
+            matmul3(R, rot6d_to_mat(identity_6d + dr6)),
             v1,
             w1,
             q + dt * qd1 + dq,
@@ -229,13 +250,12 @@ class WorldModel(nn.Module):
         p, R, v, w, q, qd = S
         p_hat, R_hat, v_hat, w_hat, q_hat, qd_hat = S_hat
         heading = self._heading(R)
-        body_from_world = R.transpose(-1, -2)
         error = torch.cat(
             (
-                (heading.transpose(-1, -2) @ (p_hat - p).unsqueeze(-1)).squeeze(-1),
-                mat_to_6d(body_from_world @ (R_hat - R)),
-                (body_from_world @ (v_hat - v).unsqueeze(-1)).squeeze(-1),
-                (body_from_world @ (w_hat - w).unsqueeze(-1)).squeeze(-1),
+                rotate_vec_inv(heading, p_hat - p),
+                mat_to_6d(matmul3_t(R, R_hat - R)),
+                rotate_vec_inv(R, v_hat - v),
+                rotate_vec_inv(R, w_hat - w),
                 q_hat - q,
                 qd_hat - qd,
             ),

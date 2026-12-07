@@ -8,7 +8,7 @@ from pathlib import Path
 
 import torch
 
-from supermimic.math.rotations import axis_angle_to_mat, rpy_to_mat
+from supermimic.math.rotations import axis_angle_to_mat, matmul3, rotate_vec, rpy_to_mat
 
 
 def _parse_vector(value: str | None, default: tuple[float, float, float]) -> tuple[float, ...]:
@@ -190,11 +190,11 @@ class URDFKinematics:
                 rotations.append(R)
                 continue
             parent_rotation = rotations[parent_index]
-            positions.append(positions[parent_index] + (parent_rotation @ self.off_p[link_index, :, None]).squeeze(-1))
-            rotation = parent_rotation @ self.off_R[link_index]
+            positions.append(positions[parent_index] + rotate_vec(parent_rotation, self.off_p[link_index]))
+            rotation = matmul3(parent_rotation, self.off_R[link_index])
             joint_index = self.joint_idx[link_index]
             if joint_index >= 0:
-                rotation = rotation @ joint_rotations[..., link_index, :, :]
+                rotation = matmul3(rotation, joint_rotations[..., link_index, :, :])
             rotations.append(rotation)
         return torch.stack(positions, dim=-2), torch.stack(rotations, dim=-3)
 
@@ -232,15 +232,15 @@ class URDFKinematics:
             parent_rotation = rotations[parent_index]
             parent_velocity = velocities[parent_index]
             parent_angular_velocity = angular_velocities[parent_index]
-            link_position = parent_position + (parent_rotation @ self.off_p[link_index, :, None]).squeeze(-1)
-            fixed_rotation = parent_rotation @ self.off_R[link_index]
+            link_position = parent_position + rotate_vec(parent_rotation, self.off_p[link_index])
+            fixed_rotation = matmul3(parent_rotation, self.off_R[link_index])
             joint_index = self.joint_idx[link_index]
             if joint_index < 0:
                 link_rotation = fixed_rotation
                 link_angular_velocity = parent_angular_velocity
             else:
-                link_rotation = fixed_rotation @ axis_angle_to_mat(self.axes[link_index], q[..., joint_index])
-                world_axis = (fixed_rotation @ self.axes[link_index, :, None]).squeeze(-1)
+                link_rotation = matmul3(fixed_rotation, axis_angle_to_mat(self.axes[link_index], q[..., joint_index]))
+                world_axis = rotate_vec(fixed_rotation, self.axes[link_index])
                 link_angular_velocity = parent_angular_velocity + world_axis * qd[..., joint_index : joint_index + 1]
             link_velocity = parent_velocity + torch.cross(
                 parent_angular_velocity,

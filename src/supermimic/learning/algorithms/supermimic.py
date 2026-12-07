@@ -73,10 +73,11 @@ class SuperMimicAlgorithm:
         optim = cfg.optim
         self._current_lr = optim.lr * optim.lr_scale
         if optimizers is None:
+            adam_kwargs = {"fused": True} if self.device.type == "cuda" else {}
             optimizers = (
-                torch.optim.Adam(world_model.parameters(), lr=self._current_lr, betas=optim.world_model_betas),
-                torch.optim.Adam(policy.parameters(), lr=self._current_lr, betas=optim.actor_betas),
-                torch.optim.Adam(critic.parameters(), lr=self._current_lr, betas=optim.critic_betas),
+                torch.optim.Adam(world_model.parameters(), lr=self._current_lr, betas=optim.world_model_betas, **adam_kwargs),
+                torch.optim.Adam(policy.parameters(), lr=self._current_lr, betas=optim.actor_betas, **adam_kwargs),
+                torch.optim.Adam(critic.parameters(), lr=self._current_lr, betas=optim.critic_betas, **adam_kwargs),
             )
         self.opt_wm, self.opt_policy, self.opt_critic = optimizers
         self.sim_steps = self.transitions = self.windows = 0

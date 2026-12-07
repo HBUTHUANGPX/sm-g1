@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import torch
 
+from supermimic.math.rotations import matmul3_rt, rotate_vec
+
 from supermimic.tasks.tracking.configuration import (
     DEFAULT_MDP_CFG,
     DEFAULT_TIMING_CFG,
@@ -171,10 +173,8 @@ def tracking_errors(state, reference, body_state, *, body_indices=None):
     reference_p, reference_r = ref.body_p, ref.body_R
     ref_anchor = reference_p[..., waist, :]
     anchor = torch.cat((body_p[..., waist, :2], ref_anchor[..., 2:3]), -1)
-    heading = recovery_yaw_mat(body_r[..., waist, :, :] @ reference_r[..., waist, :, :].transpose(-1, -2))
-    aligned = anchor.unsqueeze(-2) + (
-        heading.unsqueeze(-3) @ (reference_p - ref_anchor.unsqueeze(-2)).unsqueeze(-1)
-    ).squeeze(-1)
+    heading = recovery_yaw_mat(matmul3_rt(body_r[..., waist, :, :], reference_r[..., waist, :, :]))
+    aligned = anchor.unsqueeze(-2) + rotate_vec(heading.unsqueeze(-3), reference_p - ref_anchor.unsqueeze(-2))
     distances = torch.linalg.vector_norm(aligned - body_p, dim=-1)
     return torch.stack(
         (
