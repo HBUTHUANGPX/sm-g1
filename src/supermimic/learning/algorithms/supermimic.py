@@ -383,7 +383,7 @@ class SuperMimicAlgorithm:
         return (self.wm,)
 
     def _imagination_model(self):
-        return self._wm_step_fn, {}
+        return getattr(self, "_wm_step_fn", self.wm.step), {}
 
     def _imagination_context(self, seed):
         return None
@@ -467,7 +467,7 @@ class SuperMimicAlgorithm:
         action_prev, xi = start.seed["a_prev"], start.seed["xi"]
         model_step, checkpoint_context = self._imagination_model()
         policy_forward, model_step = rollout_math.recompute_functions(
-            self._policy_forward_fn, model_step, checkpoint_context, self.cfg.actor_recompute
+            getattr(self, "_policy_forward_fn", self.policy.forward), model_step, checkpoint_context, self.cfg.actor_recompute
         )
         context = self._imagination_context(start.seed)
         trajectory = ImaginedTrajectory.empty(context)
@@ -526,7 +526,7 @@ class SuperMimicAlgorithm:
             self._critic_context(trajectory.context),
             **tail_context,
         )
-        final_critic = self._critic_forward_fn(tail_input)
+        final_critic = getattr(self, "_critic_forward_fn", self.critic.forward)(tail_input)
         return discounted.with_bootstrap(
             valid_reference,
             bodies,
@@ -602,7 +602,7 @@ class SuperMimicAlgorithm:
         norm_input = self._critic_normalization_features(critic_x.flatten(0, 1))
         valid_states = torch.cat((start.reference.valid[None], outcome.valid), 0)
         self._update_running_norms((self.critic.norm,), (norm_input[valid_states.flatten()],))
-        values = self._bootstrap_value(self._critic_forward_fn(critic_x))
+        values = self._bootstrap_value(getattr(self, "_critic_forward_fn", self.critic.forward)(critic_x))
         return returns.critic_targets(
             critic_x,
             values,
@@ -624,7 +624,7 @@ class SuperMimicAlgorithm:
                 selected = permutation[index * minibatch : (index + 1) * minibatch]
                 if selected.numel() == 0:
                     continue
-                prediction = self._critic_forward_fn(critic_inputs[selected])
+                prediction = getattr(self, "_critic_forward_fn", self.critic.forward)(critic_inputs[selected])
                 critic_loss = returns.critic_loss(
                     prediction,
                     target_values[selected],
@@ -645,7 +645,7 @@ class SuperMimicAlgorithm:
 
     def _predict_world_step(self, state, sample, step, context):
         xi_n = sample["_xi_n"][:, step] if "_xi_n" in sample else self.normalize_xi(sample["xi"][:, step])
-        return self._wm_step_fn(state, sample["a"][:, step], sample["a_prev"][:, step], xi_n), None
+        return getattr(self, "_wm_step_fn", self.wm.step)(state, sample["a"][:, step], sample["a_prev"][:, step], xi_n), None
 
     def _world_context_error(self, sample, step, context, std, mask, losses, errors):
         pass
@@ -663,7 +663,7 @@ class SuperMimicAlgorithm:
         for step in range(window):
             mask = sample["mask"][:, step]
             state, context = self._predict_world_step(state, sample, step, context)
-            error = self._wm_state_error_fn(state, self._as_state(sample["s1"][:, step]))
+            error = getattr(self, "_wm_state_error_fn", self.wm.state_error)(state, self._as_state(sample["s1"][:, step]))
             self._world_context_error(sample, step, context, std, mask, losses, latent_errors)
             loss, normalized, physical = diagnostics.step_errors(error, std, self.layout.state_dim, mask)
             losses.append(loss)
@@ -733,8 +733,10 @@ class SuperMimicAlgorithm:
     def _diagnose_sample(self, sample, wanted, horizons):
         metrics = {}
         std = torch.maximum(self._norm_std(self.wm.out_norm), self._floor)
-        compiled_step = self._wm_step_fn
-        self._wm_step_fn = self.wm.step
+        had_compiled_step = hasattr(self, "_wm_step_fn")
+        compiled_step = getattr(self, "_wm_step_fn", self.wm.step)
+        if had_compiled_step:
+            self._wm_step_fn = self.wm.step
         try:
             with torch.no_grad():
                 state = self._as_state(sample["s"][:, 0])
@@ -754,5 +756,6 @@ class SuperMimicAlgorithm:
                         )
                     )
         finally:
-            self._wm_step_fn = compiled_step
+            if had_compiled_step:
+                self._wm_step_fn = compiled_step
         return metrics

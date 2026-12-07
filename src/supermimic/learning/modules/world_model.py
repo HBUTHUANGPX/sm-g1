@@ -77,6 +77,16 @@ class WorldModel(nn.Module):
         self.out_norm = RunningNorm(self.out_dim, eps=cfg.out_norm_eps)
         self.register_buffer("_identity_6d", IDENTITY_6D.clone(), persistent=False)
 
+    def _identity_6d_for(self, reference: torch.Tensor) -> torch.Tensor:
+        buf = getattr(self, "_identity_6d", None)
+        if buf is None:
+            buf = IDENTITY_6D.to(device=reference.device, dtype=reference.dtype)
+            self.register_buffer("_identity_6d", buf, persistent=False)
+            return buf
+        if buf.device == reference.device and buf.dtype == reference.dtype:
+            return buf
+        return buf.to(device=reference.device, dtype=reference.dtype)
+
     def inputs(
         self,
         S: tuple[torch.Tensor, ...],
@@ -155,11 +165,7 @@ class WorldModel(nn.Module):
         p1, R1, v1, w1, q1, qd1 = S1
         heading = self._heading(R)
         dt = DEFAULT_MDP_CFG.timing.control_dt if self.target_mode == "residual" else 0.0
-        identity_6d = (
-            self._identity_6d
-            if self._identity_6d.device == R1.device and self._identity_6d.dtype == R1.dtype
-            else self._identity_6d.to(device=R1.device, dtype=R1.dtype)
-        )
+        identity_6d = self._identity_6d_for(R1)
         return torch.cat(
             (
                 rotate_vec_inv(heading, (p1 - p) - dt * v1),
@@ -210,11 +216,7 @@ class WorldModel(nn.Module):
         if heading is None:
             heading = self._heading(R)
         dt = DEFAULT_MDP_CFG.timing.control_dt if self.target_mode == "residual" else 0.0
-        identity_6d = (
-            self._identity_6d
-            if self._identity_6d.device == R.device and self._identity_6d.dtype == R.dtype
-            else self._identity_6d.to(device=R.device, dtype=R.dtype)
-        )
+        identity_6d = self._identity_6d_for(R)
         # Velocity first, then integrate position with the *updated* velocity:
         # this mirrors :meth:`targets`, so a zero residual reproduces
         # constant-velocity extrapolation.
