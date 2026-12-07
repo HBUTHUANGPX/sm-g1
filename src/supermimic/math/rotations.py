@@ -173,7 +173,7 @@ def so3_exp(rotation_vector: torch.Tensor) -> torch.Tensor:
     )
     generator = skew(rotation_vector)
     identity = torch.eye(3, dtype=rotation_vector.dtype, device=rotation_vector.device).expand(generator.shape)
-    return identity + coefficient_a[..., None] * generator + coefficient_b[..., None] * (generator @ generator)
+    return identity + coefficient_a[..., None] * generator + coefficient_b[..., None] * matmul3(generator, generator)
 
 
 def quat_to_rotvec(quat: torch.Tensor) -> torch.Tensor:

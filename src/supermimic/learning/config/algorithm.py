@@ -43,6 +43,8 @@ class SuperMimicAlgCfg:
     action_noise_std: float = 0.1
     critic_epochs: int = 5
     critic_minibatches: int = 4
+    policy_ema: float = 0.0
+    wm_mirror: float = 0.0
     optim: OptimCfg = field(default_factory=OptimCfg)
 
 

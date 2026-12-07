@@ -166,8 +166,13 @@ def validate_learning(cfg):
         raise ValueError("Unsupported network activation")
     if (
         a.goal_mode not in ("reference", "state_relative")
-        or cfg.world_model.target_mode not in ("residual", "increment")
+        or cfg.world_model.target_mode not in ("residual", "increment", "semi_implicit")
+        or cfg.world_model.rotation_mode not in ("6d", "so3")
         or a.actor_recompute not in ("none", "policy", "full")
         or a.optim.grad_check not in ("strict", "device", "off")
     ):
         raise ValueError("Unsupported learning mode")
+    if not math.isfinite(a.policy_ema) or not (0.0 <= a.policy_ema < 1.0):
+        raise ValueError("policy_ema must be in [0, 1)")
+    if not math.isfinite(a.wm_mirror) or not (0.0 <= a.wm_mirror <= 1.0):
+        raise ValueError("wm_mirror must be in [0, 1]")

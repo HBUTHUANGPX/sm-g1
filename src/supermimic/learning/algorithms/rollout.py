@@ -92,3 +92,44 @@ def weight_window_masks(sample):
         **sample,
         "mask": sample["mask"] * sample["sampling_weight"][:, None],
     }
+
+
+class StateMirror:
+    """Left-right sagittal-plane mirror for world-model data augmentation (M = diag(1, -1, 1))."""
+
+    def __init__(self, joint_names, layout, device):
+        names = list(joint_names)
+        perm, sign = [], []
+        for name in names:
+            partner = name.replace("left_", "@").replace("right_", "left_").replace("@", "right_")
+            perm.append(names.index(partner))
+            sign.append(-1.0 if ("_roll_" in name or "_yaw_" in name) else 1.0)
+        self.perm = torch.tensor(perm, dtype=torch.long, device=device)
+        self.sign = torch.tensor(sign, dtype=torch.float32, device=device)
+        self.action_indices = layout.action_indices
+        if tuple(self.action_indices) == tuple(range(len(names))):
+            self.act_perm = self.perm
+            self.act_sign = self.sign
+        else:
+            act_map = {joint_idx: slot for slot, joint_idx in enumerate(self.action_indices)}
+            self.act_perm = torch.tensor([act_map[perm[j]] for j in self.action_indices], dtype=torch.long, device=device)
+            self.act_sign = torch.tensor([sign[j] for j in self.action_indices], dtype=torch.float32, device=device)
+        self.M = torch.diag(torch.tensor([1.0, -1.0, 1.0], dtype=torch.float32, device=device))
+        self.layout = layout
+
+    def joints(self, x: torch.Tensor) -> torch.Tensor:
+        return x[..., self.perm] * self.sign
+
+    def actions(self, x: torch.Tensor) -> torch.Tensor:
+        return x[..., self.act_perm] * self.act_sign
+
+    def state(self, S: tuple[torch.Tensor, ...]) -> tuple[torch.Tensor, ...]:
+        p, R, v, w, q, qd = S
+        M = self.M
+        return (p @ M, M @ R @ M, v @ M, -(w @ M), self.joints(q), self.joints(qd))
+
+    def xi(self, xi: torch.Tensor) -> torch.Tensor:
+        out = xi.clone()
+        out[..., self.layout.calibration] = self.joints(xi[..., self.layout.calibration])
+        out[..., self.layout.com.start + 1] = -xi[..., self.layout.com.start + 1]
+        return out

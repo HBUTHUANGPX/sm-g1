@@ -19,6 +19,8 @@ from supermimic.math.rotations import (
     rot6d_to_mat,
     rotate_vec,
     rotate_vec_inv,
+    so3_exp,
+    so3_log,
     yaw_mat,
 )
 from supermimic.tasks.tracking.configuration import DEFAULT_MDP_CFG
@@ -53,17 +55,23 @@ class WorldModel(nn.Module):
         if cfg is None:
             cfg = WorldModelCfg(hidden_dims=tuple(hidden), target_mode=target_mode)
         target_mode = cfg.target_mode
-        if target_mode not in ("residual", "increment"):
-            raise ValueError(f"target_mode must be 'residual' or 'increment', got {target_mode!r}")
+        if target_mode not in ("residual", "increment", "semi_implicit"):
+            raise ValueError(f"target_mode must be 'residual', 'increment', or 'semi_implicit', got {target_mode!r}")
+        rotation_mode = getattr(cfg, "rotation_mode", "6d")
+        if rotation_mode not in ("6d", "so3"):
+            raise ValueError(f"rotation_mode must be '6d' or 'so3', got {rotation_mode!r}")
         if latent_dim < 0:
             raise ValueError(f"latent_dim must be non-negative, got {latent_dim}")
         self.target_mode = target_mode
+        self.rotation_mode = rotation_mode
+        self._rot_dim = 3 if rotation_mode == "so3" else 6
         self._heading = recovery_yaw_mat if recovery_enabled else yaw_mat
         self.latent_dim = int(latent_dim)
         self.layout = layout
         self.action_dim = self.layout.action_dim
         self.in_dim = self.layout.invariant_dim + 2 * self.action_dim + self.layout.xi_dim + self.latent_dim
-        self.out_dim = self.layout.state_dim + self.latent_dim
+        self.physical_out_dim = self.layout.state_dim - (6 - self._rot_dim)
+        self.out_dim = self.physical_out_dim + self.latent_dim
         self.net = MLP(
             self.in_dim,
             cfg.hidden_dims,
@@ -164,15 +172,31 @@ class WorldModel(nn.Module):
         p, R, v, w, q, qd = S
         p1, R1, v1, w1, q1, qd1 = S1
         heading = self._heading(R)
-        dt = DEFAULT_MDP_CFG.timing.control_dt if self.target_mode == "residual" else 0.0
-        identity_6d = self._identity_6d_for(R1)
+        dt = DEFAULT_MDP_CFG.timing.control_dt
+        if self.target_mode == "semi_implicit":
+            # BlinkMimic 4-substep semi-implicit trapezoidal drift (DRIFT_W = 0.625).
+            a, b = dt * 0.375, dt * 0.625
+            dp_raw = (p1 - p) - (a * v + b * v1)
+            dq_raw = (q1 - q) - (a * qd + b * qd1)
+        elif self.target_mode == "residual":
+            dp_raw = (p1 - p) - dt * v1
+            dq_raw = (q1 - q) - dt * qd1
+        else:
+            dp_raw = p1 - p
+            dq_raw = q1 - q
+        if getattr(self, "rotation_mode", "6d") == "so3":
+            drot = so3_log(matmul3_t(R, R1))
+            if self.target_mode == "semi_implicit":
+                drot = drot - rotate_vec_inv(R, (dt * 0.375) * w + (dt * 0.625) * w1)
+        else:
+            drot = mat_to_6d(matmul3_t(R, R1)) - self._identity_6d_for(R1)
         return torch.cat(
             (
-                rotate_vec_inv(heading, (p1 - p) - dt * v1),
-                mat_to_6d(matmul3_t(R, R1)) - identity_6d,
+                rotate_vec_inv(heading, dp_raw),
+                drot,
                 rotate_vec_inv(R, v1 - v),
                 rotate_vec_inv(R, w1 - w),
-                (q1 - q) - dt * qd1,
+                dq_raw,
                 qd1 - qd,
             ),
             dim=-1,
@@ -196,12 +220,12 @@ class WorldModel(nn.Module):
         x = self.in_norm(self.inputs(S, a, a_prev, xi_n, latent, heading=heading))
         normalized_delta = self.net(x)
         delta = normalized_delta * self.out_norm.std() + self.out_norm.mean
-        next_state = self._physical_step(S, delta[..., : self.layout.state_dim], heading=heading)
+        next_state = self._physical_step(S, delta[..., : self.physical_out_dim], heading=heading)
         if not self.latent_dim:
             return next_state
         if latent is None:
             raise ValueError("a perception world model requires the current latent")
-        return next_state, latent + delta[..., self.layout.state_dim :]
+        return next_state, latent + delta[..., self.physical_out_dim :]
 
     def _physical_step(
         self,
@@ -212,25 +236,36 @@ class WorldModel(nn.Module):
     ) -> tuple[torch.Tensor, ...]:
         """Apply the shared physical transition for all WM variants."""
         p, R, v, w, q, qd = S
-        dp, dr6, dv, dw, dq, dqd = delta.split((3, 6, 3, 3, self.layout.num_joints, self.layout.num_joints), dim=-1)
+        rot_dim = getattr(self, "_rot_dim", 6)
+        dp, drot, dv, dw, dq, dqd = delta.split(
+            (3, rot_dim, 3, 3, self.layout.num_joints, self.layout.num_joints), dim=-1
+        )
         if heading is None:
             heading = self._heading(R)
-        dt = DEFAULT_MDP_CFG.timing.control_dt if self.target_mode == "residual" else 0.0
-        identity_6d = self._identity_6d_for(R)
+        dt = DEFAULT_MDP_CFG.timing.control_dt
         # Velocity first, then integrate position with the *updated* velocity:
         # this mirrors :meth:`targets`, so a zero residual reproduces
         # constant-velocity extrapolation.
         v1 = v + rotate_vec(R, dv)
         w1 = w + rotate_vec(R, dw)
         qd1 = qd + dqd
-        return (
-            p + dt * v1 + rotate_vec(heading, dp),
-            matmul3(R, rot6d_to_mat(identity_6d + dr6)),
-            v1,
-            w1,
-            q + dt * qd1 + dq,
-            qd1,
-        )
+        if self.target_mode == "semi_implicit":
+            a, b = dt * 0.375, dt * 0.625
+            p1 = p + (a * v + b * v1) + rotate_vec(heading, dp)
+            q1 = q + (a * qd + b * qd1) + dq
+        elif self.target_mode == "residual":
+            p1 = p + dt * v1 + rotate_vec(heading, dp)
+            q1 = q + dt * qd1 + dq
+        else:
+            p1 = p + rotate_vec(heading, dp)
+            q1 = q + dq
+        if getattr(self, "rotation_mode", "6d") == "so3":
+            if self.target_mode == "semi_implicit":
+                drot = drot + rotate_vec_inv(R, (dt * 0.375) * w + (dt * 0.625) * w1)
+            R1 = matmul3(R, so3_exp(drot))
+        else:
+            R1 = matmul3(R, rot6d_to_mat(self._identity_6d_for(R) + drot))
+        return (p1, R1, v1, w1, q1, qd1)
 
     def state_error(
         self,
@@ -252,10 +287,15 @@ class WorldModel(nn.Module):
         p, R, v, w, q, qd = S
         p_hat, R_hat, v_hat, w_hat, q_hat, qd_hat = S_hat
         heading = self._heading(R)
+        rot_err = (
+            so3_log(matmul3_t(R, R_hat))
+            if getattr(self, "rotation_mode", "6d") == "so3"
+            else mat_to_6d(matmul3_t(R, R_hat - R))
+        )
         error = torch.cat(
             (
                 rotate_vec_inv(heading, p_hat - p),
-                mat_to_6d(matmul3_t(R, R_hat - R)),
+                rot_err,
                 rotate_vec_inv(R, v_hat - v),
                 rotate_vec_inv(R, w_hat - w),
                 q_hat - q,

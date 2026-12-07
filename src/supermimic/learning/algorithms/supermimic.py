@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager, nullcontext
+import copy
 import os
 from typing import Any
 
@@ -16,7 +17,7 @@ from supermimic.learning.algorithms.returns import ImaginationStart, ImaginedTra
 from supermimic.learning.config import SuperMimicAlgCfg
 from supermimic.learning.env.vec_env import ModelBasedVecEnv
 from supermimic.learning.utils.restore import check_module, check_optimizer, counter
-from supermimic.tasks.tracking.mdp import clip_action, relative_root_orientation
+from supermimic.tasks.tracking.mdp import clip_action, flatten_state, relative_root_orientation
 
 
 def _as_modules(modules: nn.Module | tuple[nn.Module, ...]) -> tuple[nn.Module, ...]:
@@ -85,7 +86,22 @@ class SuperMimicAlgorithm:
         self.global_sim_steps = self.global_transitions = self.global_windows = 0
         self.optimizer_steps = 0
         self._obs_history: torch.Tensor | None = None
-        self._floor = torch.tensor(self.layout.wm_error_floor, dtype=torch.float32, device=self.device)
+        floor_values = self.layout.wm_error_floor
+        if getattr(self.wm, "rotation_mode", "6d") == "so3":
+            floor_values = floor_values[:3] + floor_values[3:6] + floor_values[9:]
+        self._floor = torch.tensor(floor_values, dtype=torch.float32, device=self.device)
+        self._wm_phys_dim = int(getattr(self.wm, "physical_out_dim", self.layout.state_dim))
+        self.policy_ema = None
+        self._policy_ema_steps = 0
+        if cfg.policy_ema > 0.0:
+            self.policy_ema = copy.deepcopy(self.policy).eval()
+            for parameter in self.policy_ema.parameters():
+                parameter.requires_grad_(False)
+        self._mirror = (
+            rollout_math.StateMirror(self.mdp.kin.joint_names, self.layout, self.device)
+            if cfg.wm_mirror > 0.0
+            else None
+        )
         rollout_math.validate_goal_width(policy, self.layout.goal_width(cfg.goal_mode), cfg.goal_frames)
         if self.device.type == "cuda":
             tf32_env = os.environ.get("SUPERMIMIC_TF32", "1").strip().lower()
@@ -160,6 +176,11 @@ class SuperMimicAlgorithm:
                 "windows": self.global_windows,
             },
             "optimizer_steps": self.optimizer_steps,
+            **(
+                {"policy_ema": self.policy_ema.state_dict(), "policy_ema_steps": self._policy_ema_steps}
+                if getattr(self, "policy_ema", None) is not None
+                else {}
+            ),
         }
 
     def _checkpoint_modules(self):
@@ -209,6 +230,13 @@ class SuperMimicAlgorithm:
         self.transitions, self.global_transitions = int(snapshot["transitions"]), int(counts["transitions"])
         self.windows, self.global_windows = int(snapshot["windows"]), int(counts["windows"])
         self.optimizer_steps = int(snapshot["optimizer_steps"])
+        if getattr(self, "policy_ema", None) is not None:
+            if "policy_ema" in snapshot:
+                self.policy_ema.load_state_dict(snapshot["policy_ema"])
+                self._policy_ema_steps = int(snapshot.get("policy_ema_steps", 1))
+            else:
+                self.policy_ema.load_state_dict(self.policy.state_dict())
+                self._policy_ema_steps = 1
 
     def training_metrics(self, iteration: int, wm_only_iters: int) -> dict[str, float]:
         return {
@@ -275,6 +303,31 @@ class SuperMimicAlgorithm:
         if getattr(self, "diagnostic_observer", None) is not None:
             self.diagnostic_observer("gradient", self, stage=stage, norm=norm)
         return norm
+
+    @torch.no_grad()
+    def _update_policy_ema(self) -> None:
+        avg_tensors = [t for t in (*self.policy_ema.parameters(), *self.policy_ema.buffers()) if t.is_floating_point()]
+        live_tensors = [t.detach() for t in (*self.policy.parameters(), *self.policy.buffers()) if t.is_floating_point()]
+        if self._policy_ema_steps == 0:
+            torch._foreach_copy_(avg_tensors, live_tensors)
+        else:
+            torch._foreach_lerp_(avg_tensors, live_tensors, 1.0 - self.cfg.policy_ema)
+        self._policy_ema_steps += 1
+
+    def _mirror_window_batch(self, sample: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
+        mirror = getattr(self, "_mirror", None)
+        if mirror is None:
+            return sample
+        count = int(sample["s"].shape[0] * self.cfg.wm_mirror)
+        if count <= 0:
+            return sample
+        mirrored = dict(sample)
+        mirrored["s"] = torch.cat((flatten_state(mirror.state(self.unflatten(sample["s"][:count]))), sample["s"][count:]), dim=0)
+        mirrored["s1"] = torch.cat((flatten_state(mirror.state(self.unflatten(sample["s1"][:count]))), sample["s1"][count:]), dim=0)
+        mirrored["a"] = torch.cat((mirror.actions(sample["a"][:count]), sample["a"][count:]), dim=0)
+        mirrored["a_prev"] = torch.cat((mirror.actions(sample["a_prev"][:count]), sample["a_prev"][count:]), dim=0)
+        mirrored["xi"] = torch.cat((mirror.xi(sample["xi"][:count]), sample["xi"][count:]), dim=0)
+        return mirrored
 
     def _step_optimizer(self, optimizer: torch.optim.Optimizer, grad_norm: torch.Tensor) -> None:
         if (
@@ -672,6 +725,8 @@ class SuperMimicAlgorithm:
         nn.utils.clip_grad_value_(self.policy.parameters(), self.cfg.optim.actor_grad_value_clip)
         self._step_optimizer(self.opt_policy, actor_grad)
         self.optimizer_steps += 1
+        if getattr(self, "policy_ema", None) is not None:
+            self._update_policy_ema()
 
         return diagnostics.actor_metrics(
             trajectory,
@@ -793,7 +848,7 @@ class SuperMimicAlgorithm:
             preds.append(state)
         stacked = tuple(torch.stack([frame[i] for frame in preds], dim=1) for i in range(6))
         errors = self.wm.state_error(stacked, targets)
-        state_dim = self.layout.state_dim
+        state_dim = getattr(self, "_wm_phys_dim", self.layout.state_dim)
         phys = errors[..., :state_dim]
         phys_sq_all = phys.square()
         losses = (phys_sq_all.sum(-1) * mask).sum(0)
@@ -833,7 +888,7 @@ class SuperMimicAlgorithm:
             state, context = self._predict_world_step(state, sample, step, context)
             error = getattr(self, "_wm_state_error_fn", self.wm.state_error)(state, self._as_state(sample["s1"][:, step]))
             self._world_context_error(sample, step, context, std, mask, losses, latent_errors)
-            loss, normalized, physical = diagnostics.step_errors(error, std, self.layout.state_dim, mask)
+            loss, normalized, physical = diagnostics.step_errors(error, std, getattr(self, "_wm_phys_dim", self.layout.state_dim), mask)
             losses.append(loss)
             normalized_errors.append(normalized)
             physical_errors.append(physical)
@@ -867,6 +922,7 @@ class SuperMimicAlgorithm:
             sample = self.buffer.sample_windows(self.cfg.wm_batch_size, self.cfg.wm_window, **proposal)
             if self.sampler is not None:
                 sample = rollout_math.weight_window_masks(sample)
+            sample = self._mirror_window_batch(sample)
             rollout = self._world_model_rollout(sample, self.cfg.wm_window)
             batch = self.cfg.wm_batch_size
             loss = returns.world_window_loss(rollout["losses"], batch)

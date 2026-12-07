@@ -323,6 +323,10 @@ def resolve_run(args, locations, checkpoint=None, *, weights_checkpoint=None):
         for key in ("iterations", "save_every", "log_every", "log_dir"):
             if key in effective:
                 setattr(runner, key, effective[key])
+        if getattr(args, "actor_recompute", None) is not None:
+            update_learning(runner, {"algorithm": {"actor_recompute": args.actor_recompute}})
+        if getattr(args, "grad_check", None) is not None:
+            update_learning(runner, {"optim": {"grad_check": args.grad_check}})
 
         candidate = deepcopy(runner)
         update_learning(candidate, args.learning)
@@ -361,7 +365,21 @@ def resolve_run(args, locations, checkpoint=None, *, weights_checkpoint=None):
             max_delay=0 if args.actuator_type == "implicit" else 4,
             newton_velocity_limits=backend == "newton",
         )
+        extra_learning: dict[str, dict] = {}
+        if getattr(args, "wm_hidden", None):
+            widths = tuple(int(x.strip()) for x in args.wm_hidden.split(",") if x.strip())
+            extra_learning.setdefault("world_model", {})["hidden_dims"] = widths
+        if getattr(args, "wm_rotation_mode", None) is not None:
+            extra_learning.setdefault("world_model", {})["rotation_mode"] = args.wm_rotation_mode
+        if getattr(args, "grad_check", None) is not None:
+            extra_learning.setdefault("optim", {})["grad_check"] = args.grad_check
+        if getattr(args, "policy_ema", None) is not None:
+            extra_learning.setdefault("algorithm", {})["policy_ema"] = float(args.policy_ema)
+        if getattr(args, "wm_mirror", None) is not None:
+            extra_learning.setdefault("algorithm", {})["wm_mirror"] = float(args.wm_mirror)
         update_learning(runner, args.learning)
+        if extra_learning:
+            update_learning(runner, extra_learning)
         for key, value in overrides.items():
             if hasattr(task, key):
                 setattr(task, key, value)

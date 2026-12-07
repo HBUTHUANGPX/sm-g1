@@ -41,6 +41,7 @@ class WorldModelCfg:
     activation: str = "silu"
     layer_norm: bool = True
     target_mode: str = "residual"
+    rotation_mode: str = "6d"
     out_norm_eps: float = 1e-4
 
 

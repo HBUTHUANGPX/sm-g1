@@ -185,7 +185,7 @@ class _HistoricalSettings:
             raise ValueError("config.buffer_steps must cover config.wm_window")
         if self.goal_mode not in ("reference", "state_relative"):
             raise ValueError(f"config.goal_mode must be 'reference' or 'state_relative', got {self.goal_mode!r}")
-        if self.wm_target_mode not in ("residual", "increment"):
+        if self.wm_target_mode not in ("residual", "increment", "semi_implicit"):
             raise ValueError(f"config.wm_target_mode must be 'residual' or 'increment', got {self.wm_target_mode!r}")
         if self.healthcheck and self.healthcheck_loops < 10:
             raise ValueError("--healthcheck-loops must be at least 10")
