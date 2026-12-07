@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from contextlib import contextmanager, nullcontext
+import os
 from typing import Any
 
 import torch
 from torch import nn
 
-from supermimic.data.reference import ReferenceBatch
+from supermimic.data.reference import ReferenceBatch, ReferenceState
 from supermimic.learning.algorithms import diagnostics, returns
 from supermimic.learning.algorithms import rollout as rollout_math
 from supermimic.learning.algorithms.returns import ImaginationStart, ImaginedTrajectory
@@ -86,6 +87,20 @@ class SuperMimicAlgorithm:
         self._obs_history: torch.Tensor | None = None
         self._floor = torch.tensor(self.layout.wm_error_floor, dtype=torch.float32, device=self.device)
         rollout_math.validate_goal_width(policy, self.layout.goal_width(cfg.goal_mode), cfg.goal_frames)
+        self._wm_step_fn = self.wm.step
+        self._wm_state_error_fn = self.wm.state_error
+        self._policy_forward_fn = self.policy.forward
+        self._critic_forward_fn = self.critic.forward
+        compile_env = os.environ.get("SUPERMIMIC_COMPILE", "auto").strip().lower()
+        use_compile = (
+            compile_env in ("1", "true", "yes")
+            or (compile_env == "auto" and self.device.type == "cuda" and cfg.num_envs >= 256)
+        )
+        if use_compile and hasattr(torch, "compile"):
+            self._wm_step_fn = torch.compile(self.wm.step)
+            self._wm_state_error_fn = torch.compile(self.wm.state_error)
+            self._policy_forward_fn = torch.compile(self.policy.forward)
+            self._critic_forward_fn = torch.compile(self.critic.forward)
 
     def state_dict(self) -> dict[str, Any]:
         return {
@@ -368,7 +383,7 @@ class SuperMimicAlgorithm:
         return (self.wm,)
 
     def _imagination_model(self):
-        return self.wm.step, {}
+        return self._wm_step_fn, {}
 
     def _imagination_context(self, seed):
         return None
@@ -452,7 +467,7 @@ class SuperMimicAlgorithm:
         action_prev, xi = start.seed["a_prev"], start.seed["xi"]
         model_step, checkpoint_context = self._imagination_model()
         policy_forward, model_step = rollout_math.recompute_functions(
-            self.policy, model_step, checkpoint_context, self.cfg.actor_recompute
+            self._policy_forward_fn, model_step, checkpoint_context, self.cfg.actor_recompute
         )
         context = self._imagination_context(start.seed)
         trajectory = ImaginedTrajectory.empty(context)
@@ -487,13 +502,22 @@ class SuperMimicAlgorithm:
         rewards, termination, bodies, tail_context = returns.score_transitions(
             trajectory, start.seed, rollout_reference, self.mdp, horizon, batch, self.device, self.cfg.recovery_enabled
         )
-        source_reference = self.reference.sample(rollout_ids, future_phases - 1)
-        valid_reference = start.reference.valid[None] & source_reference.valid
+        rollout_valid = rollout_reference.valid.view(horizon, batch)
+        source_valid = torch.cat((start.reference.valid[None], rollout_valid[:-1]), dim=0)
+        valid_reference = start.reference.valid[None] & source_valid
         clip_finished = rollout_reference.expiry.episode_end.view(horizon, batch)
         discounted = returns.discounted_rewards(
             rewards, termination, valid_reference, clip_finished, self.cfg.gamma, self.device
         )
-        tail_reference = self.reference.sample(start.plan_ids, start.phases + horizon, bodies=True)
+        tail_reference = ReferenceBatch(
+            now=rollout_reference.now.slice_rows((horizon - 1) * batch, horizon * batch),
+            future=None,
+            valid=rollout_valid[-1],
+            expiry=rollout_reference.expiry,
+            action_dim=rollout_reference.action_dim,
+            goal_indices=rollout_reference.goal_indices,
+            goal_joint_vel_scale=rollout_reference.goal_joint_vel_scale,
+        )
         tail_input = self._critic_input(
             trajectory.states[-1],
             tail_reference,
@@ -502,9 +526,14 @@ class SuperMimicAlgorithm:
             self._critic_context(trajectory.context),
             **tail_context,
         )
-        final_critic = self.critic(tail_input)
+        final_critic = self._critic_forward_fn(tail_input)
         return discounted.with_bootstrap(
-            valid_reference, bodies, final_critic, self._bootstrap_value(final_critic), self.cfg.gamma
+            valid_reference,
+            bodies,
+            final_critic,
+            self._bootstrap_value(final_critic),
+            self.cfg.gamma,
+            rollout_reference=rollout_reference,
         )
 
     def _optimize_actor(self, start, trajectory, outcome):
@@ -534,10 +563,22 @@ class SuperMimicAlgorithm:
         horizon, batch = self.cfg.horizon, self.cfg.policy_batch_size
         replay_weight = start.seed["sampling_weight"] if self.sampler is not None else 1.0
         states_with_seed = returns.prepend_seed_states(start.state, trajectory.states)
-        ids_with_seed, phases_with_seed = rollout_math.reference_grid(
-            start.plan_ids, start.phases, 0, horizon + 1, self.device
-        )
-        critic_reference = self.reference.sample(ids_with_seed.flatten(), phases_with_seed.flatten(), bodies=True)
+        if outcome.rollout_reference is not None:
+            seed_reference = self.reference.sample(start.plan_ids, start.phases, bodies=True)
+            critic_reference = ReferenceBatch(
+                now=ReferenceState.concat_rows(seed_reference.now, outcome.rollout_reference.now),
+                future=None,
+                valid=torch.cat((seed_reference.valid, outcome.rollout_reference.valid), dim=0),
+                expiry=outcome.rollout_reference.expiry,
+                action_dim=seed_reference.action_dim,
+                goal_indices=seed_reference.goal_indices,
+                goal_joint_vel_scale=seed_reference.goal_joint_vel_scale,
+            )
+        else:
+            ids_with_seed, phases_with_seed = rollout_math.reference_grid(
+                start.plan_ids, start.phases, 0, horizon + 1, self.device
+            )
+            critic_reference = self.reference.sample(ids_with_seed.flatten(), phases_with_seed.flatten(), bodies=True)
         flat_states, xi_frames, goal_frames = rollout_math.critic_frames(
             states_with_seed, start.normalized_xi, start.goal, trajectory.goals, horizon
         )
@@ -561,7 +602,7 @@ class SuperMimicAlgorithm:
         norm_input = self._critic_normalization_features(critic_x.flatten(0, 1))
         valid_states = torch.cat((start.reference.valid[None], outcome.valid), 0)
         self._update_running_norms((self.critic.norm,), (norm_input[valid_states.flatten()],))
-        values = self._bootstrap_value(self.critic(critic_x))
+        values = self._bootstrap_value(self._critic_forward_fn(critic_x))
         return returns.critic_targets(
             critic_x,
             values,
@@ -583,7 +624,7 @@ class SuperMimicAlgorithm:
                 selected = permutation[index * minibatch : (index + 1) * minibatch]
                 if selected.numel() == 0:
                     continue
-                prediction = self.critic(critic_inputs[selected])
+                prediction = self._critic_forward_fn(critic_inputs[selected])
                 critic_loss = returns.critic_loss(
                     prediction,
                     target_values[selected],
@@ -603,9 +644,8 @@ class SuperMimicAlgorithm:
         return None
 
     def _predict_world_step(self, state, sample, step, context):
-        return self.wm.step(
-            state, sample["a"][:, step], sample["a_prev"][:, step], self.normalize_xi(sample["xi"][:, step])
-        ), None
+        xi_n = sample["_xi_n"][:, step] if "_xi_n" in sample else self.normalize_xi(sample["xi"][:, step])
+        return self._wm_step_fn(state, sample["a"][:, step], sample["a_prev"][:, step], xi_n), None
 
     def _world_context_error(self, sample, step, context, std, mask, losses, errors):
         pass
@@ -614,6 +654,8 @@ class SuperMimicAlgorithm:
         return {}
 
     def _world_model_rollout(self, sample, window):
+        if "_xi_n" not in sample:
+            sample = {**sample, "_xi_n": self.normalize_xi(sample["xi"])}
         state = self._as_state(sample["s"][:, 0])
         context = self._initial_world_context(sample)
         losses, normalized_errors, physical_errors, latent_errors = [], [], [], []
@@ -621,7 +663,7 @@ class SuperMimicAlgorithm:
         for step in range(window):
             mask = sample["mask"][:, step]
             state, context = self._predict_world_step(state, sample, step, context)
-            error = self.wm.state_error(state, self._as_state(sample["s1"][:, step]))
+            error = self._wm_state_error_fn(state, self._as_state(sample["s1"][:, step]))
             self._world_context_error(sample, step, context, std, mask, losses, latent_errors)
             loss, normalized, physical = diagnostics.step_errors(error, std, self.layout.state_dim, mask)
             losses.append(loss)

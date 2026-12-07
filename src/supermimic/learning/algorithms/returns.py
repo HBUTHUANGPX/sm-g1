@@ -55,7 +55,7 @@ class DiscountedRewards:
     survival: torch.Tensor
     discounted_reward: torch.Tensor
 
-    def with_bootstrap(self, valid, bodies, tail_value, bounded_tail_value, gamma):
+    def with_bootstrap(self, valid, bodies, tail_value, bounded_tail_value, gamma, *, rollout_reference=None):
         horizon = self.rewards.shape[0]
         bootstrap = (gamma**horizon) * self.survival * bounded_tail_value
         return ImaginedReturns(
@@ -69,6 +69,7 @@ class DiscountedRewards:
             self.discounted_reward,
             bootstrap,
             self.discounted_reward + bootstrap,
+            rollout_reference,
         )
 
 
@@ -84,6 +85,7 @@ class ImaginedReturns:
     discounted_reward: torch.Tensor
     bootstrap: torch.Tensor
     total: torch.Tensor
+    rollout_reference: ReferenceBatch | None = None
 
 
 def critic_targets(critic_x, values, rewards, termination, valid_reference, replay_weight, gamma, gae_lambda):

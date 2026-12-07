@@ -41,6 +41,27 @@ class ReferenceState:
             )
         )
 
+    def slice_rows(self, start: int, stop: int) -> ReferenceState:
+        return ReferenceState(
+            *(
+                value[start:stop] if value is not None else None
+                for value in (*self.state, self.v_local, self.w_local, *self.bodies)
+            )
+        )
+
+    @staticmethod
+    def concat_rows(first: ReferenceState, second: ReferenceState) -> ReferenceState:
+        return ReferenceState(
+            *(
+                torch.cat((a, b), dim=0) if a is not None and b is not None else None
+                for a, b in zip(
+                    (*first.state, first.v_local, first.w_local, *first.bodies),
+                    (*second.state, second.v_local, second.w_local, *second.bodies),
+                    strict=True,
+                )
+            )
+        )
+
 
 @dataclass
 class ReferenceExpiry:
