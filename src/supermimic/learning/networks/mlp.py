@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+import torch
 from torch import nn
 
 
@@ -41,3 +42,10 @@ class MLP(nn.Sequential):
             width = next_width
         layers.append(nn.Linear(width, output_dim))
         super().__init__(*layers)
+        self.amp_dtype: torch.dtype | None = None
+
+    def forward(self, input: torch.Tensor) -> torch.Tensor:
+        if self.amp_dtype is not None and input.is_cuda:
+            with torch.autocast("cuda", dtype=self.amp_dtype):
+                return super().forward(input).float()
+        return super().forward(input)

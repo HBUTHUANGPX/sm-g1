@@ -68,12 +68,16 @@ class Policy(nn.Module):
         self.goal_norm = RunningNorm(self.goal_dim)
         self.perception_norm = RunningNorm(self.perception_dim) if self.perception_dim else None
 
+    def encode(self, goal: torch.Tensor) -> torch.Tensor:
+        return torch.tanh(self.encoder(self.goal_norm(goal)))
+
     def forward(
         self,
         obs_hist: torch.Tensor,
         goal: torch.Tensor,
         perception: torch.Tensor | None = None,
         relative_orientation: torch.Tensor | None = None,
+        encoded_goal: torch.Tensor | None = None,
     ) -> torch.Tensor:
         """Decode an action from proprioceptive history, goal, and perception.
 
@@ -87,7 +91,7 @@ class Policy(nn.Module):
         make the actor's imagined return optimistic in exactly the part of the
         state the world model predicts worst.
         """
-        latent = torch.tanh(self.encoder(self.goal_norm(goal)))
+        latent = self.encode(goal) if encoded_goal is None else encoded_goal
         observations = self.obs_norm(obs_hist).flatten(-2)
         parts = [latent, observations]
         if self.perception_dim:

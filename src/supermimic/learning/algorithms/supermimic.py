@@ -87,10 +87,30 @@ class SuperMimicAlgorithm:
         self._obs_history: torch.Tensor | None = None
         self._floor = torch.tensor(self.layout.wm_error_floor, dtype=torch.float32, device=self.device)
         rollout_math.validate_goal_width(policy, self.layout.goal_width(cfg.goal_mode), cfg.goal_frames)
+        if self.device.type == "cuda":
+            tf32_env = os.environ.get("SUPERMIMIC_TF32", "1").strip().lower()
+            if tf32_env not in ("0", "false", "no"):
+                torch.backends.cuda.matmul.allow_tf32 = True
+                torch.backends.cudnn.allow_tf32 = True
+            amp_env = os.environ.get("SUPERMIMIC_AMP", "auto").strip().lower()
+            amp_dtype = (
+                torch.bfloat16
+                if amp_env in ("bf16", "bfloat16") or (amp_env == "auto" and cfg.num_envs >= 256)
+                else None
+            )
+            if amp_dtype is not None:
+                for module in (self.wm, self.policy, self.critic):
+                    for submodule in module.modules():
+                        if hasattr(submodule, "amp_dtype"):
+                            submodule.amp_dtype = amp_dtype
         self._wm_step_fn = self.wm.step
         self._wm_state_error_fn = self.wm.state_error
         self._policy_forward_fn = self.policy.forward
+        self._policy_encode_fn = getattr(self.policy, "encode", None)
         self._critic_forward_fn = self.critic.forward
+        self._critic_step_loss_fn = self._critic_step_loss
+        self._critic_targets_fn = returns.critic_targets
+        self._imag_obs_step_fn = self._imag_obs_step
         compile_env = os.environ.get("SUPERMIMIC_COMPILE", "auto").strip().lower()
         use_compile = (
             compile_env in ("1", "true", "yes")
@@ -100,7 +120,12 @@ class SuperMimicAlgorithm:
             self._wm_step_fn = torch.compile(self.wm.step)
             self._wm_state_error_fn = torch.compile(self.wm.state_error)
             self._policy_forward_fn = torch.compile(self.policy.forward)
+            if self._policy_encode_fn is not None:
+                self._policy_encode_fn = torch.compile(self._policy_encode_fn)
             self._critic_forward_fn = torch.compile(self.critic.forward)
+            self._critic_step_loss_fn = torch.compile(self._critic_step_loss)
+            self._critic_targets_fn = torch.compile(returns.critic_targets)
+            self._imag_obs_step_fn = torch.compile(self._imag_obs_step)
 
     def state_dict(self) -> dict[str, Any]:
         return {
@@ -153,6 +178,16 @@ class SuperMimicAlgorithm:
         self.opt_policy.load_state_dict(snapshot["opt_policy"])
         self.opt_wm.load_state_dict(snapshot["opt_wm"])
         self.opt_critic.load_state_dict(snapshot["opt_critic"])
+        if self.device.type == "cuda":
+            for optimizer in (self.opt_policy, self.opt_wm, self.opt_critic):
+                if isinstance(optimizer, torch.optim.Adam):
+                    for group in optimizer.param_groups:
+                        if group["params"] and all(p.is_cuda and p.is_floating_point() for p in group["params"]):
+                            group["fused"] = True
+                            for param in group["params"]:
+                                state = optimizer.state.get(param)
+                                if state and torch.is_tensor(state.get("step")):
+                                    state["step"] = state["step"].to(device=param.device)
         self.cuda_cache.reset_clock()
         counts = snapshot.get("global_counts", snapshot)
         self.sim_steps, self.global_sim_steps = int(snapshot["sim_steps"]), int(counts["sim_steps"])
@@ -238,6 +273,16 @@ class SuperMimicAlgorithm:
 
     def _obs(self, state: tuple[torch.Tensor, ...], action: torch.Tensor, xi: torch.Tensor):
         return self.mdp.obs(state, action, xi)
+
+    def _imag_obs_step(
+        self,
+        obs_history: torch.Tensor,
+        state: tuple[torch.Tensor, ...],
+        action: torch.Tensor,
+        xi: torch.Tensor,
+    ) -> torch.Tensor:
+        obs = self.mdp.add_noise(self._obs(state, action, xi))
+        return torch.cat((obs_history[:, 1:], obs.unsqueeze(1)), 1)
 
     def _relative_orientation(self, state, reference: ReferenceBatch, *, noise=False, generator=None):
         value = relative_root_orientation(state[1], reference.now.R)
@@ -469,26 +514,72 @@ class SuperMimicAlgorithm:
         policy_forward, model_step = rollout_math.recompute_functions(
             getattr(self, "_policy_forward_fn", self.policy.forward), model_step, checkpoint_context, self.cfg.actor_recompute
         )
+        obs_step_fn = getattr(self, "_imag_obs_step_fn", self._imag_obs_step)
         context = self._imagination_context(start.seed)
         trajectory = ImaginedTrajectory.empty(context)
+        use_rel_ori = bool(getattr(self.policy, "relative_orientation_dim", 0))
+        batch_ref_goals = (
+            self.cfg.goal_mode == "reference"
+            and type(self)._advance_imagination is SuperMimicAlgorithm._advance_imagination
+            and type(self)._goal is SuperMimicAlgorithm._goal
+        )
+        future_goals = None
+        future_ref_R = None
+        encoded_goals = None
+        if batch_ref_goals:
+            rollout_ids, future_phases = rollout_math.reference_grid(
+                start.plan_ids, start.phases, 1, self.cfg.horizon + 1, self.device
+            )
+            future_refs = self.reference.sample(rollout_ids, future_phases, self.cfg.goal_frames)
+            future_goals = future_refs.goal("reference")
+            future_ref_R = future_refs.now.R
+            encode_fn = getattr(self, "_policy_encode_fn", None)
+            if encode_fn is not None and not getattr(self.policy, "perception_dim", 0):
+                all_step_goals = torch.cat((goal.unsqueeze(0), future_goals[:-1]), dim=0)
+                if self.cfg.actor_recompute != "none":
+                    encoded_goals = torch.utils.checkpoint.checkpoint(
+                        encode_fn, all_step_goals, use_reentrant=False, preserve_rng_state=False
+                    )
+                else:
+                    encoded_goals = encode_fn(all_step_goals)
         for step in range(self.cfg.horizon):
-            next_reference = self.reference.sample(start.plan_ids, start.phases + step + 1, self.cfg.goal_frames)
-            if bool(getattr(self.policy, "relative_orientation_dim", 0)):
+            next_reference = (
+                None
+                if batch_ref_goals
+                else self.reference.sample(start.plan_ids, start.phases + step + 1, self.cfg.goal_frames)
+            )
+            encoded = None if encoded_goals is None else encoded_goals[step]
+            if use_rel_ori:
                 # Use this pre-action predicted state/frame. Pass the tensor
                 # explicitly so recomputation cannot read a later reference.
-                orientation = self._relative_orientation(state, reference, noise=True)
-                raw_action = policy_forward(obs_history, goal, self._actor_context(context), orientation)
+                if batch_ref_goals:
+                    ref_R = start.reference.now.R if step == 0 else future_ref_R[step - 1]
+                    orientation = relative_root_orientation(state[1], ref_R)
+                    orientation = orientation + (2.0 * torch.rand_like(orientation) - 1.0) * self.mdp.noise_cfg.relative_orientation
+                else:
+                    orientation = self._relative_orientation(state, reference, noise=True)
+                raw_action = (
+                    policy_forward(obs_history, goal, self._actor_context(context), orientation, encoded)
+                    if encoded is not None
+                    else policy_forward(obs_history, goal, self._actor_context(context), orientation)
+                )
             else:
-                raw_action = policy_forward(obs_history, goal, self._actor_context(context))
+                raw_action = (
+                    policy_forward(obs_history, goal, self._actor_context(context), None, encoded)
+                    if encoded is not None
+                    else policy_forward(obs_history, goal, self._actor_context(context))
+                )
             action = clip_action(raw_action, self.policy.action_limit)
             trajectory.record_action_bounds(raw_action, self.policy.action_limit)
             state = self._advance_imagination(
                 model_step, state, action, action_prev, start.normalized_xi, context, step, next_reference
             )
-            reference = next_reference
-            obs = self.mdp.add_noise(self._obs(state, action, xi))
-            obs_history = torch.cat((obs_history[:, 1:], obs.unsqueeze(1)), 1)
-            goal = self._goal(reference, state)
+            obs_history = obs_step_fn(obs_history, state, action, xi)
+            if batch_ref_goals:
+                goal = future_goals[step]
+            else:
+                reference = next_reference
+                goal = self._goal(reference, state)
             trajectory.append_frame(state, action, action_prev, goal)
             action_prev = action
         return trajectory
@@ -603,7 +694,7 @@ class SuperMimicAlgorithm:
         valid_states = torch.cat((start.reference.valid[None], outcome.valid), 0)
         self._update_running_norms((self.critic.norm,), (norm_input[valid_states.flatten()],))
         values = self._bootstrap_value(getattr(self, "_critic_forward_fn", self.critic.forward)(critic_x))
-        return returns.critic_targets(
+        return getattr(self, "_critic_targets_fn", returns.critic_targets)(
             critic_x,
             values,
             outcome.rewards,
@@ -614,23 +705,26 @@ class SuperMimicAlgorithm:
             self.cfg.gae_lambda,
         )
 
+    def _critic_step_loss(self, inputs, targets, valid, weights):
+        prediction = self.critic(inputs)
+        return returns.critic_loss(prediction, targets, valid, weights, self.cfg.horizon)
+
     def _fit_critic_epochs(self, critic_inputs, target_values, valid_critic, critic_weight):
         count = critic_inputs.shape[0]
         minibatch = max(1, count // self.cfg.critic_minibatches)
         critic_loss = torch.zeros((), device=self.device)
+        step_loss_fn = getattr(self, "_critic_step_loss_fn", self._critic_step_loss)
         for _ in range(self.cfg.critic_epochs):
             permutation = torch.randperm(count, device=self.device)
             for index in range(self.cfg.critic_minibatches):
                 selected = permutation[index * minibatch : (index + 1) * minibatch]
                 if selected.numel() == 0:
                     continue
-                prediction = getattr(self, "_critic_forward_fn", self.critic.forward)(critic_inputs[selected])
-                critic_loss = returns.critic_loss(
-                    prediction,
+                critic_loss = step_loss_fn(
+                    critic_inputs[selected],
                     target_values[selected],
                     valid_critic[selected],
                     critic_weight[selected],
-                    self.cfg.horizon,
                 )
                 self.opt_critic.zero_grad(set_to_none=True)
                 critic_loss.backward()
