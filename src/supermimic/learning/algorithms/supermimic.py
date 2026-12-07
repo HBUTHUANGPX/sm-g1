@@ -111,6 +111,7 @@ class SuperMimicAlgorithm:
         self._critic_step_loss_fn = self._critic_step_loss
         self._critic_targets_fn = returns.critic_targets
         self._imag_obs_step_fn = self._imag_obs_step
+        self._wm_window_fn = None
         compile_env = os.environ.get("SUPERMIMIC_COMPILE", "auto").strip().lower()
         use_compile = (
             compile_env in ("1", "true", "yes")
@@ -126,6 +127,13 @@ class SuperMimicAlgorithm:
             self._critic_step_loss_fn = torch.compile(self._critic_step_loss)
             self._critic_targets_fn = torch.compile(returns.critic_targets)
             self._imag_obs_step_fn = torch.compile(self._imag_obs_step)
+            if (
+                type(self)._predict_world_step is SuperMimicAlgorithm._predict_world_step
+                and type(self)._world_context_error is SuperMimicAlgorithm._world_context_error
+                and type(self)._finish_world_context is SuperMimicAlgorithm._finish_world_context
+                and type(self)._initial_world_context is SuperMimicAlgorithm._initial_world_context
+            ):
+                self._wm_window_fn = torch.compile(self._wm_window_core)
 
     def state_dict(self) -> dict[str, Any]:
         return {
@@ -519,7 +527,8 @@ class SuperMimicAlgorithm:
         trajectory = ImaginedTrajectory.empty(context)
         use_rel_ori = bool(getattr(self.policy, "relative_orientation_dim", 0))
         batch_ref_goals = (
-            self.cfg.goal_mode == "reference"
+            self.device.type == "cuda"
+            and self.cfg.goal_mode == "reference"
             and type(self)._advance_imagination is SuperMimicAlgorithm._advance_imagination
             and type(self)._goal is SuperMimicAlgorithm._goal
         )
@@ -747,7 +756,46 @@ class SuperMimicAlgorithm:
     def _finish_world_context(self, sample, window, context, losses):
         return {}
 
+    def _wm_window_core(self, s0, a, a_prev, xi, s1, mask, window):
+        xi_n = self.normalize_xi(xi)
+        state = self.unflatten(s0)
+        targets = self.unflatten(s1)
+        std = torch.maximum(self._norm_std(self.wm.out_norm), self._floor)
+        preds = []
+        for step in range(window):
+            state = self.wm.step(state, a[:, step], a_prev[:, step], xi_n[:, step])
+            preds.append(state)
+        stacked = tuple(torch.stack([frame[i] for frame in preds], dim=1) for i in range(6))
+        errors = self.wm.state_error(stacked, targets)
+        state_dim = self.layout.state_dim
+        phys = errors[..., :state_dim]
+        phys_sq_all = phys.square()
+        losses = (phys_sq_all.sum(-1) * mask).sum(0)
+        normalized_errors = ((phys / std[..., :state_dim]).square().mean(-1).detach() * mask).sum(0)
+        physical_errors = (phys_sq_all.mean(-1).detach() * mask).sum(0)
+        return state, losses, normalized_errors, physical_errors
+
     def _world_model_rollout(self, sample, window):
+        wm_window_fn = getattr(self, "_wm_window_fn", None)
+        if wm_window_fn is not None and not isinstance(sample["s"], tuple):
+            state, losses_t, norm_t, phys_t = wm_window_fn(
+                sample["s"][:, 0],
+                sample["a"],
+                sample["a_prev"],
+                sample["xi"],
+                sample["s1"],
+                sample["mask"],
+                window,
+            )
+            return {
+                "state": state,
+                "latent": None,
+                "losses": list(losses_t.unbind(0)),
+                "normalized_errors": list(norm_t.unbind(0)),
+                "physical_errors": list(phys_t.unbind(0)),
+                "latent_errors": [],
+                "scan_metrics": {},
+            }
         if "_xi_n" not in sample:
             sample = {**sample, "_xi_n": self.normalize_xi(sample["xi"])}
         state = self._as_state(sample["s"][:, 0])
