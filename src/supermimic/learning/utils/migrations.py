@@ -71,7 +71,7 @@ class _HistoricalSettings:
     # Outer training iterations, not physics steps or individual optimizer steps.
     cuda_cache_clear_interval: int = 20
     # Recompute pure imagined forwards instead of retaining every MLP activation.
-    actor_recompute: str = "policy"
+    actor_recompute: str = "none"
     recovery_enabled: bool = False
     # Perception is an engineering extension: the paper contract is
     # proprioception plus the reference goal. When disabled, every perception

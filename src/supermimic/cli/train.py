@@ -16,6 +16,8 @@ def parse_arguments(argv=None):
     p.add_argument("--config", type=Path)
     p.add_argument("--dry-run", action="store_true", help="Validate prepared data and resolved configuration without simulation")
     p.add_argument("--goal-mode", choices=("reference", "state_relative"), default=None)
+    p.add_argument("--actor-recompute", choices=("none", "policy", "full"), default=None)
+    p.add_argument("--grad-check", choices=("strict", "device", "off"), default=None)
     p.add_argument("--kinematics-execution", choices=("reference", "batched", "bounded", "lean"), default="reference")
     p.add_argument("--training-execution", choices=("grouped",), default="grouped")
     p.add_argument("--fk-chunk-size", type=int, default=4096)

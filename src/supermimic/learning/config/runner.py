@@ -168,5 +168,6 @@ def validate_learning(cfg):
         a.goal_mode not in ("reference", "state_relative")
         or cfg.world_model.target_mode not in ("residual", "increment")
         or a.actor_recompute not in ("none", "policy", "full")
+        or a.optim.grad_check not in ("strict", "device", "off")
     ):
         raise ValueError("Unsupported learning mode")

@@ -14,6 +14,7 @@ class OptimCfg:
     world_model_betas: tuple[float, float] = (0.9, 0.999)
     actor_grad_value_clip: float = 0.1
     max_grad_norm: float = 1.0
+    grad_check: str = "strict"
 
 
 @dataclass(frozen=True)
@@ -26,7 +27,7 @@ class ReplayCfg:
 class SuperMimicAlgCfg:
     goal_mode: str = "reference"
     recovery_enabled: bool = False
-    actor_recompute: str = "policy"
+    actor_recompute: str = "none"
     bound_bootstrap_value: bool = True
     num_envs: int = 4096
     utd: float = 0.4

@@ -110,7 +110,12 @@ class SuperMimicAlgorithm:
         self._critic_forward_fn = self.critic.forward
         self._critic_step_loss_fn = self._critic_step_loss
         self._critic_targets_fn = returns.critic_targets
+        recompute_env = os.environ.get("SUPERMIMIC_ACTOR_RECOMPUTE", "").strip().lower()
+        self._actor_recompute = recompute_env if recompute_env in ("none", "policy", "full") else cfg.actor_recompute
+        grad_check_env = os.environ.get("SUPERMIMIC_GRAD_CHECK", "").strip().lower()
+        self._grad_check = grad_check_env if grad_check_env in ("strict", "device", "off") else cfg.optim.grad_check
         self._imag_obs_step_fn = self._imag_obs_step
+        self._critic_features_fn = self.mdp.critic_features
         self._wm_window_fn = None
         compile_env = os.environ.get("SUPERMIMIC_COMPILE", "auto").strip().lower()
         use_compile = (
@@ -127,6 +132,8 @@ class SuperMimicAlgorithm:
             self._critic_step_loss_fn = torch.compile(self._critic_step_loss)
             self._critic_targets_fn = torch.compile(returns.critic_targets)
             self._imag_obs_step_fn = torch.compile(self._imag_obs_step)
+            if cfg.recovery_enabled:
+                self._critic_features_fn = torch.compile(self.mdp.critic_features)
             if (
                 type(self)._predict_world_step is SuperMimicAlgorithm._predict_world_step
                 and type(self)._world_context_error is SuperMimicAlgorithm._world_context_error
@@ -260,13 +267,30 @@ class SuperMimicAlgorithm:
     def _clip_gradient_norm(self, stage: str, modules: nn.Module | tuple[nn.Module, ...]) -> torch.Tensor:
         """Clip all parameters belonging to this optimizer with a single norm."""
         parameters = [parameter for module in _as_modules(modules) for parameter in module.parameters()]
+        strict = getattr(self, "_grad_check", self.cfg.optim.grad_check) == "strict"
         try:
-            norm = nn.utils.clip_grad_norm_(parameters, self.cfg.optim.max_grad_norm, error_if_nonfinite=True)
+            norm = nn.utils.clip_grad_norm_(parameters, self.cfg.optim.max_grad_norm, error_if_nonfinite=strict)
         except RuntimeError as exc:
             raise FloatingPointError(f"{stage}: gradient norm is non-finite") from exc
         if getattr(self, "diagnostic_observer", None) is not None:
             self.diagnostic_observer("gradient", self, stage=stage, norm=norm)
         return norm
+
+    def _step_optimizer(self, optimizer: torch.optim.Optimizer, grad_norm: torch.Tensor) -> None:
+        if (
+            getattr(self, "_grad_check", self.cfg.optim.grad_check) == "device"
+            and isinstance(optimizer, torch.optim.Adam)
+            and optimizer.param_groups
+            and optimizer.param_groups[0].get("fused", False)
+            and grad_norm.is_cuda
+        ):
+            optimizer.found_inf = (~torch.isfinite(grad_norm)).float()
+            try:
+                optimizer.step()
+            finally:
+                optimizer.found_inf = None
+            return
+        optimizer.step()
 
     def _learning_rate(self, iteration: int) -> float:
         return rollout_math.learning_rate(iteration, self.cfg.optim)
@@ -425,7 +449,8 @@ class SuperMimicAlgorithm:
         body_state: tuple[torch.Tensor, ...] | None = None,
     ) -> torch.Tensor:
         context = {"remaining": remaining, "body_state": body_state} if self.cfg.recovery_enabled else {}
-        parts = [self.mdp.critic_features(state, reference, xi_n, **context), goal]
+        critic_feat_fn = getattr(self, "_critic_features_fn", self.mdp.critic_features)
+        parts = [critic_feat_fn(state, reference, xi_n, **context), goal]
         parts.extend(self._critic_conditioning(state, latent))
         return rollout_math.critic_features(parts, self.critic)
 
@@ -519,8 +544,9 @@ class SuperMimicAlgorithm:
         obs_history, goal = start.history, start.goal
         action_prev, xi = start.seed["a_prev"], start.seed["xi"]
         model_step, checkpoint_context = self._imagination_model()
+        recompute_mode = getattr(self, "_actor_recompute", self.cfg.actor_recompute)
         policy_forward, model_step = rollout_math.recompute_functions(
-            getattr(self, "_policy_forward_fn", self.policy.forward), model_step, checkpoint_context, self.cfg.actor_recompute
+            getattr(self, "_policy_forward_fn", self.policy.forward), model_step, checkpoint_context, recompute_mode
         )
         obs_step_fn = getattr(self, "_imag_obs_step_fn", self._imag_obs_step)
         context = self._imagination_context(start.seed)
@@ -545,7 +571,7 @@ class SuperMimicAlgorithm:
             encode_fn = getattr(self, "_policy_encode_fn", None)
             if encode_fn is not None and not getattr(self.policy, "perception_dim", 0):
                 all_step_goals = torch.cat((goal.unsqueeze(0), future_goals[:-1]), dim=0)
-                if self.cfg.actor_recompute != "none":
+                if recompute_mode != "none":
                     encoded_goals = torch.utils.checkpoint.checkpoint(
                         encode_fn, all_step_goals, use_reentrant=False, preserve_rng_state=False
                     )
@@ -644,7 +670,7 @@ class SuperMimicAlgorithm:
         self._average_gradients(self.policy)
         actor_grad = self._clip_gradient_norm("actor update", self.policy)
         nn.utils.clip_grad_value_(self.policy.parameters(), self.cfg.optim.actor_grad_value_clip)
-        self.opt_policy.step()
+        self._step_optimizer(self.opt_policy, actor_grad)
         self.optimizer_steps += 1
 
         return diagnostics.actor_metrics(
@@ -739,7 +765,7 @@ class SuperMimicAlgorithm:
                 critic_loss.backward()
                 self._average_gradients(self.critic)
                 critic_grad = self._clip_gradient_norm("critic update", self.critic)
-                self.opt_critic.step()
+                self._step_optimizer(self.opt_critic, critic_grad)
                 self.optimizer_steps += 1
         return {"Loss/critic": critic_loss.detach(), "Gradient/critic": critic_grad.detach()}
 
@@ -851,7 +877,7 @@ class SuperMimicAlgorithm:
             self._average_gradients(predicted)
             cap_metrics = self._after_world_backward(gradient_context)
             grad_norm = self._clip_gradient_norm("world model update", predicted)
-            self.opt_wm.step()
+            self._step_optimizer(self.opt_wm, grad_norm)
             self.optimizer_steps += 1
             self.windows += batch
             self.global_windows += batch * self.world_size

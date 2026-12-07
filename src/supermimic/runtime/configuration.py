@@ -40,6 +40,8 @@ def restore_run_config(checkpoint, overrides, *, small_model=None):
         "motion_file",
         "save_every",
         "log_every",
+        "actor_recompute",
+        "grad_check",
     }
     for name, value in overrides.items():
         old = config.get(name)
@@ -79,6 +81,8 @@ _TASK_CONFIG_FIELDS = {
         "warmup_steps",
         "critic_epochs",
         "critic_minibatches",
+        "actor_recompute",
+        "grad_check",
     },
     "execution": {
         "mode",

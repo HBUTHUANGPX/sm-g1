@@ -327,6 +327,7 @@ def test_fresh_default_wire_schema_matches_historical_cli(tmp_path):
         actuator_type="delayed_pd",
         recovery_enabled=True,
         newton_velocity_limits=False,
+        actor_recompute="none",
         device="cpu",
         log_dir=str(tmp_path),
     ).as_dict()
