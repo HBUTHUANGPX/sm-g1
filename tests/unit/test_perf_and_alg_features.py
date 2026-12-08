@@ -189,3 +189,47 @@ def test_clip_rows_to_median_clips_outlier_rows_only():
     row_norms = x.grad.norm(dim=-1)
     torch.testing.assert_close(row_norms[:4], torch.ones(4))
     torch.testing.assert_close(row_norms[4], torch.tensor(3.0))
+
+
+def test_policy_ref_skip_forward_and_state_dict():
+    import torch
+    from supermimic.contracts.layouts import TaskLayout
+    from supermimic.learning.config.networks import ActorCfg
+    from supermimic.learning.modules.policy import Policy
+
+    layout = TaskLayout(num_joints=29, action_indices=tuple(range(29)), num_bodies=14)
+    q0 = torch.linspace(-0.5, 0.5, 29)
+    alpha = torch.full((29,), 0.25)
+    pi = Policy(
+        layout.obs_dim,
+        layout.goal_dim * 10,
+        hist=10,
+        layout=layout,
+        cfg=ActorCfg(ref_skip=True),
+        ref_q0=q0,
+        ref_alpha=alpha,
+        ref_goal_offset=15,
+    )
+    with torch.no_grad():
+        pi.decoder[-1].weight.zero_()
+        pi.decoder[-1].bias.zero_()
+    obs = torch.zeros(4, 10, layout.obs_dim)
+    goal = torch.zeros(4, layout.goal_dim * 10)
+    q_ref = torch.linspace(-0.2, 0.4, 29).expand(4, -1)
+    goal[:, 15 : 15 + 29] = q_ref
+    rel_ori = torch.zeros(4, 6)
+    out = pi(obs, goal, relative_orientation=rel_ori)
+    assert torch.allclose(out, (q_ref - q0) / alpha, atol=1e-6)
+
+    # Reload into a fresh Policy without passing ref_q0/ref_alpha (as in evaluation pre-check)
+    pi2 = Policy(
+        layout.obs_dim,
+        layout.goal_dim * 10,
+        hist=10,
+        layout=layout,
+        cfg=ActorCfg(ref_skip=True),
+        ref_goal_offset=15,
+    )
+    pi2.load_state_dict(pi.state_dict(), strict=True)
+    out2 = pi2(obs, goal, relative_orientation=rel_ori)
+    assert torch.allclose(out2, out, atol=1e-6)

@@ -29,6 +29,9 @@ class Policy(nn.Module):
         actor_relative_orientation: bool = False,
         cfg: ActorCfg | None = None,
         layout: TaskLayout,
+        ref_q0: torch.Tensor | None = None,
+        ref_alpha: torch.Tensor | None = None,
+        ref_goal_offset: int = 15,
     ):
         super().__init__()
         if cfg is None:
@@ -67,6 +70,21 @@ class Policy(nn.Module):
         self.obs_norm = RunningNorm(self.obs_dim)
         self.goal_norm = RunningNorm(self.goal_dim)
         self.perception_norm = RunningNorm(self.perception_dim) if self.perception_dim else None
+        self.ref_skip = bool(cfg.ref_skip)
+        self.ref_goal_offset = int(ref_goal_offset)
+        if self.ref_skip:
+            q0_t = (
+                torch.zeros(self.action_dim, dtype=torch.float32)
+                if ref_q0 is None
+                else torch.as_tensor(ref_q0, dtype=torch.float32).detach().clone().reshape(self.action_dim)
+            )
+            alpha_t = (
+                torch.ones(self.action_dim, dtype=torch.float32)
+                if ref_alpha is None
+                else torch.as_tensor(ref_alpha, dtype=torch.float32).detach().clone().reshape(self.action_dim)
+            )
+            self.register_buffer("ref_q0", q0_t)
+            self.register_buffer("ref_alpha", alpha_t)
 
     def encode(self, goal: torch.Tensor) -> torch.Tensor:
         return torch.tanh(self.encoder(self.goal_norm(goal)))
@@ -111,7 +129,11 @@ class Policy(nn.Module):
             parts.append(relative_orientation)
         elif relative_orientation is not None:
             raise ValueError("this policy was built without relative_orientation")
-        return self.decoder(torch.cat(parts, dim=-1))
+        action = self.decoder(torch.cat(parts, dim=-1))
+        if self.ref_skip:
+            q_ref = goal[..., self.ref_goal_offset : self.ref_goal_offset + self.action_dim]
+            action = action + (q_ref - self.ref_q0) / self.ref_alpha
+        return action
 
     @torch.no_grad()
     def act_inference(

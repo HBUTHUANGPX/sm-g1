@@ -196,8 +196,8 @@ class SuperMimicMotionCommand(CommandTerm):
         rnc = self.cfg.reset_noise_cfg
         rec_enabled = bool(self.recovery_enabled)
         rec_prob = float(self.mdp.mdp_cfg.recovery.reset_probability) if rec_enabled else 0.0
-        pitch_axis = self._recovery_pitch_axis
-        roll_axis = self._recovery_roll_axis
+        pitch_axis = self._recovery_pitch_axis if rec_enabled else None
+        roll_axis = self._recovery_roll_axis if rec_enabled else None
         q_lo = self.mdp.kin.q_lo
         q_hi = self.mdp.kin.q_hi
         pos_s = torch.tensor([rnc.pos_xy, rnc.pos_xy, rnc.pos_z], device=self.device)

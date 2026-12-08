@@ -144,7 +144,8 @@ def run(
                 return
 
 
-            wm, policy, critic = build_models(runner, layout=mdp.layout)
+            ref_q0 = mdp.default_q[list(mdp.layout.action_indices)]
+            wm, policy, critic = build_models(runner, layout=mdp.layout, ref_q0=ref_q0, ref_alpha=managed.action_scale)
             if execution.mode == "evaluate":
                 run_evaluate(args, run, managed, env, motion, mdp, policy, kin, saved, window=evaluation_window)
                 return

@@ -420,6 +420,8 @@ def resolve_run(args, locations, checkpoint=None, *, weights_checkpoint=None):
             extra_learning.setdefault("optim", {})["lr_decay_by"] = int(args.lr_decay_by)
         if getattr(args, "cot_clip", None) is not None:
             extra_learning.setdefault("optim", {})["cot_clip"] = float(args.cot_clip)
+        if getattr(args, "pi_ref_skip", None) is not None:
+            extra_learning.setdefault("actor", {})["ref_skip"] = bool(args.pi_ref_skip)
         if getattr(args, "cuda_graph", None) is not None:
             extra_learning.setdefault("algorithm", {})["cuda_graph"] = bool(args.cuda_graph)
         update_learning(runner, args.learning)

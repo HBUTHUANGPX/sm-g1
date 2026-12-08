@@ -16,6 +16,7 @@ class ActorCfg:
     output_weight_scale: float = 0.01
     use_relative_orientation: bool = True
     action_limit: float = ACTION_LIMIT
+    ref_skip: bool = False
 
     def __post_init__(self) -> None:
         if isinstance(self.action_limit, bool) or not math.isfinite(self.action_limit) or self.action_limit <= 0:
