@@ -175,6 +175,25 @@ class ReplayBuffer:
                 raise RuntimeError(f"replay field '{name}' is on {value.device}, expected {self.device}")
 
     @torch.no_grad()
+    def add_graphed(self, out: Mapping[str, torch.Tensor], ptr_t: torch.Tensor) -> None:
+        """Graph-safe ring write using a 1-element GPU index tensor."""
+        for name in self._fields:
+            dst = self.data[name]
+            src = out[name]
+            if src.dtype != dst.dtype:
+                src = src.to(dst.dtype)
+            dst.index_copy_(0, ptr_t, src.unsqueeze(0))
+
+    def advance_graphed(self) -> None:
+        """Host-side ring pointer bookkeeping after a graphed add."""
+        self.ptr = (self.ptr + 1) % self.T
+        self.size = min(self.size + 1, self.T)
+        self._generation += 1
+        self._sampling_cache.clear()
+        self.sampling_metrics.clear()
+        self._decision_cache = None
+
+    @torch.no_grad()
     def add(self, out: Mapping[str, torch.Tensor]) -> None:
         """Insert one vectorized transition for every environment."""
         if not self._schema_checked:

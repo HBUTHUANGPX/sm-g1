@@ -159,6 +159,56 @@ class MasterySampler:
         self._active[env_ids] = frames < self.motion.clip_end[self.motion.clip_id[frames]]
 
     @torch.no_grad()
+    def reset_masked(self, reset_mask: torch.Tensor, frames: torch.Tensor) -> None:
+        bins = self.motion.frame_bin[frames]
+        self._expected_frame.copy_(torch.where(reset_mask, frames, self._expected_frame))
+        self._bin.copy_(torch.where(reset_mask, bins, self._bin))
+        self._steps.copy_(torch.where(reset_mask, 0, self._steps))
+        self._quality_sum.copy_(torch.where(reset_mask, 0.0, self._quality_sum))
+        self._full_entry.copy_(torch.where(reset_mask, frames == self.motion.bin_start[bins], self._full_entry))
+        self._active.copy_(torch.where(reset_mask, frames < self.motion.clip_end[self.motion.clip_id[frames]], self._active))
+
+    @torch.no_grad()
+    def record_step_no_update(
+        self,
+        frames: torch.Tensor,
+        quality: torch.Tensor,
+        terminated: torch.Tensor,
+        truncated: torch.Tensor,
+        *,
+        active_mask: torch.Tensor | None = None,
+    ) -> None:
+        bins = self.motion.frame_bin[frames]
+        starts = self.motion.bin_start[bins]
+        ends = self.motion.clip_end[self.motion.clip_id[frames]]
+        valid = self._active & (frames < ends)
+        if active_mask is not None:
+            valid = valid & active_mask
+        consecutive = valid & (frames == self._expected_frame)
+        continuing = consecutive & (bins == self._bin)
+        steps = torch.where(continuing, self._steps, 0) + 1
+        quality_sum = torch.where(continuing, self._quality_sum, 0.0) + quality.clamp(0.0, 1.0)
+        full_entry = torch.where(continuing, self._full_entry, consecutive & (frames == starts))
+        failure = valid & terminated
+        complete = consecutive & full_entry & (steps == self.bin_frames) & (frames == starts + self.bin_frames - 1) & ~terminated
+        self.pending_sums.index_add_(0, bins, torch.where(complete, quality_sum / self.bin_frames, 0.0).double())
+        self.pending_counts.index_add_(0, bins, (complete | failure).long())
+        self.pending_failures.index_add_(0, bins, failure.long())
+        self._expected_frame.copy_(frames + 1)
+        self._bin.copy_(bins)
+        self._steps.copy_(steps)
+        self._quality_sum.copy_(quality_sum)
+        self._full_entry.copy_(full_entry)
+        self._active.copy_(valid & ~terminated & ~truncated & (frames + 1 < ends))
+        self._transitions_tensor.add_(self.num_envs * self.world_size)
+
+    def advance_clock_and_maybe_update(self) -> None:
+        old_interval = self.global_transitions // self.update_interval
+        self.global_transitions += self.num_envs * self.world_size
+        if self.global_transitions // self.update_interval > old_interval:
+            self._update()
+
+    @torch.no_grad()
     def record_step(
         self,
         frames: torch.Tensor,
@@ -248,6 +298,15 @@ class MasterySampler:
         bins = torch.multinomial(self.probabilities, count, replacement=True, generator=generator)
         offset = torch.randint(self.bin_frames, (count,), device=self.device, generator=generator)
         at_start = torch.rand(count, device=self.device, generator=generator) < 0.5
+        return self.motion.bin_start[bins] + torch.where(at_start, 0, offset), bins
+
+    @torch.no_grad()
+    def sample_frames_graph_safe(self, count: int) -> tuple[torch.Tensor, torch.Tensor]:
+        cdf = self.probabilities.cumsum(0)
+        u = torch.rand(count, device=self.device, dtype=cdf.dtype) * cdf[-1]
+        bins = torch.searchsorted(cdf, u).clamp_(0, self.probabilities.numel() - 1)
+        offset = torch.randint(self.bin_frames, (count,), device=self.device)
+        at_start = torch.rand(count, device=self.device) < 0.5
         return self.motion.bin_start[bins] + torch.where(at_start, 0, offset), bins
 
     @torch.no_grad()

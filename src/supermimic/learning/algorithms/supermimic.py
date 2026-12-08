@@ -157,6 +157,13 @@ class SuperMimicAlgorithm:
         self._wm_window_fn = None
         self._wm_graphed = None
         self._ac_graphed = None
+        self._collect_pre_graph = None
+        self._collect_post_graph = None
+        self._collect_warmup = 0
+        self._replay_ptr_t = None
+        self._col_r_sum = None
+        self._col_term_sum = None
+        self._col_count = 0
         compile_env = os.environ.get("SUPERMIMIC_COMPILE", "auto").strip().lower()
         use_compile = (
             compile_env in ("1", "true", "yes")
@@ -438,13 +445,174 @@ class SuperMimicAlgorithm:
         if self.physics_health is not None:
             self.physics_health.check()
 
+    def _can_use_collect_graph(self) -> bool:
+        if not (getattr(self, "_use_cuda_graph", False) and self.device.type == "cuda" and self.distributed is None):
+            return False
+        if type(self) is not SuperMimicAlgorithm:
+            return False
+        raw_env = getattr(self.env, "env", None)
+        if raw_env is None or not hasattr(raw_env, "step_pre_sim"):
+            return False
+        if getattr(raw_env.cfg, "backend", None) != "newton" or getattr(raw_env.cfg, "eval_mode", False):
+            return False
+        if self.buffer.reference is not None:
+            return False
+        cmd = raw_env.command_manager.get_term("motion")
+        if cmd.plan_controller is not None:
+            return False
+        if hasattr(getattr(raw_env.scene, "terrain", None), "assignment"):
+            return False
+        if not all(hasattr(a, "reset_masked") for a in raw_env.scene["robot"].actuators.values()):
+            return False
+        if getattr(self, "_collect_wm_io_fn", None) is None:
+            return False
+        return True
+
+    def _run_collect_pre(self, raw_env) -> None:
+        state = raw_env.state()
+        policy_obs = raw_env.obs_buf["supermimic_obs"]
+        ep_step = raw_env.episode_length_buf
+        self._obs_history.copy_(
+            rollout_math.observation_history(
+                self._obs_history, policy_obs, ep_step, self.cfg.hist
+            )
+        )
+        plan_ids, phases = self.env.reference_address()
+        reference = self.reference.sample(plan_ids, phases, self.cfg.goal_frames)
+        goal = self._goal(reference, state)
+        self._update_running_norms((self.policy.obs_norm, self.policy.goal_norm), (policy_obs, goal))
+        policy_fn = getattr(self, "_policy_forward_fn", self.policy.forward)
+        if bool(getattr(self.policy, "relative_orientation_dim", 0)):
+            orientation = raw_env.obs_buf.get("supermimic_relative_orientation")
+            if orientation is None:
+                orientation = self._relative_orientation(state, reference, noise=True)
+            action = policy_fn(self._obs_history, goal, None, orientation)
+        else:
+            action = policy_fn(self._obs_history, goal, None)
+        noisy_action = action + self.cfg.action_noise_std * torch.randn_like(action)
+        action = clip_action(noisy_action, self.policy.action_limit)
+        raw_env.step_pre_sim(action, state=state)
+
+    def _run_collect_post(self, raw_env) -> None:
+        executed = raw_env.step_post_sim()
+        self.buffer.add_graphed(executed, self._replay_ptr_t)
+        inputs, target = self._collect_wm_io_fn(
+            executed["s"], executed["s1"], executed["a"], executed["a_prev"], executed["xi"]
+        )
+        self._update_running_norms((self.wm.in_norm, self.wm.out_norm), (inputs, target))
+        self._col_r_sum.add_(executed["r"].mean())
+        self._col_term_sum.add_(executed["term"].float().mean())
+
+    def _collect_step_graphed(self) -> None:
+        raw_env = self.env.env
+        cmd = raw_env.command_manager.get_term("motion")
+        if self._collect_pre_graph is None:
+            # Warmup 3 eager steps first so buffer schema, obs_history, and compiled kernels are initialized.
+            if self._collect_warmup < 3:
+                self._collect_warmup += 1
+                self.collect_step()
+                return
+            raw_env.init_graphed_step_buffers()
+            self._replay_ptr_t = torch.tensor([self.buffer.ptr], dtype=torch.long, device=self.device)
+            self._col_r_sum = torch.zeros((), device=self.device)
+            self._col_term_sum = torch.zeros((), device=self.device)
+            # Warmup pre/post bodies eagerly once on side stream before capture
+            for _ in range(2):
+                self._replay_ptr_t.fill_(self.buffer.ptr)
+                with torch.no_grad():
+                    self._run_collect_pre(raw_env)
+                raw_env.step_sim()
+                with torch.no_grad():
+                    self._run_collect_post(raw_env)
+                self.buffer.advance_graphed()
+                cmd.sampler.advance_clock_and_maybe_update()
+                raw_env.common_step_counter += 1
+                self.sim_steps += self.cfg.num_envs
+                self.transitions += self.cfg.num_envs
+                self.global_sim_steps += self.cfg.num_envs * self.world_size
+                self.global_transitions += self.cfg.num_envs * self.world_size
+                self._col_count += 1
+            self._replay_ptr_t.fill_(self.buffer.ptr)
+            torch.cuda.synchronize()
+            g_pre = torch.cuda.CUDAGraph()
+            with torch.cuda.graph(g_pre), torch.no_grad():
+                self._run_collect_pre(raw_env)
+            g_pre.replay()
+            raw_env.step_sim()
+            import warp as wp
+
+            g_post = torch.cuda.CUDAGraph()
+            with torch.cuda.graph(g_post, stream=torch.cuda.Stream(), capture_error_mode="thread_local"), torch.no_grad():
+                ws = wp.stream_from_torch(torch.cuda.current_stream())
+                with wp.ScopedStream(ws, sync_enter=False, sync_exit=False):
+                    wp.capture_begin(stream=ws, external=True)
+                    try:
+                        self._run_collect_post(raw_env)
+                    finally:
+                        self._collect_post_wp_graph = wp.capture_end(stream=ws)
+            g_post.replay()
+            self._collect_pre_graph = g_pre
+            self._collect_post_graph = g_post
+            self.buffer.advance_graphed()
+            cmd.sampler.advance_clock_and_maybe_update()
+            raw_env.common_step_counter += 1
+            self.sim_steps += self.cfg.num_envs
+            self.transitions += self.cfg.num_envs
+            self.global_sim_steps += self.cfg.num_envs * self.world_size
+            self.global_transitions += self.cfg.num_envs * self.world_size
+            self._col_count += 1
+            return
+
+        self._replay_ptr_t.fill_(self.buffer.ptr)
+        self._collect_pre_graph.replay()
+        raw_env.step_sim()
+        self._collect_post_graph.replay()
+        self.buffer.advance_graphed()
+        cmd.sampler.advance_clock_and_maybe_update()
+        raw_env.common_step_counter += 1
+        self.sim_steps += self.cfg.num_envs
+        self.transitions += self.cfg.num_envs
+        self.global_sim_steps += self.cfg.num_envs * self.world_size
+        self.global_transitions += self.cfg.num_envs * self.world_size
+        self._col_count += 1
+
+    def _flush_graphed_collect_metrics(self) -> None:
+        if self._col_count <= 0:
+            return
+        n = float(self._col_count)
+        self.logger.accumulate(
+            {
+                "Train/reward": (self._col_r_sum / (n * self.mdp.max_step_reward)).detach(),
+                "Train/termination": (self._col_term_sum / n).detach(),
+            }
+        )
+        self._col_r_sum.zero_()
+        self._col_term_sum.zero_()
+        self._col_count = 0
+        raw_env = self.env.env
+        cmd = raw_env.command_manager.get_term("motion")
+        ep = cmd.drain_graph_episode_metrics()
+        if ep:
+            self.logger.accumulate(
+                {
+                    "Train/episode_length": ep["ep_len"],
+                    "Train/reward_fraction_actual_length": ep["ep_ret_norm"],
+                }
+            )
+
     def collect(self, steps: int, *, iteration: int) -> None:
         self._check_physics()
         if steps:
             self.cuda_cache.before_collection(iteration)
+        use_graph = self._can_use_collect_graph()
         with self.profiler.record("collection"):
-            for _ in range(steps):
-                self.collect_step()
+            if use_graph:
+                for _ in range(steps):
+                    self._collect_step_graphed()
+                self._flush_graphed_collect_metrics()
+            else:
+                for _ in range(steps):
+                    self.collect_step()
 
     def _prepare_reference(self, state):
         return nullcontext(None)

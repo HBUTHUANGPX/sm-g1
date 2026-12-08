@@ -67,3 +67,12 @@ class ResidualJointPositionAction(ActionTerm):
             rows = self._targets[ids].clone()
             rows[:, self._fixed_idx] = self._fixed_default_q
             self._targets[ids] = rows
+
+    def reset_masked(self, reset_mask: torch.Tensor):
+        m = reset_mask[:, None]
+        self._raw_actions.copy_(torch.where(m, 0.0, self._raw_actions))
+        reset_t = self._command.default_q + self._env.xi[:, self.layout.calibration]
+        if self._fixed:
+            reset_t = reset_t.clone()
+            reset_t[:, self._fixed_idx] = self._fixed_default_q
+        self._targets.copy_(torch.where(m, reset_t, self._targets))

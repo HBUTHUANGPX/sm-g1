@@ -226,9 +226,9 @@ class SuperMimicRLEnv(ManagerBasedRLEnv):
                 if self._compiled_reward_terms is None:
                     mdp = self.mdp
                     def _rew_terms(st_, ref_, act_, a_prev_, bodies_):
-                        _, t = mdp.reward(st_, ref_, act_, a_prev_, terms=True, body_state=bodies_)
+                        r_, t = mdp.reward(st_, ref_, act_, a_prev_, terms=True, body_state=bodies_)
                         return (
-                            t["track"], t["e_body_pos"], t["e_body_ori"],
+                            r_, t["track"], t["e_body_pos"], t["e_body_ori"],
                             t["e_body_linvel"], t["e_body_angvel"],
                             t["e_root_pos"], t["e_root_ori"],
                             t["action_rate"], t["joint_limit"],
@@ -236,10 +236,11 @@ class SuperMimicRLEnv(ManagerBasedRLEnv):
                     self._compiled_reward_terms = torch.compile(_rew_terms)
                 with torch.no_grad():
                     vals = self._compiled_reward_terms(st, ref, act, a_prev, bodies)
+                self._reward_total = vals[0]
                 self._reward_terms = dict(zip(
                     ("track", "e_body_pos", "e_body_ori", "e_body_linvel", "e_body_angvel",
                      "e_root_pos", "e_root_ori", "action_rate", "joint_limit"),
-                    vals,
+                    vals[1:],
                 ))
             else:
                 _, self._reward_terms = self.mdp.reward(
@@ -280,6 +281,113 @@ class SuperMimicRLEnv(ManagerBasedRLEnv):
             return super().step(action)
         finally:
             self._stepping = False
+
+    def init_graphed_step_buffers(self):
+        """Allocate static transition buffers for CUDA-graphed collection."""
+        if getattr(self, "_static_transition", None) is not None:
+            return self._static_transition
+        ref_id, ref_phase = self.reference_address()
+        scene_id = self.reference.sample(ref_id, ref_phase).scene_id
+        s0 = flatten_state(self.obs_state())
+        buf = {
+            "s": s0.clone(),
+            "s1": s0.clone(),
+            "a": self.action_manager.action.clone(),
+            "a_prev": self._previous_action.clone(),
+            "f": self.f.clone(),
+            "xi": self.xi.clone(),
+            "ep_step": self.episode_length_buf.clone(),
+            "ref_id": ref_id.clone(),
+            "ref_phase": ref_phase.clone(),
+            "scene_id": scene_id.clone(),
+            "r": torch.zeros(self.num_envs, device=self.device),
+            "term": torch.zeros(self.num_envs, device=self.device, dtype=torch.bool),
+            "done": torch.zeros(self.num_envs, device=self.device, dtype=torch.bool),
+        }
+        if self.recovery_enabled:
+            buf["recovery_role"] = self.recovery_role.clone()
+        self._static_transition = buf
+        return buf
+
+    @torch.no_grad()
+    def step_pre_sim(self, action: torch.Tensor, state=None) -> None:
+        """Graph-capturable pre-physics step: snapshot pre-state and process action."""
+        action = clip_action(action, self.action_limit)
+        self._previous_action.copy_(self.action_manager.action)
+        buf = self._static_transition
+        buf["s"].copy_(flatten_state(self.state() if state is None else state))
+        buf["a_prev"].copy_(self._previous_action)
+        buf["f"].copy_(self.f)
+        buf["xi"].copy_(self.xi)
+        buf["ep_step"].copy_(self.episode_length_buf)
+        ref_id, ref_phase = self.reference_address()
+        buf["ref_id"].copy_(ref_id)
+        buf["ref_phase"].copy_(ref_phase)
+        buf["scene_id"].copy_(self.reference.sample(ref_id, ref_phase).scene_id)
+        if self.recovery_enabled:
+            buf["recovery_role"].copy_(self.recovery_role)
+        self.action_manager.process_action(action)
+
+    def step_sim(self) -> None:
+        """Execute physics decimation substeps (uses Newton internal Warp CUDA Graph)."""
+        steps_per_call = self.cfg.decimation if self._physics_handles_decimation else 1
+        for _ in range(self.cfg.decimation // steps_per_call):
+            self._sim_step_counter += steps_per_call
+            self.action_manager.apply_action()
+            self.scene.write_data_to_sim()
+            self.sim.step(render=False)
+            self.scene.update(dt=self.physics_dt * steps_per_call)
+
+    @torch.no_grad()
+    def _reset_masked(self, reset_mask: torch.Tensor) -> None:
+        """Zero-sync masked reset across episode counter, actuators, calibration, actions, and command."""
+        self.episode_length_buf.copy_(torch.where(reset_mask, 0, self.episode_length_buf))
+        for actuator in self.scene["robot"].actuators.values():
+            if hasattr(actuator, "reset_masked"):
+                actuator.reset_masked(reset_mask)
+        self.randomization.resample_calibration_masked(reset_mask)
+        self.action_manager._action.copy_(torch.where(reset_mask[:, None], 0.0, self.action_manager._action))
+        for term in self.action_manager._terms.values():
+            if hasattr(term, "reset_masked"):
+                term.reset_masked(reset_mask)
+        self.command_manager.get_term("motion").resample_masked(reset_mask)
+
+    @torch.no_grad()
+    def step_post_sim(self) -> dict[str, torch.Tensor]:
+        """Graph-capturable post-physics step: term, reward, masked reset, command, obs."""
+        self._post_state = None
+        self._post_bodies = None
+        self._tracking_errors = None
+        self._reward_terms = None
+        self._next_ref_batch = None
+        self._obs_state = None
+        self.episode_length_buf.add_(1)
+        self.reset_buf.copy_(self.termination_manager.compute())
+        terminated = self.termination_manager.terminated
+        truncated = self.termination_manager.time_outs
+        terms = self.reward_terms()
+        reward = self._reward_total
+        self.reward_buf.copy_(reward)
+
+        buf = self._static_transition
+        buf["s1"].copy_(flatten_state(self.post_state()))
+        buf["a"].copy_(self.action_manager.action)
+        buf["r"].copy_(reward)
+        buf["term"].copy_(terminated)
+        buf["done"].copy_(terminated | truncated)
+
+        cmd = self.command_manager.get_term("motion")
+        cmd.record_step_graph_safe(reward, terminated, truncated, terms["track"])
+        self._reset_masked(self.reset_buf)
+        cmd._update_command()
+        self._obs_state = None
+        obs = self.observation_manager.compute()
+        for k, v in obs.items():
+            if k in self.obs_buf:
+                self.obs_buf[k].copy_(v)
+            else:
+                self.obs_buf[k] = v
+        return buf
 
     def _reset_idx(self, env_ids):
         if isinstance(env_ids, slice):

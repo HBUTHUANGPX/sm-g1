@@ -44,7 +44,11 @@ class RunningNorm(nn.Module):
         """Merge already-pooled fresh moments into the running statistics."""
         batch_mean = batch_mean.detach().to(device=self.mean.device, dtype=self.mean.dtype)
         batch_var = batch_var.detach().to(device=self.mean.device, dtype=self.mean.dtype)
-        n = torch.as_tensor(batch_count, device=self.mean.device, dtype=self.mean.dtype)
+        n = (
+            batch_count.to(device=self.mean.device, dtype=self.mean.dtype)
+            if torch.is_tensor(batch_count)
+            else self.mean.new_full((), float(batch_count))
+        )
         total = self.count + n
         delta = batch_mean - self.mean
         candidate_mean = self.mean + delta * (n / total)

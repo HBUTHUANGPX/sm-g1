@@ -136,6 +136,15 @@ class EpisodeRandomization:
         self._apply_material(env_ids)
         self._apply_torso_com(env_ids)
 
+    def resample_calibration_masked(self, reset_mask: torch.Tensor) -> None:
+        """Graph-safe masked joint calibration resampling without mutating physics."""
+        cal = self.xi[:, self.layout.calibration]
+        if self.eval_mode:
+            new_cal = torch.full_like(cal, self.ranges.evaluation.calibration)
+        else:
+            new_cal = torch.empty_like(cal).uniform_(-self.ranges.calibration_scale, self.ranges.calibration_scale)
+        cal.copy_(torch.where(reset_mask[:, None], new_cal, cal))
+
     def resample_calibration(self, env_ids: torch.Tensor | slice | None) -> None:
         """Sample joint calibration offsets for selected episodes without mutating physics."""
         env_ids = self._resolve_env_ids(env_ids)

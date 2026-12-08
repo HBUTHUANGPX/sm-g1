@@ -39,6 +39,19 @@ class GroupedDelayedPD(DelayedPDActuator):
             buffer.set_time_lag(lags, ids)
             buffer.reset(ids)
 
+    def reset_masked(self, env_mask):
+        import torch
+        lags = torch.randint(
+            self.cfg.min_delay,
+            self.cfg.max_delay + 1,
+            (self._num_envs, len(self._joint_names)),
+            dtype=torch.int,
+            device=self._device,
+        )
+        for buffer in self._delay_buffers:
+            buffer.set_time_lag_masked(lags, env_mask)
+            buffer.reset_masked(env_mask)
+
 
 def group_delayed_pd_actuators(cfg, *, group_name="delayed_pd_grouped"):
     """Batch compatible independent actuators without changing joint parameters or RNG order.

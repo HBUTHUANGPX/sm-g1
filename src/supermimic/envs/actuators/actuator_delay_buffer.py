@@ -35,8 +35,14 @@ class ActuatorDelayBuffer:
             time_lag = time_lag.to(self._time_lags)
         self._time_lags[slice(None) if batch_ids is None else batch_ids] = time_lag * self._delay_step_size
 
+    def set_time_lag_masked(self, time_lag: torch.Tensor, mask: torch.Tensor):
+        self._time_lags.copy_(torch.where(mask, time_lag.to(self._time_lags) * self._delay_step_size, self._time_lags))
+
     def reset(self, batch_ids: Sequence[int] | slice | None = None):
         self._lengths[slice(None) if batch_ids is None else batch_ids] = 0
+
+    def reset_masked(self, mask: torch.Tensor):
+        self._lengths.copy_(torch.where(mask, 0, self._lengths))
 
     def compute(self, data: torch.Tensor, *, read_indices: torch.Tensor | None = None) -> torch.Tensor:
         """Append and read, optionally reusing indices from a paired buffer.

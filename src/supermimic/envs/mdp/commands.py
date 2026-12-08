@@ -16,7 +16,7 @@ from isaaclab.utils.configclass import configclass
 
 from supermimic.data.sampling import MasterySampler
 from supermimic.envs.physics.collision_bounds import read_collision_bounds, terrain_clearance_lift
-from supermimic.math.rotations import axis_angle_to_mat, mat_to_quat, quat_to_mat, so3_exp, yaw_mat
+from supermimic.math.rotations import axis_angle_to_mat, mat_to_quat, quat_to_mat, rotate_vec, so3_exp, yaw_mat
 from supermimic.tasks.tracking.configuration import DEFAULT_MDP_CFG, ResetNoiseCfg
 from supermimic.tasks.tracking.recovery import RecoveryPlacement
 
@@ -54,6 +54,13 @@ class SuperMimicMotionCommand(CommandTerm):
         if tuple(joint_names) != tuple(self.mdp.kin.joint_names):
             raise RuntimeError(f"Robot joint mapping differs from the canonical joint order: {tuple(joint_names)!r}.")
         self.joint_ids = torch.tensor(joint_ids, dtype=torch.int32, device=self.device)
+        inv = [0] * len(joint_ids)
+        for canon_i, sim_i in enumerate(joint_ids):
+            inv[int(sim_i)] = canon_i
+        self._inv_joint_ids = torch.tensor(inv, dtype=torch.long, device=self.device)
+        self._graph_ep_len_sum = torch.zeros((), device=self.device)
+        self._graph_ep_ret_norm_sum = torch.zeros((), device=self.device)
+        self._graph_ep_done_count = torch.zeros((), device=self.device)
         self.default_q = self.robot.data.default_joint_pos.torch[0, self.joint_ids].clone()
         for name, value in self.mdp.kin.spec.fixed_joint_positions:
             actual = self.default_q[self.mdp.kin.joint_names.index(name)]
@@ -417,6 +424,149 @@ class SuperMimicMotionCommand(CommandTerm):
         return self.time_steps.float().mean()
 
     @torch.no_grad()
+    @torch.no_grad()
+    def resample_masked(self, reset_mask: torch.Tensor) -> None:
+        """Graph-safe masked reset for all environments (zero nonzero(), zero host sync)."""
+        import warp as wp
+
+        frames, bins = self.sampler.sample_frames_graph_safe(self.num_envs)
+        plan_ids, offsets = self.static_reference.locate(frames)
+        reference = self.static_reference.sample(plan_ids, offsets).now
+        p, rotation, velocity, angular_velocity, joint_pos, joint_vel = reference.state
+
+        if p.is_cuda and self.reset_noise:
+            fn = getattr(self, "_compiled_reset_pose", None)
+            if fn is None:
+                # Reuse the same compiled pose generator as _write_reset_state
+                rnc = self.cfg.reset_noise_cfg
+                rec_enabled = bool(self.recovery_enabled)
+                rec_prob = float(self.mdp.mdp_cfg.recovery.reset_probability) if rec_enabled else 0.0
+                pitch_axis = self._recovery_pitch_axis
+                roll_axis = self._recovery_roll_axis
+                q_lo = self.mdp.kin.q_lo
+                q_hi = self.mdp.kin.q_hi
+                pos_s = torch.tensor([rnc.pos_xy, rnc.pos_xy, rnc.pos_z], device=self.device)
+                rot_s = torch.tensor([rnc.rot[0], rnc.rot[1], rnc.rot[2]], device=self.device)
+                vel_s = torch.tensor([rnc.vel_xy, rnc.vel_xy, rnc.vel_z], device=self.device)
+                ang_s = torch.tensor([rnc.ang_vel[0], rnc.ang_vel[1], rnc.ang_vel[2]], device=self.device)
+                jnt_s = float(rnc.joint)
+
+                def _reset_pose_impl(ref_p, ref_R, ref_v, ref_w, ref_q, ref_qd):
+                    c = ref_p.shape[0]
+                    u = torch.empty((c, 12), device=ref_p.device, dtype=ref_p.dtype).uniform_(-1.0, 1.0)
+                    p_ = ref_p + u[:, 0:3] * pos_s
+                    rot_ = so3_exp(u[:, 3:6] * rot_s) @ ref_R
+                    v_ = ref_v + u[:, 6:9] * vel_s
+                    w_ = ref_w + u[:, 9:12] * ang_s
+                    q_ = ref_q + torch.empty_like(ref_q).uniform_(-jnt_s, jnt_s)
+                    qd_ = ref_qd
+                    if rec_enabled:
+                        role_ = torch.rand(c, device=ref_p.device) < rec_prob
+                        rp = torch.empty((c, 2), device=ref_p.device, dtype=ref_p.dtype).uniform_(-torch.pi, torch.pi)
+                        rec_R = yaw_mat(ref_R) @ axis_angle_to_mat(pitch_axis, rp[:, 1]) @ axis_angle_to_mat(roll_axis, rp[:, 0])
+                        rec_q = ref_q + torch.empty_like(ref_q).uniform_(-0.2, 0.2)
+                        p_ = torch.where(role_[:, None], ref_p, p_)
+                        rot_ = torch.where(role_[:, None, None], rec_R, rot_)
+                        q_ = torch.where(role_[:, None], rec_q, q_)
+                        v_ = torch.where(role_[:, None], 0.0, v_)
+                        w_ = torch.where(role_[:, None], 0.0, w_)
+                        qd_ = torch.where(role_[:, None], 0.0, qd_)
+                    else:
+                        role_ = torch.zeros(c, device=ref_p.device, dtype=torch.bool)
+                    q_ = torch.clamp(q_, q_lo, q_hi)
+                    return p_, rot_, v_, w_, q_, qd_, role_
+
+                fn = torch.compile(_reset_pose_impl, dynamic=True)
+                self._compiled_reset_pose = fn
+            p, rotation, velocity, angular_velocity, joint_pos, joint_vel, role = fn(
+                p, rotation, velocity, angular_velocity, joint_pos, joint_vel
+            )
+        else:
+            role = torch.zeros(self.num_envs, device=self.device, dtype=torch.bool)
+            joint_pos = torch.clamp(joint_pos, self.mdp.kin.q_lo, self.mdp.kin.q_hi)
+
+        if self.fixed_indices:
+            joint_pos = joint_pos.clone()
+            joint_vel = joint_vel.clone()
+            joint_pos[:, self._fixed_idx] = self._fixed_default_q
+            joint_vel[:, self._fixed_idx] = 0.0
+            cal = self.xi[:, self.layout.calibration]
+            cal[:, self._fixed_idx] = 0.0
+
+        origins = self._env.scene.env_origins
+        if self.recovery_enabled and self.reset_noise:
+            candidate = (
+                self._recovery_placement.place(p + origins, rotation, joint_pos, floor_z=origins[:, 2]) - origins
+            )
+            p = torch.where(role[:, None], candidate, p)
+
+        if not self.eval_mode:
+            p = p.clone()
+            p[:, 2] += (~role) * self.cfg.reset_height_offset
+
+        quaternion_wxyz = mat_to_quat(rotation)
+        root_pose = torch.cat((p + origins, quaternion_wxyz[:, 1:4], quaternion_wxyz[:, 0:1]), dim=-1)
+        root_com_b = getattr(self, "_root_com_pos_b", None)
+        if root_com_b is None:
+            root_com_b = self.robot.data.body_com_pos_b.torch[:, 0].detach().clone()
+            self._root_com_pos_b = root_com_b
+        v_com = velocity + torch.linalg.cross(angular_velocity, rotate_vec(rotation, root_com_b), dim=-1)
+        root_com_vel = torch.cat((v_com, angular_velocity), dim=-1)
+        inv = self._inv_joint_ids
+        joint_pos_sim = joint_pos[:, inv].contiguous()
+        joint_vel_sim = joint_vel[:, inv].contiguous()
+        target_sim = (self.default_q + self.xi[:, self.layout.calibration])[:, inv].contiguous()
+
+        mask_wp = wp.from_torch(reset_mask, dtype=wp.bool)
+        self.robot.write_root_link_pose_to_sim_mask(root_pose=root_pose, env_mask=mask_wp)
+        self.robot.write_root_com_velocity_to_sim_mask(root_velocity=root_com_vel, env_mask=mask_wp)
+        self.robot.write_joint_state_to_sim_mask(position=joint_pos_sim, velocity=joint_vel_sim, env_mask=mask_wp)
+        self.robot.set_joint_position_target_mask(target=target_sim, env_mask=mask_wp)
+
+        self.recovery_role.copy_(torch.where(reset_mask, role, self.recovery_role))
+        self.time_steps.copy_(torch.where(reset_mask, frames, self.time_steps))
+        self.start_bin.copy_(torch.where(reset_mask, bins, self.start_bin))
+        self.ep_ret.copy_(torch.where(reset_mask, 0.0, self.ep_ret))
+        self.sampler.reset_masked(reset_mask, frames)
+        self.metrics["sample_bin"].copy_(torch.where(reset_mask, bins.float(), self.metrics["sample_bin"]))
+
+    @torch.no_grad()
+    def record_step_graph_safe(
+        self,
+        reward: torch.Tensor,
+        terminated: torch.Tensor,
+        truncated: torch.Tensor,
+        tracking_reward: torch.Tensor,
+    ) -> None:
+        lengths = self._env.episode_length_buf.float()
+        self.ep_ret.add_(reward)
+        done = terminated | truncated
+        done_f = done.float()
+        max_step_reward = self.mdp.max_step_reward
+        self._graph_ep_len_sum.add_((lengths * done_f).sum())
+        safe_len = lengths.clamp_min(1.0)
+        self._graph_ep_ret_norm_sum.add_(((self.ep_ret / (safe_len * max_step_reward)) * done_f).sum())
+        self._graph_ep_done_count.add_(done_f.sum())
+        self.sampler.record_step_no_update(
+            self.time_steps,
+            (tracking_reward / max_step_reward).clamp(0.0, 1.0),
+            terminated,
+            truncated,
+        )
+
+    def drain_graph_episode_metrics(self) -> dict[str, torch.Tensor]:
+        count = self._graph_ep_done_count.item()
+        if count <= 0:
+            return {}
+        out = {
+            "ep_len": (self._graph_ep_len_sum / count).detach(),
+            "ep_ret_norm": (self._graph_ep_ret_norm_sum / count).detach(),
+        }
+        self._graph_ep_len_sum.zero_()
+        self._graph_ep_ret_norm_sum.zero_()
+        self._graph_ep_done_count.zero_()
+        return out
+
     def record_step(
         self,
         reward: torch.Tensor,
@@ -486,13 +636,23 @@ def canonical_state(env) -> tuple[torch.Tensor, ...]:
     command = env.command_manager.get_term("motion")
     robot = command.robot
     pose = robot.data.root_link_pose_w.torch.clone()
-    velocity = robot.data.root_link_vel_w.torch.clone()
     position = pose[:, :3] - env.scene.env_origins
     quaternion_xyzw = pose[:, 3:7]
     rotation = quat_to_mat(torch.cat((quaternion_xyzw[:, 3:4], quaternion_xyzw[:, :3]), dim=-1))
+    if getattr(env.cfg, "backend", None) == "newton" and hasattr(robot.data, "root_com_vel_w"):
+        root_com_b = getattr(command, "_root_com_pos_b", None)
+        if root_com_b is None:
+            root_com_b = robot.data.body_com_pos_b.torch[:, 0].detach().clone()
+            command._root_com_pos_b = root_com_b
+        com_vel = robot.data.root_com_vel_w.torch
+        w = com_vel[:, 3:6].clone()
+        v = com_vel[:, :3] - torch.linalg.cross(w, rotate_vec(rotation, root_com_b), dim=-1)
+    else:
+        velocity = robot.data.root_link_vel_w.torch.clone()
+        v, w = velocity[:, :3], velocity[:, 3:6]
     joint_pos = robot.data.joint_pos.torch[:, command.joint_ids].clone()
     joint_vel = robot.data.joint_vel.torch[:, command.joint_ids].clone()
-    return position, rotation, velocity[:, :3], velocity[:, 3:6], joint_pos, joint_vel
+    return position, rotation, v, w, joint_pos, joint_vel
 
 
 __all__ = ["SuperMimicMotionCommand", "SuperMimicMotionCommandCfg", "canonical_state"]
