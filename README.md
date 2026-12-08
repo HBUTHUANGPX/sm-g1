@@ -55,3 +55,7 @@ python .github/check_index_checkout.py
 [Architecture](docs/architecture.md), [repository layout](docs/repository-layout.md), [learning ownership](docs/learning-architecture.md) describe the current tree. Native tests live in `tests/gpu` and require the pinned runtime and explicit private resource variables. CPU CI does not establish native behavior or policy quality.
 
 The installed package separates generic geometry (math/), tracking mathematics (tasks/tracking/), robot presets and native environment packages. Thin CLI commands invoke shared runtime workflows; profile and release keep their command names with implementations in cli/dev/. See [architecture](docs/architecture.md) for ownership and [the archive](docs/archive/README.md) for revision-specific acceptance.
+
+## Benchmarks
+
+- [LAFAN1 G1 5000-Iteration Benchmark (sm-g1 vs. BlinkMimic vs. NablaMimic)](docs/benchmarks/lafan1-g1-5000-comparison.md)
