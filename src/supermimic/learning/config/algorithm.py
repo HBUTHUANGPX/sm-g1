@@ -21,6 +21,7 @@ class OptimCfg:
     lr_decay_ret: float = 0.0
     lr_decay_len: int = 300
     lr_decay_by: int = 0
+    cot_clip: float = 0.0
 
 
 @dataclass(frozen=True)

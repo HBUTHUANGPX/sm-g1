@@ -935,6 +935,9 @@ class SuperMimicAlgorithm:
                     else policy_forward(obs_history, goal, self._actor_context(context))
                 )
             action = clip_action(raw_action, self.policy.action_limit)
+            cot_clip = float(getattr(self.cfg.optim, "cot_clip", 0.0))
+            if cot_clip > 0.0:
+                action = rollout_math.clip_rows_to_median(action, cot_clip)
             trajectory.record_action_bounds(raw_action, self.policy.action_limit)
             state = self._advance_imagination(
                 model_step, state, action, action_prev, start.normalized_xi, context, step, next_reference

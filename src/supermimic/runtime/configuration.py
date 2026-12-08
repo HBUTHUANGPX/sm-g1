@@ -372,6 +372,7 @@ def resolve_run(args, locations, checkpoint=None, *, weights_checkpoint=None):
                 pi_lr_mult=2.0,
                 lr_decay_ret=0.70,
                 lr_decay_by=1400,
+                cot_clip=3.0,
             ),
         )
         if small:
@@ -417,6 +418,8 @@ def resolve_run(args, locations, checkpoint=None, *, weights_checkpoint=None):
             extra_learning.setdefault("optim", {})["lr_decay_len"] = int(args.lr_decay_len)
         if getattr(args, "lr_decay_by", None) is not None:
             extra_learning.setdefault("optim", {})["lr_decay_by"] = int(args.lr_decay_by)
+        if getattr(args, "cot_clip", None) is not None:
+            extra_learning.setdefault("optim", {})["cot_clip"] = float(args.cot_clip)
         if getattr(args, "cuda_graph", None) is not None:
             extra_learning.setdefault("algorithm", {})["cuda_graph"] = bool(args.cuda_graph)
         update_learning(runner, args.learning)

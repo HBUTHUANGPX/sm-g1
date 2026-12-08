@@ -184,3 +184,5 @@ def validate_learning(cfg):
         raise ValueError("lr_decay_ret must be non-negative")
     if o.lr_decay_len <= 0 or o.lr_decay_by < 0:
         raise ValueError("Invalid lr_decay schedule")
+    if not math.isfinite(o.cot_clip) or o.cot_clip < 0:
+        raise ValueError("cot_clip must be non-negative")

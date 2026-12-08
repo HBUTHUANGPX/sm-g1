@@ -322,3 +322,27 @@ class GraphedStep:
             torch.cuda.synchronize()
         self.graph.replay()
         return _clone_nested(self.static_out)
+
+
+class _ClipRowsToMedian(torch.autograd.Function):
+    """Identity forward; backward clips each row cotangent L2 norm to kappa * batch median."""
+
+    @staticmethod
+    def forward(ctx, x: torch.Tensor, kappa: float) -> torch.Tensor:
+        ctx.kappa = float(kappa)
+        return x
+
+    @staticmethod
+    def backward(ctx, g: torch.Tensor):
+        g_clean = torch.where(torch.isfinite(g), g, 0.0)
+        nrm = g_clean.float().pow(2).sum(dim=-1).sqrt()
+        med = nrm.median()
+        thr = ctx.kappa * med
+        scale = torch.clamp(thr / (nrm + 1e-30), max=1.0).to(g.dtype)
+        return g_clean * scale.unsqueeze(-1), None
+
+
+def clip_rows_to_median(x: torch.Tensor, kappa: float) -> torch.Tensor:
+    if kappa <= 0.0:
+        return x
+    return _ClipRowsToMedian.apply(x, kappa)

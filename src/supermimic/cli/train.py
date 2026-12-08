@@ -30,6 +30,7 @@ def parse_arguments(argv=None):
     p.add_argument("--lr-decay-ret", type=float, default=None)
     p.add_argument("--lr-decay-len", type=int, default=None)
     p.add_argument("--lr-decay-by", type=int, default=None)
+    p.add_argument("--cot-clip", type=float, default=None)
     p.add_argument("--cuda-graph", action=argparse.BooleanOptionalAction, default=None)
     p.add_argument("--kinematics-execution", choices=("reference", "batched", "bounded", "lean"), default="reference")
     p.add_argument("--training-execution", choices=("grouped",), default="grouped")

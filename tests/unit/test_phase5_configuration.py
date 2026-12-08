@@ -355,6 +355,7 @@ def test_fresh_default_wire_schema_matches_historical_cli(tmp_path):
             "pi_lr_mult": 2.0,
             "lr_decay_ret": 0.7,
             "lr_decay_by": 1400,
+            "cot_clip": 3.0,
         },
     }
 

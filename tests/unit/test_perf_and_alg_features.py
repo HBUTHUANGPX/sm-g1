@@ -174,3 +174,18 @@ def test_replay_buffer_add_graphed_matches_add():
     assert rb1.ptr == rb2.ptr and rb1.size == rb2.size
     for name in rb1._fields:
         assert torch.equal(rb1.data[name], rb2.data[name]), f"mismatch in field {name}"
+
+
+def test_clip_rows_to_median_clips_outlier_rows_only():
+    from supermimic.learning.algorithms.rollout import clip_rows_to_median
+
+    x = torch.zeros(5, 3, requires_grad=True)
+    y = clip_rows_to_median(x, kappa=3.0)
+    # Row norms: [1, 1, 1, 1, 100] -> median = 1.0 -> threshold = 3.0
+    grad_out = torch.tensor(
+        [[1.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0], [100.0, 0.0, 0.0]]
+    )
+    y.backward(grad_out)
+    row_norms = x.grad.norm(dim=-1)
+    torch.testing.assert_close(row_norms[:4], torch.ones(4))
+    torch.testing.assert_close(row_norms[4], torch.tensor(3.0))
