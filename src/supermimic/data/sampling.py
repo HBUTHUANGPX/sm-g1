@@ -219,35 +219,8 @@ class MasterySampler:
         active_mask: torch.Tensor | None = None,
     ) -> None:
         """Record one real transition per env; frames are BEFORE that step."""
-        bins = self.motion.frame_bin[frames]
-        starts = self.motion.bin_start[bins]
-        ends = self.motion.clip_end[self.motion.clip_id[frames]]
-        valid = self._active & (frames < ends)
-        if active_mask is not None:
-            valid = valid & active_mask
-        consecutive = valid & (frames == self._expected_frame)
-        continuing = consecutive & (bins == self._bin)
-        steps = torch.where(continuing, self._steps, 0) + 1
-        quality_sum = torch.where(continuing, self._quality_sum, 0.0) + quality.clamp(0.0, 1.0)
-        full_entry = torch.where(continuing, self._full_entry, consecutive & (frames == starts))
-        failure = valid & terminated
-        complete = consecutive & full_entry & (steps == self.bin_frames) & (frames == starts + self.bin_frames - 1) & ~terminated
-        self.pending_sums.index_add_(0, bins, torch.where(complete, quality_sum / self.bin_frames, 0.0).double())
-        self.pending_counts.index_add_(0, bins, (complete | failure).long())
-        self.pending_failures.index_add_(0, bins, failure.long())
-        self._expected_frame.copy_(frames + 1)
-        self._bin.copy_(bins)
-        self._steps.copy_(steps)
-        self._quality_sum.copy_(quality_sum)
-        self._full_entry.copy_(full_entry)
-        self._active.copy_(valid & ~terminated & ~truncated & (frames + 1 < ends))
-
-        old_interval = self.global_transitions // self.update_interval
-        transitions = self.num_envs * self.world_size
-        self.global_transitions += transitions
-        self._transitions_tensor.add_(transitions)
-        if self.global_transitions // self.update_interval > old_interval:
-            self._update()
+        self.record_step_no_update(frames, quality, terminated, truncated, active_mask=active_mask)
+        self.advance_clock_and_maybe_update()
 
     def _pending(self, aggregate: bool) -> torch.Tensor:
         packed = torch.stack((self.pending_sums, self.pending_counts.double(), self.pending_failures.double()))

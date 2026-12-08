@@ -246,9 +246,19 @@ class MuonAdam:
 
     def load_state_dict(self, sd: dict):
         lrs = [g["lr"] for g in self.param_groups]
+        adam_fused = bool(self.adam.param_groups and self.adam.param_groups[0].get("fused", False))
         if self.muon is not None and sd.get("muon") is not None:
             self.muon.load_state_dict(sd["muon"])
         self.adam.load_state_dict(sd["adam"])
+        for g in self.adam.param_groups:
+            if adam_fused and g["params"] and all(p.is_cuda and p.is_floating_point() for p in g["params"]):
+                g["fused"] = True
+                for param in g["params"]:
+                    st = self.adam.state.get(param)
+                    if st and torch.is_tensor(st.get("step")):
+                        st["step"] = st["step"].to(device=param.device)
+            if self.capturable:
+                g["capturable"] = True
         if self.capturable:
             for g, lr0 in zip(self.param_groups, lrs):
                 if torch.is_tensor(lr0) and g["lr"] is not lr0:

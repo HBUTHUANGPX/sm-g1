@@ -1,5 +1,6 @@
 """Shared batching of independent delayed-PD joints."""
 
+import torch
 from isaaclab.actuators import IdealPDActuator
 
 from supermimic.envs.actuators.delayed_pd import DelayedPDActuator
@@ -40,7 +41,6 @@ class GroupedDelayedPD(DelayedPDActuator):
             buffer.reset(ids)
 
     def reset_masked(self, env_mask):
-        import torch
         lags = torch.randint(
             self.cfg.min_delay,
             self.cfg.max_delay + 1,

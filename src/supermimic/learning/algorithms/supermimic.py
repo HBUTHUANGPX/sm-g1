@@ -220,6 +220,11 @@ class SuperMimicAlgorithm:
                 if getattr(self, "policy_ema", None) is not None
                 else {}
             ),
+            **(
+                {"pi_lr_decay_start": self._pi_lr_decay_start}
+                if getattr(self, "_pi_lr_decay_start", None) is not None
+                else {}
+            ),
         }
 
     def _checkpoint_modules(self):
@@ -249,16 +254,34 @@ class SuperMimicAlgorithm:
         for name, module in self._checkpoint_modules().items():
             module.load_state_dict(snapshot[name])
         if weights_only:
+            if getattr(self, "policy_ema", None) is not None:
+                if "policy_ema" in snapshot:
+                    self.policy_ema.load_state_dict(snapshot["policy_ema"])
+                    self._policy_ema_steps = int(snapshot.get("policy_ema_steps", 1))
+                else:
+                    self.policy_ema.load_state_dict(self.policy.state_dict())
+                    self._policy_ema_steps = 0
             return
+        saved_lrs = {
+            opt: [g["lr"] for g in opt.param_groups]
+            for opt in (self.opt_policy, self.opt_wm, self.opt_critic)
+            if isinstance(opt, torch.optim.Adam)
+        }
         self.opt_policy.load_state_dict(snapshot["opt_policy"])
         self.opt_wm.load_state_dict(snapshot["opt_wm"])
         self.opt_critic.load_state_dict(snapshot["opt_critic"])
+        use_cap = bool(getattr(self, "_use_cuda_graph", False))
         if self.device.type == "cuda":
             for optimizer in (self.opt_policy, self.opt_wm, self.opt_critic):
                 if isinstance(optimizer, torch.optim.Adam):
-                    for group in optimizer.param_groups:
+                    for group, lr0 in zip(optimizer.param_groups, saved_lrs[optimizer]):
                         if group["params"] and all(p.is_cuda and p.is_floating_point() for p in group["params"]):
                             group["fused"] = True
+                            if use_cap:
+                                group["capturable"] = True
+                                if torch.is_tensor(lr0) and group["lr"] is not lr0:
+                                    lr0.fill_(float(group["lr"]))
+                                    group["lr"] = lr0
                             for param in group["params"]:
                                 state = optimizer.state.get(param)
                                 if state and torch.is_tensor(state.get("step")):
@@ -276,6 +299,8 @@ class SuperMimicAlgorithm:
             else:
                 self.policy_ema.load_state_dict(self.policy.state_dict())
                 self._policy_ema_steps = 1
+        if "pi_lr_decay_start" in snapshot:
+            self._pi_lr_decay_start = int(snapshot["pi_lr_decay_start"])
 
     def training_metrics(self, iteration: int, wm_only_iters: int) -> dict[str, float]:
         return {

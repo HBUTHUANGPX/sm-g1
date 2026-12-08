@@ -189,6 +189,52 @@ class SuperMimicMotionCommand(CommandTerm):
             self._reference_ids[env_ids] = plan_ids
             self._reference_phases[env_ids] = offsets
 
+    def _get_compiled_reset_pose(self):
+        fn = getattr(self, "_compiled_reset_pose", None)
+        if fn is not None:
+            return fn
+        rnc = self.cfg.reset_noise_cfg
+        rec_enabled = bool(self.recovery_enabled)
+        rec_prob = float(self.mdp.mdp_cfg.recovery.reset_probability) if rec_enabled else 0.0
+        pitch_axis = self._recovery_pitch_axis
+        roll_axis = self._recovery_roll_axis
+        q_lo = self.mdp.kin.q_lo
+        q_hi = self.mdp.kin.q_hi
+        pos_s = torch.tensor([rnc.pos_xy, rnc.pos_xy, rnc.pos_z], device=self.device)
+        rot_s = torch.tensor([rnc.rot[0], rnc.rot[1], rnc.rot[2]], device=self.device)
+        vel_s = torch.tensor([rnc.vel_xy, rnc.vel_xy, rnc.vel_z], device=self.device)
+        ang_s = torch.tensor([rnc.ang_vel[0], rnc.ang_vel[1], rnc.ang_vel[2]], device=self.device)
+        jnt_s = float(rnc.joint)
+
+        def _reset_pose_impl(ref_p, ref_R, ref_v, ref_w, ref_q, ref_qd):
+            c = ref_p.shape[0]
+            u = torch.empty((c, 12), device=ref_p.device, dtype=ref_p.dtype).uniform_(-1.0, 1.0)
+            p_ = ref_p + u[:, 0:3] * pos_s
+            rot_ = so3_exp(u[:, 3:6] * rot_s) @ ref_R
+            v_ = ref_v + u[:, 6:9] * vel_s
+            w_ = ref_w + u[:, 9:12] * ang_s
+            q_ = ref_q + torch.empty_like(ref_q).uniform_(-jnt_s, jnt_s)
+            qd_ = ref_qd
+            if rec_enabled:
+                role_ = torch.rand(c, device=ref_p.device) < rec_prob
+                rp = torch.empty((c, 2), device=ref_p.device, dtype=ref_p.dtype).uniform_(-torch.pi, torch.pi)
+                rec_R = yaw_mat(ref_R) @ axis_angle_to_mat(pitch_axis, rp[:, 1]) @ axis_angle_to_mat(roll_axis, rp[:, 0])
+                rec_q = ref_q + torch.empty_like(ref_q).uniform_(-0.2, 0.2)
+                p_ = torch.where(role_[:, None], ref_p, p_)
+                rot_ = torch.where(role_[:, None, None], rec_R, rot_)
+                q_ = torch.where(role_[:, None], rec_q, q_)
+                v_ = torch.where(role_[:, None], 0.0, v_)
+                w_ = torch.where(role_[:, None], 0.0, w_)
+                qd_ = torch.where(role_[:, None], 0.0, qd_)
+            else:
+                role_ = torch.zeros(c, device=ref_p.device, dtype=torch.bool)
+            q_ = torch.clamp(q_, q_lo, q_hi)
+            return p_, rot_, v_, w_, q_, qd_, role_
+
+        fn = torch.compile(_reset_pose_impl, dynamic=True)
+        self._compiled_reset_pose = fn
+        return fn
+
     def _write_reset_state(self, frames: torch.Tensor, env_ids: torch.Tensor, *, reference=None) -> None:
 
         if reference is None:
@@ -199,48 +245,7 @@ class SuperMimicMotionCommand(CommandTerm):
         device = p.device
 
         if p.is_cuda and self.reset_noise:
-            fn = getattr(self, "_compiled_reset_pose", None)
-            if fn is None:
-                rnc = self.cfg.reset_noise_cfg
-                rec_enabled = bool(self.recovery_enabled)
-                rec_prob = float(self.mdp.mdp_cfg.recovery.reset_probability) if rec_enabled else 0.0
-                pitch_axis = self._recovery_pitch_axis
-                roll_axis = self._recovery_roll_axis
-                q_lo = self.mdp.kin.q_lo
-                q_hi = self.mdp.kin.q_hi
-                pos_s = torch.tensor([rnc.pos_xy, rnc.pos_xy, rnc.pos_z], device=device)
-                rot_s = torch.tensor([rnc.rot[0], rnc.rot[1], rnc.rot[2]], device=device)
-                vel_s = torch.tensor([rnc.vel_xy, rnc.vel_xy, rnc.vel_z], device=device)
-                ang_s = torch.tensor([rnc.ang_vel[0], rnc.ang_vel[1], rnc.ang_vel[2]], device=device)
-                jnt_s = float(rnc.joint)
-
-                def _reset_pose_impl(ref_p, ref_R, ref_v, ref_w, ref_q, ref_qd):
-                    c = ref_p.shape[0]
-                    u = torch.empty((c, 12), device=ref_p.device, dtype=ref_p.dtype).uniform_(-1.0, 1.0)
-                    p_ = ref_p + u[:, 0:3] * pos_s
-                    rot_ = so3_exp(u[:, 3:6] * rot_s) @ ref_R
-                    v_ = ref_v + u[:, 6:9] * vel_s
-                    w_ = ref_w + u[:, 9:12] * ang_s
-                    q_ = ref_q + torch.empty_like(ref_q).uniform_(-jnt_s, jnt_s)
-                    qd_ = ref_qd
-                    if rec_enabled:
-                        role_ = torch.rand(c, device=ref_p.device) < rec_prob
-                        rp = torch.empty((c, 2), device=ref_p.device, dtype=ref_p.dtype).uniform_(-torch.pi, torch.pi)
-                        rec_R = yaw_mat(ref_R) @ axis_angle_to_mat(pitch_axis, rp[:, 1]) @ axis_angle_to_mat(roll_axis, rp[:, 0])
-                        rec_q = ref_q + torch.empty_like(ref_q).uniform_(-0.2, 0.2)
-                        p_ = torch.where(role_[:, None], ref_p, p_)
-                        rot_ = torch.where(role_[:, None, None], rec_R, rot_)
-                        q_ = torch.where(role_[:, None], rec_q, q_)
-                        v_ = torch.where(role_[:, None], 0.0, v_)
-                        w_ = torch.where(role_[:, None], 0.0, w_)
-                        qd_ = torch.where(role_[:, None], 0.0, qd_)
-                    else:
-                        role_ = torch.zeros(c, device=ref_p.device, dtype=torch.bool)
-                    q_ = torch.clamp(q_, q_lo, q_hi)
-                    return p_, rot_, v_, w_, q_, qd_, role_
-
-                fn = torch.compile(_reset_pose_impl, dynamic=True)
-                self._compiled_reset_pose = fn
+            fn = self._get_compiled_reset_pose()
             with torch.no_grad():
                 p, rotation, velocity, angular_velocity, joint_pos, joint_vel, role = fn(
                     p, rotation, velocity, angular_velocity, joint_pos, joint_vel
@@ -435,49 +440,7 @@ class SuperMimicMotionCommand(CommandTerm):
         p, rotation, velocity, angular_velocity, joint_pos, joint_vel = reference.state
 
         if p.is_cuda and self.reset_noise:
-            fn = getattr(self, "_compiled_reset_pose", None)
-            if fn is None:
-                # Reuse the same compiled pose generator as _write_reset_state
-                rnc = self.cfg.reset_noise_cfg
-                rec_enabled = bool(self.recovery_enabled)
-                rec_prob = float(self.mdp.mdp_cfg.recovery.reset_probability) if rec_enabled else 0.0
-                pitch_axis = self._recovery_pitch_axis
-                roll_axis = self._recovery_roll_axis
-                q_lo = self.mdp.kin.q_lo
-                q_hi = self.mdp.kin.q_hi
-                pos_s = torch.tensor([rnc.pos_xy, rnc.pos_xy, rnc.pos_z], device=self.device)
-                rot_s = torch.tensor([rnc.rot[0], rnc.rot[1], rnc.rot[2]], device=self.device)
-                vel_s = torch.tensor([rnc.vel_xy, rnc.vel_xy, rnc.vel_z], device=self.device)
-                ang_s = torch.tensor([rnc.ang_vel[0], rnc.ang_vel[1], rnc.ang_vel[2]], device=self.device)
-                jnt_s = float(rnc.joint)
-
-                def _reset_pose_impl(ref_p, ref_R, ref_v, ref_w, ref_q, ref_qd):
-                    c = ref_p.shape[0]
-                    u = torch.empty((c, 12), device=ref_p.device, dtype=ref_p.dtype).uniform_(-1.0, 1.0)
-                    p_ = ref_p + u[:, 0:3] * pos_s
-                    rot_ = so3_exp(u[:, 3:6] * rot_s) @ ref_R
-                    v_ = ref_v + u[:, 6:9] * vel_s
-                    w_ = ref_w + u[:, 9:12] * ang_s
-                    q_ = ref_q + torch.empty_like(ref_q).uniform_(-jnt_s, jnt_s)
-                    qd_ = ref_qd
-                    if rec_enabled:
-                        role_ = torch.rand(c, device=ref_p.device) < rec_prob
-                        rp = torch.empty((c, 2), device=ref_p.device, dtype=ref_p.dtype).uniform_(-torch.pi, torch.pi)
-                        rec_R = yaw_mat(ref_R) @ axis_angle_to_mat(pitch_axis, rp[:, 1]) @ axis_angle_to_mat(roll_axis, rp[:, 0])
-                        rec_q = ref_q + torch.empty_like(ref_q).uniform_(-0.2, 0.2)
-                        p_ = torch.where(role_[:, None], ref_p, p_)
-                        rot_ = torch.where(role_[:, None, None], rec_R, rot_)
-                        q_ = torch.where(role_[:, None], rec_q, q_)
-                        v_ = torch.where(role_[:, None], 0.0, v_)
-                        w_ = torch.where(role_[:, None], 0.0, w_)
-                        qd_ = torch.where(role_[:, None], 0.0, qd_)
-                    else:
-                        role_ = torch.zeros(c, device=ref_p.device, dtype=torch.bool)
-                    q_ = torch.clamp(q_, q_lo, q_hi)
-                    return p_, rot_, v_, w_, q_, qd_, role_
-
-                fn = torch.compile(_reset_pose_impl, dynamic=True)
-                self._compiled_reset_pose = fn
+            fn = self._get_compiled_reset_pose()
             p, rotation, velocity, angular_velocity, joint_pos, joint_vel, role = fn(
                 p, rotation, velocity, angular_velocity, joint_pos, joint_vel
             )

@@ -327,6 +327,8 @@ def resolve_run(args, locations, checkpoint=None, *, weights_checkpoint=None):
             update_learning(runner, {"algorithm": {"actor_recompute": args.actor_recompute}})
         if getattr(args, "grad_check", None) is not None:
             update_learning(runner, {"optim": {"grad_check": args.grad_check}})
+        if getattr(args, "cuda_graph", None) is not None:
+            update_learning(runner, {"algorithm": {"cuda_graph": bool(args.cuda_graph)}})
 
         candidate = deepcopy(runner)
         update_learning(candidate, args.learning)
